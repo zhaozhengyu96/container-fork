@@ -728,6 +728,8 @@ static int parasite_mmap_exchange(struct parasite_ctl *ctl, unsigned long size, 
 		return -1;
 	}
 
+	pr_debug("remote_map: %lx-%lx\n", (long)ctl->remote_map, (long)ctl->remote_map + ctl->map_length);
+
 	return 0;
 }
 
@@ -908,6 +910,7 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 {
 	int ret;
 	unsigned long p, map_exchange_size, parasite_size = 0;
+	unsigned long pstack;
 
 	if (args_size < PARASITE_ARG_SIZE_MIN) {
 		pr_err("parasite args size is too small, the minimum size is %d\n", PARASITE_ARG_SIZE_MIN);
@@ -962,9 +965,12 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 
 	/* RESTORE_STACK_SIGFRAME needs a 64 bytes alignement */
 	parasite_size = round_up(parasite_size, 64);
+	map_exchange_size = parasite_size + RESTORE_STACK_SIGFRAME;
 
-	map_exchange_size = parasite_size;
-	map_exchange_size += RESTORE_STACK_SIGFRAME + PARASITE_STACK_SIZE;
+	/* Let stack be page size align */
+	pstack = round_up(map_exchange_size, page_size());
+	map_exchange_size = pstack + PARASITE_STACK_SIZE;
+
 	if (nr_threads > 1)
 		map_exchange_size += PARASITE_STACK_SIZE;
 
@@ -996,9 +1002,15 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 	ctl->rsigframe = ctl->remote_map + p;
 	ctl->sigframe = ctl->local_map + p;
 
-	p += RESTORE_STACK_SIGFRAME;
-	p += PARASITE_STACK_SIZE;
+	p = pstack + PARASITE_STACK_SIZE;
 	ctl->rstack = ctl->remote_map + p;
+
+	pr_debug("rsigframe: %p-%p\n", ctl->rsigframe, (void *)ctl->rsigframe + RESTORE_STACK_SIGFRAME);
+	pr_debug("rstack: %p-%p\n", ctl->rstack - PARASITE_STACK_SIZE, ctl->rstack);
+
+	/* Isolate rstack, remap it as private memory */
+	remote_mmap(ctl, ctl->rstack - PARASITE_STACK_SIZE, PARASITE_STACK_SIZE, PROT_READ | PROT_WRITE,
+			MAP_ANONYMOUS | MAP_PRIVATE | MAP_FIXED, -1, 0);
 
 	/*
 	 * x86-64 ABI requires a 16 bytes aligned stack.
