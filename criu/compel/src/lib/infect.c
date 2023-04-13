@@ -909,6 +909,11 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 	int ret;
 	unsigned long p, map_exchange_size, parasite_size = 0;
 
+	if (args_size < PARASITE_ARG_SIZE_MIN) {
+		pr_err("parasite args size is too small, the minimum size is %d\n", PARASITE_ARG_SIZE_MIN);
+		goto err;
+	}
+
 	if (ctl->pblob.parasite_type != COMPEL_BLOB_CHEADER)
 		goto err;
 
