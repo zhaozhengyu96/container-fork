@@ -1,0 +1,172 @@
+#include <unistd.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <stdlib.h>
+#include <errno.h>
+
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/types.h>
+#include <unistd.h> // read(), write(), close()
+#define MAX 80
+#define PORT 11111
+#define SA struct sockaddr
+
+static void *udp_server(void *args)
+{
+	int socket_desc;
+	struct sockaddr_in server_addr, client_addr;
+	char client_message[100];
+	char *msg = "Hi, I'm UDP server!";
+	int client_struct_length = sizeof(client_addr);
+
+	// Clean buffers:
+	memset(client_message, '\0', sizeof(client_message));
+
+	// Create UDP socket:
+	socket_desc = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+
+	if(socket_desc < 0){
+		printf("Error while creating socket\n");
+		exit(-1);
+	}
+
+	// Set port and IP:
+	server_addr.sin_family = AF_INET;
+	server_addr.sin_port = htons(2000);
+	server_addr.sin_addr.s_addr = inet_addr("0.0.0.0");
+
+	// Bind to the set port and IP:
+	if(bind(socket_desc, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0){
+		printf("Couldn't bind to the udp port\n");
+		exit(-1);
+	}
+
+	printf("UDP server listening..\n");
+
+	/*
+	 * FIXME: personalized clone require template tid in freeze or sleep
+	 * mode, it's better to seize all threads in spy.c
+	 */
+
+	// FIXME: can we don't wrapper blocking functions
+	while (1) {
+	// Receive client's message:
+		int recv_size = recvfrom(socket_desc, client_message, sizeof(client_message), 0,
+				(struct sockaddr*)&client_addr, &client_struct_length);
+		if (recv_size == 0) {
+			continue;
+		} if (recv_size > 0) {
+			break;
+		} else {
+			printf("Couldn't receive\n");
+			exit(-1);
+		}
+	}
+
+
+	printf("Received message from IP: %s and port: %i\n",
+			inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
+
+	printf("UDP msg from client: %s\n", client_message);
+
+	// Respond to client:
+	if (sendto(socket_desc, msg, strlen(msg), 0,
+			(struct sockaddr*)&client_addr, client_struct_length) < 0){
+		printf("Can't send\n");
+		exit(-1);
+	}
+
+	while(1) {
+		sleep(1000000);
+	}
+
+	// Close the socket:
+	close(socket_desc);
+
+	return NULL;
+}
+
+static void *tcp_server(void *args)
+{
+	int sockfd, connfd, len;
+	struct sockaddr_in servaddr, cli;
+	char buff[MAX];
+	char *resp = "Hi, I'm TCP server";
+
+	// socket create and verification
+	sockfd = socket(AF_INET, SOCK_STREAM, 0);
+	if (sockfd == -1) {
+		printf("socket creation failed...\n");
+		exit(0);
+	}
+	bzero(&servaddr, sizeof(servaddr));
+
+	// assign IP, PORT
+	servaddr.sin_family = AF_INET;
+	servaddr.sin_addr.s_addr = htonl(INADDR_ANY);
+	servaddr.sin_port = htons(PORT);
+
+	// Binding newly created socket to given IP and verification
+	if ((bind(sockfd, (SA*)&servaddr, sizeof(servaddr))) != 0) {
+		printf("tcp socket bind failed...\n");
+		exit(0);
+	}
+
+	// Now server is ready to listen and verification
+	if ((listen(sockfd, 5)) != 0) {
+		printf("Listen failed...\n");
+		exit(0);
+	}
+	printf("TCP server listening..\n");
+	len = sizeof(cli);
+
+	// Accept the data packet from client and verification
+	// FIXME: can we don't wrapper blocking functions
+	while (1) {
+		connfd = accept(sockfd, (SA*)&cli, &len);
+		if (connfd == 0) {
+			continue;
+		} else if (connfd > 0) {
+			break;
+		} else {
+			printf("TCP server accept failed ...\n");
+			exit(-1);
+		}
+	}
+
+	// Function for chatting between client and server
+	bzero(buff, MAX);
+	read(connfd, buff, sizeof(buff));
+	printf("TCP msg from client: %d  %s\n", getpid(), buff);
+	write(connfd, resp, strlen(resp));
+
+	while(1) {
+		sleep(1000000);
+	}
+
+	// After chatting close the socket
+	close(sockfd);
+}
+
+
+int main(int argc, char **argv)
+{
+	pthread_t tid;
+
+	pthread_create(&tid, NULL, udp_server, NULL);
+
+	// To ensure fd consistent, let udp server start first
+	sleep(1);
+
+	pthread_create(&tid, NULL, tcp_server, NULL);
+
+	while (1) {
+
+	}
+
+	return 0;
+}
