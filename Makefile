@@ -1,5 +1,5 @@
 CC	:= gcc
-CFLAGS	?= -O2 -g -Wall -Werror
+CFLAGS	?= -O2 -g -I ../../include/uapi
 
 COMPEL		:= ../../../compel/compel-host
 
@@ -14,7 +14,7 @@ clean:
 compel:
 	$(Q) $(MAKE) -C criu
 
-pstree-fork: main.o spy.o
+pstree-fork: main.o spy.o pstree.o
 	$(CC) $(CFLAFGS) -o $@ $^ $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h
