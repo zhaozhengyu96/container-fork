@@ -137,7 +137,7 @@ int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id
 	return 0;
 }
 
-#if 0
+extern int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns);
 static int inet_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg)
 {
 	struct inet_diag_req_v2 *i = arg;
@@ -160,7 +160,6 @@ static int inet_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg)
 
 	return inet_collect_one(h, i->sdiag_family, type, ns);
 }
-#endif
 
 static int do_collect_req(int nl, struct sock_diag_req *req, int size,
 			  int (*receive_callback)(struct nlmsghdr *h, struct ns_id *ns, void *),
@@ -249,7 +248,6 @@ int collect_sockets(void)
 	if (tmp)
 		err = tmp;
 
-#if 0
 	/* Collect IPv4 TCP sockets */
 	req.r.i.sdiag_family = AF_INET;
 	req.r.i.sdiag_protocol = IPPROTO_TCP;
@@ -258,7 +256,7 @@ int collect_sockets(void)
 	req.r.i.idiag_states = (1 << TCP_LISTEN) | (1 << TCP_ESTABLISHED) | (1 << TCP_FIN_WAIT1) |
 			       (1 << TCP_FIN_WAIT2) | (1 << TCP_CLOSE_WAIT) | (1 << TCP_LAST_ACK) | (1 << TCP_CLOSING) |
 			       (1 << TCP_SYN_SENT);
-	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, ns, &req.r.i);
+	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
 	if (tmp)
 		err = tmp;
 
@@ -270,10 +268,10 @@ int collect_sockets(void)
 	req.r.i.idiag_states = (1 << TCP_LISTEN) | (1 << TCP_ESTABLISHED) | (1 << TCP_FIN_WAIT1) |
 			       (1 << TCP_FIN_WAIT2) | (1 << TCP_CLOSE_WAIT) | (1 << TCP_LAST_ACK) | (1 << TCP_CLOSING) |
 			       (1 << TCP_SYN_SENT);
-	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, ns, &req.r.i);
+	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
 	if (tmp)
 		err = tmp;
-#endif
+
 	/* don't need anymore */
 	close(nl);
 
