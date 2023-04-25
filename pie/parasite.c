@@ -226,6 +226,8 @@ int parasite_daemon_cmd(int cmd, void *args)
 	int pid;
 	int tgt_ppid;
 	int tgt_cpid;
+	int pipe_fd[2];
+	int new_pid;
 
 	if (cmd != PARASITE_CMD_FORK)
 		return 0;
@@ -245,6 +247,11 @@ int parasite_daemon_cmd(int cmd, void *args)
 	tgt_ppid = *(int *)args;
 	tgt_cpid = *((int *)args + 1);
 	print_on_level(COMPEL_LOG_DEBUG, "tgt_ppid = %d\n", tgt_ppid);
+
+	//FIXME: don't enable fd isolation now, we'd like to pass grandchild pid
+	//       to spy by pipe! Maybe we need per-fd isolation switch.
+	// sys_prctl(PR_ISOLATE_FD, 1, 0, 0, 0);
+	sys_pipe(pipe_fd);
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -306,8 +313,17 @@ int parasite_daemon_cmd(int cmd, void *args)
 		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
 		clone_threads();
 
+		new_pid = sys_getpid();
+		sys_write(pipe_fd[1], &new_pid, sizeof(new_pid));
 		return RETURN_FROM_CHILD;
+	} else {
+		/* get childgrand pid */
+		sys_read(pipe_fd[0], &new_pid, sizeof(new_pid));
+		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", new_pid);
 	}
+
+	sys_close(pipe_fd[0]);
+	sys_close(pipe_fd[1]);
 
 	return 0;
 }
