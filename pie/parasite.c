@@ -225,6 +225,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 {
 	int pid;
 	int tgt_ppid;
+	int tgt_cpid;
 
 	if (cmd != PARASITE_CMD_FORK)
 		return 0;
@@ -242,6 +243,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 	}
 
 	tgt_ppid = *(int *)args;
+	tgt_cpid = *((int *)args + 1);
 	print_on_level(COMPEL_LOG_DEBUG, "tgt_ppid = %d\n", tgt_ppid);
 
 	/*
@@ -270,8 +272,8 @@ int parasite_daemon_cmd(int cmd, void *args)
 		sys_write(fd, s, size);
 		sys_close(fd);
 
-		join_namespaces(tgt_ppid);
-		sys_prctl(PR_REPARENT, 1, 0, 0, 0);
+		sys_prctl(PR_REPARENT, tgt_ppid, 0, 0, 0);
+		join_namespaces(tgt_cpid);
 
 		/* isolate udp socket (in new netns) */
 		// FIXME: don't hard code sockfd and type

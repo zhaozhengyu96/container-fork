@@ -38,6 +38,7 @@ int main (int argc, char **argv)
 	int c;
 	int tpid = 0;
 	int dst_pid = 0;
+	int peer_pid = -1;
 
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},

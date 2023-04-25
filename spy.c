@@ -17,7 +17,8 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 	vprintf(fmt, parms);
 }
 
-int do_infection(int tpid, int dst_ppid)
+/* dst_cpid is the target container init process id */
+int do_infection(int tpid, int dst_ppid, int dst_cpid, int *peer_pid)
 {
 #define err_and_ret(msg)              \
 	do {                          \
@@ -28,7 +29,6 @@ int do_infection(int tpid, int dst_ppid)
 	int state;
 	struct parasite_ctl *ctl;
 	struct infect_ctx *ictx;
-	int *tgt_ppid;
 
 	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
 
@@ -66,8 +66,15 @@ int do_infection(int tpid, int dst_ppid)
 	 * Now get the area with arguments and run two
 	 * commands one by one.
 	 */
-	tgt_ppid = compel_parasite_args(ctl, int);
-	*tgt_ppid = dst_ppid;
+	struct pair_pid {
+		int ppid;
+		int cpid;
+		int new_pid;
+	};
+	struct pair_pid *args;
+	args = compel_parasite_args(ctl, struct pair_pid);
+	args->ppid = dst_ppid;
+	args->cpid = dst_cpid;
 
 	printf("Running cmd 1\n");
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
@@ -80,6 +87,7 @@ int do_infection(int tpid, int dst_ppid)
 	if (compel_resume_task(tpid, state, state))
 		err_and_ret("Can't unseize task");
 
+	*peer_pid = args->new_pid;
 	printf("Done\n");
 	return 0;
 }
