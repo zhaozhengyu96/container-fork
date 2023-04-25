@@ -1,5 +1,12 @@
-CC	:= gcc
-CFLAGS	?= -O2 -g -I ../../include/uapi
+# here is a workaround for a bug in libnl-3:
+# 6a8d90f5fec4 "attr: Allow attribute type 0"
+WRAPFLAGS	+= -Wl,--wrap=nla_parse,--wrap=nlmsg_parse
+
+CC		:= gcc
+PKG_CONFIG 	:= pkg-config
+CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include
+CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
+LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
 
 COMPEL		:= ../../../compel/compel-host
 
@@ -14,8 +21,8 @@ clean:
 compel:
 	$(Q) $(MAKE) -C criu
 
-pstree-fork: main.o spy.o pstree.o
-	$(CC) $(CFLAFGS) -o $@ $^ $(shell $(COMPEL) --static libs)
+pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o libnetlink.o
+	$(CC) $(CFLAFGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h
 	$(CC) $(CFLAGS) -c $(shell $(COMPEL) includes) -o $@ $<
