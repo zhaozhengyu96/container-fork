@@ -89,11 +89,10 @@ void dump_pids(void)
  */
 void find_children(struct pid_info *parent)
 {
-	// FIXME: too small, change to int?
-	char buff[1024];
 	char path[64];
 	DIR *dir;
 	struct dirent *dirent;
+	int child_pid;
 	int pid = parent->pid;
 
 	sprintf(path, "/proc/%d/task", pid);
@@ -105,7 +104,6 @@ void find_children(struct pid_info *parent)
 
 	while ((dirent = readdir(dir)) != NULL) {
 		FILE *fp;
-		char *tmp;
 
 		if (strcmp(dirent->d_name, ".") == 0 || strcmp(dirent->d_name, "..") == 0) 
 			continue;
@@ -117,18 +115,12 @@ void find_children(struct pid_info *parent)
 			exit(0);
 		}
 
-		// FIXME: use while
-		memset(buff, '\0', sizeof(buff));
-		fgets(buff, sizeof(buff), fp);
-		fclose(fp);
-
-		tmp = strtok(buff, " ");
-		while (tmp != NULL) {
+		while (fscanf(fp, "%d", &child_pid) != EOF) {
 			if (parent->used == parent->capacity)
 				expand_capacity(parent);
-			parent->children[parent->used++] = atoi(tmp);
-			tmp = strtok(NULL, " ");
+			parent->children[parent->used++] = child_pid;
 		}
+		fclose(fp);
 	}
 
 	closedir(dir);
