@@ -156,6 +156,7 @@ static void *tcp_server(void *args)
 int main(int argc, char **argv)
 {
 	pthread_t tid;
+	pid_t pid;
 
 	pthread_create(&tid, NULL, udp_server, NULL);
 
@@ -164,8 +165,31 @@ int main(int argc, char **argv)
 
 	pthread_create(&tid, NULL, tcp_server, NULL);
 
-	while (1) {
+	pid = fork();
+	//child1 process
+	if (!pid) {
+		while(1) {
+			sleep(1000);
+		}
+	}
+	pid = fork();
+	//child2 process
+	if (!pid) {
+		pid = fork();
+		//grandchild process
+		if (!pid) {
+			while(1) {
+				sleep(1000);
+			}
+		}
+		while(1) {
+			sleep(1000);
+		}
+	}
 
+
+	while (1) {
+		sleep(1000);
 	}
 
 	return 0;
