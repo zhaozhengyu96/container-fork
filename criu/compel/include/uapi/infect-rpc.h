@@ -14,5 +14,6 @@ extern int __must_check compel_rpc_call_sync(unsigned int cmd, struct parasite_c
 extern int compel_rpc_sock(struct parasite_ctl *ctl);
 
 #define PARASITE_USER_CMDS 64
+#define RETURN_FROM_CHILD 0xdeadbeaf
 
 #endif

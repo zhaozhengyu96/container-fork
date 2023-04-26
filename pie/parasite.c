@@ -303,6 +303,8 @@ int parasite_daemon_cmd(int cmd, void *args)
 		/* only grandchild reach here */
 		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
 		clone_threads();
+
+		return RETURN_FROM_CHILD;
 	}
 
 	return 0;

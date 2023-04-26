@@ -130,6 +130,12 @@ static noinline __used int noinline parasite_daemon(void *args)
 
 		ret = parasite_daemon_cmd(m.cmd, args);
 
+		/* avoid conflict by closing children's tsock */
+		if (ret == RETURN_FROM_CHILD) {
+			sys_close(tsock);
+			break;
+		}
+
 		if (__parasite_daemon_reply_ack(m.cmd, ret))
 			break;
 
