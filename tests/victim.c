@@ -52,19 +52,12 @@ static void *udp_server(void *args)
 	 * mode, it's better to seize all threads in spy.c
 	 */
 
-	// FIXME: can we don't wrapper blocking functions
-	while (1) {
 	// Receive client's message:
-		int recv_size = recvfrom(socket_desc, client_message, sizeof(client_message), 0,
-				(struct sockaddr*)&client_addr, &client_struct_length);
-		if (recv_size == 0) {
-			continue;
-		} if (recv_size > 0) {
-			break;
-		} else {
-			printf("Couldn't receive\n");
-			exit(-1);
-		}
+	int recv_size = recvfrom(socket_desc, client_message, sizeof(client_message), 0,
+			(struct sockaddr*)&client_addr, &client_struct_length);
+	if (recv_size <= 0) {
+		printf("Couldn't receive\n");
+		exit(-1);
 	}
 
 
@@ -125,17 +118,10 @@ static void *tcp_server(void *args)
 	len = sizeof(cli);
 
 	// Accept the data packet from client and verification
-	// FIXME: can we don't wrapper blocking functions
-	while (1) {
-		connfd = accept(sockfd, (SA*)&cli, &len);
-		if (connfd == 0) {
-			continue;
-		} else if (connfd > 0) {
-			break;
-		} else {
-			printf("TCP server accept failed ...\n");
-			exit(-1);
-		}
+	connfd = accept(sockfd, (SA*)&cli, &len);
+	if (connfd < 0) {
+		printf("TCP server accept failed ...\n");
+		exit(-1);
 	}
 
 	// Function for chatting between client and server
