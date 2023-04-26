@@ -11,6 +11,7 @@
 #define PID_HASH_SIZE 127
 static struct hlist_head pid_hash[PID_HASH_SIZE];
 static int nr_pids;
+int *pid_array;
 
 /* The structure to store pid information */
 struct pid_info {
@@ -22,8 +23,14 @@ struct pid_info {
 	int *children;
 };
 
+#define for_each_child(p, c)		\
+	struct pid_info *(__##p) = get_pid_info(p);		\
+	for (int i = 0; i < (__##p)->used && (c = (__##p)->children[i]); i++)
 
-struct pid_info *alloc_pid_info(void)
+#define for_each_pid(p) 		\
+	for (int j = 0; j < nr_pids && (p = pid_array[j]); j++)
+
+static struct pid_info *alloc_pid_info(void)
 {
 	struct pid_info *p;
 
@@ -35,7 +42,7 @@ struct pid_info *alloc_pid_info(void)
 	return p;
 }
 
-int expand_capacity(struct pid_info *p)
+static int expand_capacity(struct pid_info *p)
 {
 	int *tmp;
 
@@ -49,7 +56,7 @@ int expand_capacity(struct pid_info *p)
 	return 0;
 }
 
-void init_pid_hash(void)
+static void init_pid_hash(void)
 {
 	int i;
 
@@ -67,6 +74,18 @@ int get_ppid(int pid)
 	}
 
 	return -1;
+}
+
+struct pid_info *get_pid_info(int pid)
+{
+	struct pid_info *p;
+
+	hlist_for_each_entry(p, &pid_hash[pid % PID_HASH_SIZE], hash) {
+		if (p->pid == pid)
+			return p;
+	}
+
+	return NULL;
 }
 
 void dump_pids(void)
@@ -87,7 +106,7 @@ void dump_pids(void)
 /*
  * Get child pids from /proc/pid/task/tid/children
  */
-void find_children(struct pid_info *parent)
+static void find_children(struct pid_info *parent)
 {
 	char path[64];
 	DIR *dir;
@@ -126,7 +145,7 @@ void find_children(struct pid_info *parent)
 	closedir(dir);
 }
 
-void collect_pstree(int pid, int ppid)
+static void collect_pstree(int pid, int ppid)
 {
 	struct pid_info *p;
 
@@ -142,3 +161,72 @@ void collect_pstree(int pid, int ppid)
 		collect_pstree(p->children[i], pid);
 	}
 }
+
+/*
+ * sort pids by BFS
+ */
+static void build_pid_array(int pid)
+{
+	struct pid_info *p;
+	int c;
+	int i = 0;
+	int last = 0;
+	int idx;
+
+	pid_array = malloc(nr_pids * sizeof(int));
+
+	p = get_pid_info(pid);
+	if (!p)
+		return;
+
+	pid_array[i++] = pid;
+
+	while (1) {
+		int j;
+
+		for (j = 0; j < p->used; j++) {
+			pid_array[i++] = p->children[j];
+		}
+
+		if (last == nr_pids - 1)
+			break;
+
+		p = get_pid_info(pid_array[++last]);
+	}
+}
+
+/*
+ * everyone should call me before using other pstree functions.
+ */
+void init_pstree(int pid)
+{
+	int i;
+	int j = 0;
+	struct pid_info *p;
+
+	init_pid_hash();
+	collect_pstree(pid, -1);
+	build_pid_array(pid);
+}
+
+#if 0
+void main(int argc, char *argv[])
+{
+	int pid = atoi(argv[1]);
+	int idx;
+	int p;
+
+	printf("start pid = %d\n", pid);
+
+	init_pstree(pid);
+	dump_pids();
+
+	for_each_pid(p) {
+		printf("%d\n", p);
+	}
+
+	for_each_child(pid, p) {
+		printf("child %d\n", p);
+	}
+}
+#endif
