@@ -83,3 +83,8 @@ int do_infection(int tpid, int dst_ppid)
 	printf("Done\n");
 	return 0;
 }
+
+int do_fork(int tpid, int dst_pid)
+{
+	return 0;
+}

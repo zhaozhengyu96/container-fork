@@ -7,6 +7,7 @@
 #include <getopt.h>
 #include <compel/log.h>
 
+extern int do_fork(int tpid, int dst_pid);
 /*
  * Command line options (see usage()).
  */
@@ -91,6 +92,9 @@ int main (int argc, char **argv)
 		printf("Both -t and -d arguments must be supplied!\n");
 		return -1;
 	}
+
+	printf("Infecting the victim\n");
+	do_fork(tpid, dst_pid);
 
 	return 0;
 
