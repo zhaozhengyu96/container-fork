@@ -6,29 +6,11 @@
 #include <stdlib.h>
 #include <limits.h>
 
-#include <common/list.h>
-
-#define PID_HASH_SIZE 127
+#include "pstree.h"
 static struct hlist_head pid_hash[PID_HASH_SIZE];
-static int nr_pids;
+int nr_pids;
 int *pid_array;
 
-/* The structure to store pid information */
-struct pid_info {
-	int pid;
-	int ppid;
-	struct hlist_node hash;
-	int used;
-	int capacity;
-	int *children;
-};
-
-#define for_each_child(p, c)		\
-	struct pid_info *(__##p) = get_pid_info(p);		\
-	for (int i = 0; i < (__##p)->used && (c = (__##p)->children[i]); i++)
-
-#define for_each_pid(p) 		\
-	for (int j = 0; j < nr_pids && (p = pid_array[j]); j++)
 
 static struct pid_info *alloc_pid_info(void)
 {
