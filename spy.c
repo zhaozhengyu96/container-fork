@@ -6,49 +6,53 @@
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
-
 #include "pie/parasite.h"
 #include "pstree.h"
+#include "pr.h"
 
 #define PARASITE_CMD_FORK PARASITE_USER_CMDS
 #define PAIR_PID_HASH_SIZE 127
 
-struct pair_pid_info {
+struct pid_pair_info {
 	int pid;
-	int peer_pid;
+	int peer;
 	struct hlist_node hash;
 };
 
-static struct hlist_head pair_pid_hash[PAIR_PID_HASH_SIZE];
+static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
-void init_pair_pid_hash(void)
+static void init_pid_pair_hash(void)
 {
 	int i;
 
 	for (i = 0; i < PAIR_PID_HASH_SIZE; i++)
-		INIT_HLIST_HEAD(&pair_pid_hash[i]);
+		INIT_HLIST_HEAD(&pid_pair_hash[i]);
 }
 
-void add_pair_pid_hash(int pid, int peer_pid)
+static void add_pid_pair_hash(int pid, int peer)
 {
-	struct pair_pid_info *pr;
-	pr = (struct pair_pid_info *)malloc(sizeof *pr);
+	struct pid_pair_info *pr;
+	pr = (struct pid_pair_info *)malloc(sizeof *pr);
 	pr->pid = pid;
-	pr->peer_pid = peer_pid;
-	hlist_add_head(&pr->hash, &pair_pid_hash[pid % PAIR_PID_HASH_SIZE]);
+	pr->peer = peer;
+	hlist_add_head(&pr->hash, &pid_pair_hash[pid % PAIR_PID_HASH_SIZE]);
 }
 
-int get_pair_pid(int pid)
+static int get_peer_pid(int pid)
 {
-	struct pair_pid_info *p;
+	struct pid_pair_info *p;
 
-	hlist_for_each_entry(p, &pair_pid_hash[pid % PAIR_PID_HASH_SIZE], hash) {
+	hlist_for_each_entry(p, &pid_pair_hash[pid % PAIR_PID_HASH_SIZE], hash) {
 		if (p->pid == pid)
-			return p->peer_pid;
+			return p->peer;
 	}
 	return -1;
 }
 
+
+
+/* Used to store parasite_ctl */
+struct parasite_ctl **ctl_arr;
 
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
@@ -56,32 +60,25 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 	vprintf(fmt, parms);
 }
 
-/* dst_cpid is the target container init process id */
-int do_infection(int tpid, int dst_ppid, int dst_cpid, int *peer_pid)
+static struct parasite_ctl *do_infection(int tpid)
 {
-#define err_and_ret(msg)              \
-	do {                          \
-		fprintf(stderr, msg); \
-		return -1;            \
-	} while (0)
-
 	int state;
 	struct parasite_ctl *ctl;
 	struct infect_ctx *ictx;
 
 	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
 
-	printf("Stopping task\n");
 	state = compel_stop_task(tpid);
-	if (state < 0)
-		err_and_ret("Can't stop task");
+	if (state < 0) {
+		pr_err("Can't stop task %d\n", tpid);
+		return NULL;
+	}
 
-	printf("Preparing parasite ctl\n");
 	ctl = compel_prepare(tpid);
-	if (!ctl)
-		err_and_ret("Can't prepare for infection");
-
-	printf("Configuring contexts\n");
+	if (!ctl) {
+		pr_err("Can't prepare for infection %d\n", tpid);
+		return NULL;
+	}
 
 	/*
 	 * First -- the infection context. Most of the stuff
@@ -97,58 +94,78 @@ int do_infection(int tpid, int dst_ppid, int dst_cpid, int *peer_pid)
 
 	parasite_setup_c_header(ctl);
 
-	printf("Infecting\n");
-	if (compel_infect(ctl, 1, PARASITE_ARG_SIZE_MIN))
-		err_and_ret("Can't infect victim");
+	if (compel_infect(ctl, 1, PARASITE_ARG_SIZE_MIN)) {
+		pr_err("Can't infect victim %d\n", tpid);
+		return NULL;
+	}
 
-	/*
-	 * Now get the area with arguments and run two
-	 * commands one by one.
-	 */
-	struct pair_pid {
+	return ctl;
+}
+
+/* dst_cpid is the target container init process id */
+static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_cpid)
+{
+	struct pid_pair {
 		int ppid;
 		int cpid;
-		int new_pid;
+		int child_pid;
 	};
-	struct pair_pid *args;
-	args = compel_parasite_args(ctl, struct pair_pid);
+
+	int *tgt_ppid;
+	struct pid_pair *args;
+
+	args = compel_parasite_args(ctl, struct pid_pair);
 	args->ppid = dst_ppid;
 	args->cpid = dst_cpid;
 
-	printf("Running cmd 1\n");
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
-		err_and_ret("Can't run parasite command 1");
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
 
-	/* printf("Curing\n"); */
-	/* if (compel_cure(ctl)) */
-	/* 	err_and_ret("Can't cure victim"); */
-
-	/* if (compel_resume_task(tpid, state, state)) */
-	/* 	err_and_ret("Can't unseize task"); */
-
-	*peer_pid = args->new_pid;
-	printf("Done\n");
-	return 0;
+	return args->child_pid;
 }
 
-int do_fork(int tpid, int dst_pid)
+static void resume_task(struct parasite_ctl *ctl)
+{
+	int state = COMPEL_TASK_ALIVE;
+	int pid = compel_get_rpid(ctl);
+
+	if (compel_cure(ctl)) {
+		printf("Can't cure victim %d\n", pid);
+		return;
+	}
+
+	if (compel_resume_task(pid, state, state)) {
+		pr_err("Can't unseize task %d\n", pid);
+		return;
+	}
+}
+
+int do_fork(int tpid, int dst_ppid)
 {
 	int p;
+	int i = -1;
 
 	init_pstree(tpid);
-	add_pair_pid_hash(tpid, 1);
+	add_pid_pair_hash(tpid, 1);
+	ctl_arr = malloc(nr_pids * sizeof(void *));
 
 	for_each_pid(p) {
-		//don't clone the template container init process
+		int parent;
+		int child_pid;
+
+		i++;
+
+		// don't clone the template container init process
 		if (p == tpid)
 			continue;
-		int tpid_ppid, tpid_ppid_pair, peer_pid;
-		tpid_ppid = get_ppid(p);
-		tpid_ppid_pair = get_pair_pid(tpid_ppid);
-		if (do_infection(p, tpid_ppid_pair, dst_pid, &peer_pid))
+
+		ctl_arr[i] = do_infection(p);
+		if (!ctl_arr[i])
 			return -1;
 
-		add_pair_pid_hash(p, peer_pid);
+		parent = get_peer_pid(get_ppid(p));
+		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid);
+		add_pid_pair_hash(p, child_pid);
 	}
 
 	return 0;
