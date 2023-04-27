@@ -1703,3 +1703,8 @@ uint64_t compel_get_thread_sp(struct parasite_thread_ctl *tctl)
 {
 	return REG_SP(tctl->th.regs);
 }
+
+int compel_get_rpid(struct parasite_ctl *ctl)
+{
+	return ctl->rpid;
+}

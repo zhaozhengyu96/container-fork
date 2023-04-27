@@ -167,5 +167,6 @@ extern unsigned long compel_task_size(void);
 
 extern uint64_t compel_get_leader_sp(struct parasite_ctl *ctl);
 extern uint64_t compel_get_thread_sp(struct parasite_thread_ctl *tctl);
+extern int compel_get_rpid(struct parasite_ctl *ctl);
 
 #endif
