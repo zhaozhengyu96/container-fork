@@ -269,9 +269,6 @@ int parasite_daemon_cmd(int cmd, void *args)
 		int fd;
 		char buf[32], *s;
 		int size;
-		int backlog = 5;
-		struct sockaddr_in udp_srv_addr;
-		struct sockaddr_in tcp_srv_addr;
 
 		// attach cgroup
 		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
@@ -281,33 +278,6 @@ int parasite_daemon_cmd(int cmd, void *args)
 
 		join_namespaces(tgt_cpid);
 		sys_prctl(PR_REPARENT, tgt_ppid, 0, 0, 0);
-
-		/* isolate udp socket (in new netns) */
-		// FIXME: don't hard code sockfd and type
-		fd = sys_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-		sys_close(3); // old udp sockfd
-		sys_dup2(fd, 3);
-		sys_close(fd);
-
-		// FIXME: don't hard code family, port, addr
-		udp_srv_addr.sin_family = AF_INET;
-		udp_srv_addr.sin_port = htons(2000);
-		//udp_srv_addr.sin_addr.s_addr = inet_addr("0.0.0.0");
-		udp_srv_addr.sin_addr.s_addr = 0;
-		sys_bind(3, (struct sockaddr*)&udp_srv_addr, sizeof(udp_srv_addr));
-
-
-		/* isolate tcp socket (in new netns) */
-		fd = sys_socket(AF_INET, SOCK_STREAM, 0);
-		sys_close(4); // old tcp sockfd
-		sys_dup2(fd, 4);
-		sys_close(fd);
-
-		tcp_srv_addr.sin_family = AF_INET;
-		tcp_srv_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-		tcp_srv_addr.sin_port = htons(11111);
-		sys_bind(4, (struct sockaddr*)&tcp_srv_addr, sizeof(tcp_srv_addr));
-		sys_listen(4, backlog);
 
 		/* only grandchild reach here */
 		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
