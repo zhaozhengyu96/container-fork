@@ -8,6 +8,8 @@ else
 	exit
 fi
 
+# make
+make
 
 # clean
 rm -rf /template_container /forked_container

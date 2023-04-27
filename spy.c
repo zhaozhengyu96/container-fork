@@ -8,8 +8,47 @@
 #include <compel/infect-rpc.h>
 
 #include "pie/parasite.h"
+#include "pstree.h"
 
 #define PARASITE_CMD_FORK PARASITE_USER_CMDS
+#define PAIR_PID_HASH_SIZE 127
+
+struct pair_pid_info {
+	int pid;
+	int peer_pid;
+	struct hlist_node hash;
+};
+
+static struct hlist_head pair_pid_hash[PAIR_PID_HASH_SIZE];
+
+void init_pair_pid_hash(void)
+{
+	int i;
+
+	for (i = 0; i < PAIR_PID_HASH_SIZE; i++)
+		INIT_HLIST_HEAD(&pair_pid_hash[i]);
+}
+
+void add_pair_pid_hash(int pid, int peer_pid)
+{
+	struct pair_pid_info *pr;
+	pr = (struct pair_pid_info *)malloc(sizeof *pr);
+	pr->pid = pid;
+	pr->peer_pid = peer_pid;
+	hlist_add_head(&pr->hash, &pair_pid_hash[pid % PAIR_PID_HASH_SIZE]);
+}
+
+int get_pair_pid(int pid)
+{
+	struct pair_pid_info *p;
+
+	hlist_for_each_entry(p, &pair_pid_hash[pid % PAIR_PID_HASH_SIZE], hash) {
+		if (p->pid == pid)
+			return p->peer_pid;
+	}
+	return -1;
+}
+
 
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
@@ -80,12 +119,12 @@ int do_infection(int tpid, int dst_ppid, int dst_cpid, int *peer_pid)
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		err_and_ret("Can't run parasite command 1");
 
-	printf("Curing\n");
-	if (compel_cure(ctl))
-		err_and_ret("Can't cure victim");
+	/* printf("Curing\n"); */
+	/* if (compel_cure(ctl)) */
+	/* 	err_and_ret("Can't cure victim"); */
 
-	if (compel_resume_task(tpid, state, state))
-		err_and_ret("Can't unseize task");
+	/* if (compel_resume_task(tpid, state, state)) */
+	/* 	err_and_ret("Can't unseize task"); */
 
 	*peer_pid = args->new_pid;
 	printf("Done\n");
@@ -94,5 +133,23 @@ int do_infection(int tpid, int dst_ppid, int dst_cpid, int *peer_pid)
 
 int do_fork(int tpid, int dst_pid)
 {
+	int p;
+
+	init_pstree(tpid);
+	add_pair_pid_hash(tpid, 1);
+
+	for_each_pid(p) {
+		//don't clone the template container init process
+		if (p == tpid)
+			continue;
+		int tpid_ppid, tpid_ppid_pair, peer_pid;
+		tpid_ppid = get_ppid(p);
+		tpid_ppid_pair = get_pair_pid(tpid_ppid);
+		if (do_infection(p, tpid_ppid_pair, dst_pid, &peer_pid))
+			return -1;
+
+		add_pair_pid_hash(p, peer_pid);
+	}
+
 	return 0;
 }

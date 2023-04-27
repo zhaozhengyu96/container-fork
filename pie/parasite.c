@@ -279,8 +279,8 @@ int parasite_daemon_cmd(int cmd, void *args)
 		sys_write(fd, s, size);
 		sys_close(fd);
 
-		sys_prctl(PR_REPARENT, tgt_ppid, 0, 0, 0);
 		join_namespaces(tgt_cpid);
+		sys_prctl(PR_REPARENT, tgt_ppid, 0, 0, 0);
 
 		/* isolate udp socket (in new netns) */
 		// FIXME: don't hard code sockfd and type
@@ -322,6 +322,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", new_pid);
 	}
 
+	*((int *)args + 2) = new_pid;
 	sys_close(pipe_fd[0]);
 	sys_close(pipe_fd[1]);
 
