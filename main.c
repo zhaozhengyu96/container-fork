@@ -5,8 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
-#include <compel/log.h>
 
+#include <compel/log.h>
+#include "pstree.h"
+
+extern void infect_pstree(void);
 extern int do_fork(int tpid, int dst_pid);
 /*
  * Command line options (see usage()).
@@ -17,7 +20,7 @@ int vflag;
 int tflag;
 int iflag;
 
-void usage(char *cmd)
+static void usage(char *cmd)
 {
 	printf("Usage: %s [%s]\n", cmd, cli_flags);
 	printf("\nOptions:\n"
@@ -31,6 +34,15 @@ void usage(char *cmd)
 		"			    pipe[inode]\n"
 		"			    file[mnt_id:inode]\n"
 		"			    path/to/file\n");
+}
+
+/*
+ * Do any common initialize work
+ */
+static void pre_fork(int tpid)
+{
+	init_pstree(tpid);
+	infect_pstree();
 }
 
 int main (int argc, char **argv)
@@ -58,8 +70,7 @@ int main (int argc, char **argv)
 		if (c == -1)
 			break;
 
-		switch(c)
-		{
+		switch(c) {
 			case 'h':
 				usage(argv[0]);
 				break;
@@ -93,6 +104,7 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
+	pre_fork(tpid);
 	do_fork(tpid, dst_ppid);
 
 	return 0;

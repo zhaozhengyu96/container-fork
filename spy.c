@@ -140,28 +140,36 @@ static void resume_task(struct parasite_ctl *ctl)
 	}
 }
 
+void infect_pstree(void)
+{
+	int i = 0;
+	int p;
+
+	ctl_arr = malloc(nr_pids * sizeof(void *));
+
+	for_each_pid(p) {
+		ctl_arr[i] = do_infection(p);
+		if (!ctl_arr[i])
+			exit(-1);
+		i++;
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
 	int i = -1;
 
-	init_pstree(tpid);
 	add_pid_pair_hash(tpid, 1);
-	ctl_arr = malloc(nr_pids * sizeof(void *));
 
 	for_each_pid(p) {
 		int parent;
 		int child_pid;
 
 		i++;
-
 		// don't clone the template container init process
 		if (p == tpid)
 			continue;
-
-		ctl_arr[i] = do_infection(p);
-		if (!ctl_arr[i])
-			return -1;
 
 		parent = get_peer_pid(get_ppid(p));
 		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid);
