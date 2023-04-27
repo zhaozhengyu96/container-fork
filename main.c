@@ -24,7 +24,7 @@ void usage(char *cmd)
 		"  -h|--help		show help text\n"
 		"  -v|--verbose		verbose mode, dump all debug info\n"
 		"  -t|--template-pid	leading pid of template process tree\n"
-		"  -d|--dst-pid		parent pid of newly forked process tree\n"
+		"  -d|--dst-ppid	parent pid of newly forked process tree\n"
 		"  -i|--inherit-fd fd[num]:RES\n"
 		"			Inherit file descriptors, treating fd NUM as being\n"
 		"			already opened via an existing RES, which can be:\n"
@@ -37,13 +37,13 @@ int main (int argc, char **argv)
 {
 	int c;
 	int tpid = 0;
-	int dst_pid = 0;
+	int dst_ppid = 0;
 
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
 		{"verbose", no_argument, 0, 'v'},
 		{"template-pid", required_argument, 0, 't'},
-		{"dst-pid", required_argument, 0, 'd'},
+		{"dst-ppid", required_argument, 0, 'd'},
 		{"inherit-fd", required_argument, 0, 'i'},
 		{0, 0, 0, 0}
 	};
@@ -74,8 +74,8 @@ int main (int argc, char **argv)
 					goto bad_arg;
 				break;
 			case 'd':
-				dst_pid = atoi(optarg);
-				if (dst_pid <= 0)
+				dst_ppid = atoi(optarg);
+				if (dst_ppid <= 0)
 					goto bad_arg;
 				break;
 
@@ -88,13 +88,12 @@ int main (int argc, char **argv)
 		}
 	}
 
-	if (tpid == 0 || dst_pid == 0) {
+	if (tpid == 0 || dst_ppid == 0) {
 		printf("Both -t and -d arguments must be supplied!\n");
 		return -1;
 	}
 
-	printf("Infecting the victim\n");
-	do_fork(tpid, dst_pid);
+	do_fork(tpid, dst_ppid);
 
 	return 0;
 
