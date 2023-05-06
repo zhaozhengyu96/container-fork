@@ -259,7 +259,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 	 * join target cgroup directly. However, if cpu quota of target cgroup
 	 * is too small, will slow down self.
 	 */
-	pid = sys_clone(CLONE_PARENT | SIGCHLD, 0, NULL, NULL, 0);
+	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 
 	if (!pid) {
 		// TODO:
@@ -287,6 +287,10 @@ int parasite_daemon_cmd(int cmd, void *args)
 		sys_write(pipe_fd[1], &new_pid, sizeof(new_pid));
 		return RETURN_FROM_CHILD;
 	} else {
+		int status;
+		if (sys_wait4(pid, &status, 0, NULL) == -ECHILD) {
+			print_on_level(COMPEL_LOG_DEBUG, "sys_wait4 error in waiting process:  %d\n", pid);
+		}
 		/* get childgrand pid */
 		sys_read(pipe_fd[0], &new_pid, sizeof(new_pid));
 		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", new_pid);
