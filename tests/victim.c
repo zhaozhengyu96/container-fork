@@ -143,6 +143,8 @@ int main(int argc, char **argv)
 {
 	pthread_t tid;
 	pid_t pid;
+	int fd[2];
+	int sv[2];
 
 	pthread_create(&tid, NULL, udp_server, NULL);
 
@@ -150,6 +152,10 @@ int main(int argc, char **argv)
 	sleep(1);
 
 	pthread_create(&tid, NULL, tcp_server, NULL);
+
+	// create shared fd
+	pipe(fd);
+	socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
 
 	pid = fork();
 	//child1 process
