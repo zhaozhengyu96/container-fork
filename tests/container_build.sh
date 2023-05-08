@@ -13,17 +13,35 @@ make
 
 # clean
 rm -rf /template_container /forked_container
-# graceful shutdown
-runc kill template SIGTERM
-runc kill forked SIGTERM
 
-# to avoid delay of kill
-sleep 1
-runc delete template
-runc delete forked
+# remove running container
+runnings=`runc list | grep -v BUNDLE | grep running | awk '{print $1}'`
+echo "$runnings"
+for running in $runnings; do
+	runc kill $running SIGTERM
+	# avoid delay of kill
+	until [[ `runc list | grep -v BUNDLE | grep $running | awk '{print $3}'` == "stopped" ]]
+	do
+		echo "waiting kill to be done"
+		sleep 0.001
+	done
+	runc delete $running
+done
+
+# remove stopped container
+stopped=`runc list | grep -v BUNDLE | grep stopped | awk '{print $1}'`
+for id in $stopped; do
+	runc delete $id
+done
 
 #install dumb-init
-apt install dumb-init -y
+download=`which dumb-init`
+if [ -z "$download" ]
+then
+	apt install dumb-init -y
+else
+	echo "dumb-init already exists"
+fi
 
 path=`pwd`
 
