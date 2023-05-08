@@ -99,6 +99,17 @@ void parasite_cleanup(void)
 {
 }
 
+/* replace dst_fd with src_fd */
+static __used int replace_fd(int src_fd, int dst_fd)
+{
+	sys_close(dst_fd);
+	sys_dup2(src_fd, dst_fd);
+	sys_close(src_fd);
+
+	return 0;
+}
+
+
 /* copy code from libcrun_join_process() of crun */
 static __used int join_namespaces(int pid)
 {
