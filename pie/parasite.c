@@ -1,7 +1,10 @@
 #include <errno.h>
 
 #include <compel/plugins/std.h>
-#include <infect-rpc.h>
+#include <compel/infect-rpc.h>
+#include <compel/plugins/plugin-fds.h>
+
+#include "../include/cmd.h"
 
 /*
  * cloning flags: (copy from linux kernel)
@@ -41,7 +44,6 @@
 #define PR_REPARENT                     1002
 
 
-#define PARASITE_CMD_FORK 		PARASITE_USER_CMDS
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
 #define BUF_SIZE			1024
@@ -105,6 +107,18 @@ static __used int replace_fd(int src_fd, int dst_fd)
 	sys_close(dst_fd);
 	sys_dup2(src_fd, dst_fd);
 	sys_close(src_fd);
+
+	return 0;
+}
+
+static __used int replace_fd_handle(void *args)
+{
+	int src_fd;
+	int dst_fd;
+
+	dst_fd = *(int *)args;
+	src_fd = fds_recv_fd();
+	replace_fd(src_fd, dst_fd);
 
 	return 0;
 }

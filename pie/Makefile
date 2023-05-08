@@ -14,7 +14,7 @@ parasite.h: parasite.po
 	$(COMPEL) hgen -o $@ -f $<
 
 parasite.po: parasite.o
-	ld $(shell $(COMPEL) ldflags) -o $@ $^ $(shell $(COMPEL) plugins)
+	ld $(shell $(COMPEL) ldflags) -o $@ $^ $(shell $(COMPEL) plugins fds)
 
 parasite.o: parasite.c
 	$(CC) $(CFLAGS) -c $(shell $(COMPEL) cflags) -o $@ $^

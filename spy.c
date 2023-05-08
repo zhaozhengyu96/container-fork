@@ -9,8 +9,8 @@
 #include "pie/parasite.h"
 #include "pstree.h"
 #include "pr.h"
+#include "cmd.h"
 
-#define PARASITE_CMD_FORK PARASITE_USER_CMDS
 #define PAIR_PID_HASH_SIZE 127
 
 struct pid_pair_info {
