@@ -102,7 +102,7 @@ void parasite_cleanup(void)
 }
 
 /* replace dst_fd with src_fd */
-static __used int replace_fd(int src_fd, int dst_fd)
+static int replace_fd(int src_fd, int dst_fd)
 {
 	sys_close(dst_fd);
 	sys_dup2(src_fd, dst_fd);
@@ -111,7 +111,7 @@ static __used int replace_fd(int src_fd, int dst_fd)
 	return 0;
 }
 
-static __used int replace_fd_handle(void *args)
+static int replace_fd_handle(void *args)
 {
 	int src_fd;
 	int dst_fd;
@@ -246,28 +246,13 @@ static int __used clone_threads(void)
 	return 0;
 }
 
-int parasite_daemon_cmd(int cmd, void *args)
+static int fork_handle(void *args)
 {
 	int pid;
 	int tgt_ppid;
 	int tgt_cpid;
 	int pipe_fd[2];
 	int new_pid;
-
-	if (cmd != PARASITE_CMD_FORK)
-		return 0;
-
-	if (!initialized) {
-		pid = sys_getpid();
-		get_threads(pid);
-		pidfd = sys_pidfd_open(pid, 0);
-		if (pidfd < 0) {
-			print_on_level(COMPEL_LOG_ERROR, "open pidfd %d fail, err = %d\n",
-					pid, pidfd);
-			return -1;
-		}
-		initialized = 1;
-	}
 
 	tgt_ppid = *(int *)args;
 	tgt_cpid = *((int *)args + 1);
@@ -324,6 +309,36 @@ int parasite_daemon_cmd(int cmd, void *args)
 	*((int *)args + 2) = new_pid;
 	sys_close(pipe_fd[0]);
 	sys_close(pipe_fd[1]);
+
+	return 0;
+}
+
+int parasite_daemon_cmd(int cmd, void *args)
+{
+	int pid;
+
+	if (!initialized) {
+		pid = sys_getpid();
+		get_threads(pid);
+		pidfd = sys_pidfd_open(pid, 0);
+		if (pidfd < 0) {
+			print_on_level(COMPEL_LOG_ERROR, "open pidfd %d fail, err = %d\n",
+					pid, pidfd);
+			return -1;
+		}
+		initialized = 1;
+	}
+
+	switch (cmd) {
+		case PARASITE_CMD_FORK:
+			fork_handle(args);
+			break;
+		case PARASITE_CMD_REPLACE_FD:
+			replace_fd_handle(args);
+			break;
+		default:
+			return 0;
+	}
 
 	return 0;
 }
