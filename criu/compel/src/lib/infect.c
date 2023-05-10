@@ -421,7 +421,7 @@ err:
 	return -1;
 }
 
-static int setup_child_handler(struct parasite_ctl *ctl)
+static __used int setup_child_handler(struct parasite_ctl *ctl)
 {
 	struct sigaction sa = {
 		.sa_sigaction = ctl->ictx.child_handler,
@@ -438,7 +438,7 @@ static int setup_child_handler(struct parasite_ctl *ctl)
 	return 0;
 }
 
-static int restore_child_handler(struct parasite_ctl *ctl)
+static __used int restore_child_handler(struct parasite_ctl *ctl)
 {
 	if (sigaction(SIGCHLD, &ctl->ictx.orig_handler, NULL)) {
 		pr_perror("Unable to setup SIGCHLD handler");
@@ -637,8 +637,8 @@ static int parasite_init_daemon(struct parasite_ctl *ctl)
 		goto err;
 
 	/* after this we can catch parasite errors in chld handler */
-	if (setup_child_handler(ctl))
-		goto err;
+//	if (setup_child_handler(ctl))
+//		goto err;
 
 	regs = ctl->orig.regs;
 	if (parasite_run(pid, PTRACE_CONT, ctl->parasite_ip, ctl->rstack, &regs, &ctl->orig))
@@ -666,7 +666,7 @@ static int parasite_init_daemon(struct parasite_ctl *ctl)
 
 	ctl->sigreturn_addr = (void *)(uintptr_t)args->sigreturn_addr;
 	ctl->daemonized = true;
-	pr_info("Parasite %d has been switched to daemon mode\n", pid);
+	pr_info("Parasite %d has been switched to daemon mode\n\n", pid);
 	return 0;
 err:
 	return -1;
@@ -1328,8 +1328,8 @@ static int parasite_fini_seized(struct parasite_ctl *ctl)
 	enum trace_flags flag;
 
 	/* stop getting chld from parasite -- we're about to step-by-step it */
-	if (restore_child_handler(ctl))
-		return -1;
+//	if (restore_child_handler(ctl))
+//		return -1;
 
 	/* Start to trace syscalls for each thread */
 	if (ptrace(PTRACE_INTERRUPT, pid, NULL, NULL)) {
