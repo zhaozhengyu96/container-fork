@@ -316,6 +316,7 @@ static int fork_handle(void *args)
 int parasite_daemon_cmd(int cmd, void *args)
 {
 	int pid;
+	int ret = 0;
 
 	if (!initialized) {
 		pid = sys_getpid();
@@ -331,14 +332,14 @@ int parasite_daemon_cmd(int cmd, void *args)
 
 	switch (cmd) {
 		case PARASITE_CMD_FORK:
-			fork_handle(args);
+			ret = fork_handle(args);
 			break;
 		case PARASITE_CMD_REPLACE_FD:
-			replace_fd_handle(args);
+			ret = replace_fd_handle(args);
 			break;
 		default:
-			return 0;
+			return -2;
 	}
 
-	return 0;
+	return ret;
 }
