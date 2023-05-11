@@ -2,11 +2,20 @@
 #define __FD_TREE_H
 
 #include "common/list.h"
-struct fid_list {
-	struct list_head list;
+
+struct shared_fid_head {
+	int kid;
+	struct hlist_head head;
+};
+
+struct fid_node {
+	struct hlist_node node;
 	pid_t pid;
 	int fd;
 };
+extern struct shared_fid_head shared_fid_cache[];
+extern unsigned int shared_fid_used;
+
 extern int fd_tree_join(pid_t pid, int fd);
 struct fid_list *fd_tree_lookup(pid_t pid, int fd);
 

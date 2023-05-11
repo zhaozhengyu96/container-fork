@@ -4,11 +4,14 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include <fcntl.h>
 
 #include "common/compiler.h"
 //#include "log.h"
@@ -91,6 +94,59 @@ struct kid_entry {
 	struct kid_elem elem;
 } __aligned(sizeof(long));
 
+
+#define SHREAD_FID_CAPACITY 64
+
+struct shared_fid_head shared_fid_cache[SHREAD_FID_CAPACITY];
+unsigned int shared_fid_used = 0;
+static unsigned int max_shared_file_kid = 0;
+
+static void add_fid_node(struct hlist_head *head, pid_t pid, int fd)
+{
+	struct fid_node *fid_node = xmalloc(sizeof(struct fid_node));
+	BUG_ON(fid_node == NULL);
+
+	fid_node->pid = pid;
+	fid_node->fd = fd;
+
+	hlist_add_head(&fid_node->node, head);
+}
+
+static void fid_add(struct kid_entry *entry, struct kid_elem *elem)
+{
+	int is_new_fid = 0;
+	int n;
+
+	if (entry->subid > max_shared_file_kid) {
+		is_new_fid = 1;
+		max_shared_file_kid = entry->subid;
+	} else {
+		int i;
+
+		for (i = shared_fid_used - 1; i >= 0; i--) {
+			if (shared_fid_cache[i].kid == entry->subid) {
+				n = i;
+				break;
+			}
+		}
+		if (i < 0)
+			is_new_fid = 1;
+	}
+	if (is_new_fid) {
+		BUG_ON(shared_fid_used >= SHREAD_FID_CAPACITY);
+		n = shared_fid_used;
+		shared_fid_used++;
+
+		INIT_HLIST_HEAD(&shared_fid_cache[n].head);
+		shared_fid_cache[n].kid = entry->subid;
+
+		add_fid_node(&shared_fid_cache[n].head,
+			     entry->elem.pid, entry->elem.idx);
+	}
+	add_fid_node(&shared_fid_cache[n].head,
+		     elem->pid, elem->idx);
+}
+
 static struct kid_entry *alloc_kid_entry(struct kid_tree *tree, struct kid_elem *elem)
 {
 	struct kid_entry *e;
@@ -132,9 +188,10 @@ static uint32_t kid_generate_sub(struct kid_tree *tree, struct kid_entry *e, str
 			node = node->rb_left, new = &((*new)->rb_left);
 		else if (ret == 2)
 			node = node->rb_right, new = &((*new)->rb_right);
-		else if (ret == 0)
+		else if (ret == 0) {
+			fid_add(this, elem);
 			return this->subid;
-		else {
+		} else {
 			pr_perror("kcmp failed: pid (%d %d) type %u idx (%u %u) err=%s\n", this->elem.pid, elem->pid,
 				  tree->kcmp_type, this->elem.idx, elem->idx, strerror(errno));
 			return 0;
