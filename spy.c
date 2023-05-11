@@ -6,10 +6,10 @@
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
+#include <compel/cmd.h>
 #include "pie/parasite.h"
 #include "pstree.h"
 #include "pr.h"
-#include "cmd.h"
 
 #define PAIR_PID_HASH_SIZE 127
 

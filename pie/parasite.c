@@ -3,8 +3,7 @@
 #include <compel/plugins/std.h>
 #include <compel/infect-rpc.h>
 #include <compel/plugins/plugin-fds.h>
-
-#include "../include/cmd.h"
+#include <compel/cmd.h>
 
 /*
  * cloning flags: (copy from linux kernel)
