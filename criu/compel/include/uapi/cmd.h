@@ -16,6 +16,7 @@ struct fork_args {
 	common_t common;
 	int dst_ppid;
 	int dst_nspid;
+	futex_t notify;
 	int child_pid;
 };
 

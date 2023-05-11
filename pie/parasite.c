@@ -250,17 +250,14 @@ static int fork_handle(struct fork_args *args)
 	int pid;
 	int dst_ppid;
 	int dst_nspid;
-	int pipe_fd[2];
-	int new_pid;
 
+	futex_set(&args->notify, 0);
 	dst_ppid = args->dst_ppid;
 	dst_nspid = args->dst_nspid;
 	print_on_level(COMPEL_LOG_DEBUG, "dst_ppid = %d\n", dst_ppid);
 
-	//FIXME: don't enable fd isolation now, we'd like to pass grandchild pid
-	//       to spy by pipe! Maybe we need per-fd isolation switch.
-	// sys_prctl(PR_ISOLATE_FD, 1, 0, 0, 0);
-	sys_pipe(pipe_fd);
+	//FIXME: whether it is appropriate to isolate fd in the kernel?
+	sys_prctl(PR_ISOLATE_FD, 1, 0, 0, 0);
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -292,22 +289,21 @@ static int fork_handle(struct fork_args *args)
 		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
 		clone_threads();
 
-		new_pid = sys_getpid();
-		sys_write(pipe_fd[1], &new_pid, sizeof(new_pid));
+		/* set childgrand pid */
+		args->child_pid = sys_getpid();
+		futex_set_and_wake(&args->notify, 1);
+
 		return RETURN_FROM_CHILD;
 	} else {
 		int status;
 		if (sys_wait4(pid, &status, 0, NULL) == -ECHILD) {
 			print_on_level(COMPEL_LOG_DEBUG, "sys_wait4 error in waiting process:  %d\n", pid);
 		}
-		/* get childgrand pid */
-		sys_read(pipe_fd[0], &new_pid, sizeof(new_pid));
-		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", new_pid);
-	}
 
-	args->child_pid = new_pid;
-	sys_close(pipe_fd[0]);
-	sys_close(pipe_fd[1]);
+		/* wait for grandchild */
+		futex_wait_while(&args->notify, 0);
+		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", args->child_pid);
+	}
 
 	return 0;
 }
