@@ -316,8 +316,13 @@ int parasite_daemon_cmd(int cmd, void *args)
 {
 	int pid;
 	int ret = 0;
+	common_t *c = args;
 
 	if (!initialized) {
+		/* init common args area */
+		futex_set(&c->kick_parent, 0);
+		futex_set(&c->kick_child, 0);
+
 		pid = sys_getpid();
 		get_threads(pid);
 		pidfd = sys_pidfd_open(pid, 0);

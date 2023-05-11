@@ -5,9 +5,11 @@
 
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS
 #define PARASITE_CMD_REPLACE_FD		PARASITE_USER_CMDS + 1
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 2
 
 typedef struct {
-	mutex_t lock;
+	futex_t kick_parent;
+	futex_t kick_child;
 } common_t;
 
 struct fork_args {
