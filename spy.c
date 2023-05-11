@@ -102,21 +102,14 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-/* dst_cpid is the target container init process id */
-static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_cpid)
+/* dst_nspid identifies the namespaces to be joined */
+static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_nspid)
 {
-	struct pid_pair {
-		int ppid;
-		int cpid;
-		int child_pid;
-	};
+	struct fork_args *args;
 
-	int *tgt_ppid;
-	struct pid_pair *args;
-
-	args = compel_parasite_args(ctl, struct pid_pair);
-	args->ppid = dst_ppid;
-	args->cpid = dst_cpid;
+	args = compel_parasite_args(ctl, *args);
+	args->dst_ppid = dst_ppid;
+	args->dst_nspid = dst_nspid;
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);

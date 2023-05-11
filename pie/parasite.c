@@ -111,12 +111,12 @@ static int replace_fd(int src_fd, int dst_fd)
 	return 0;
 }
 
-static int replace_fd_handle(void *args)
+static int replace_fd_handle(struct replace_args *args)
 {
 	int src_fd;
 	int dst_fd;
 
-	dst_fd = *(int *)args;
+	dst_fd = args->dst_fd;
 	src_fd = fds_recv_fd();
 	replace_fd(src_fd, dst_fd);
 
@@ -246,17 +246,17 @@ static int __used clone_threads(void)
 	return 0;
 }
 
-static int fork_handle(void *args)
+static int fork_handle(struct fork_args *args)
 {
 	int pid;
-	int tgt_ppid;
-	int tgt_cpid;
+	int dst_ppid;
+	int dst_nspid;
 	int pipe_fd[2];
 	int new_pid;
 
-	tgt_ppid = *(int *)args;
-	tgt_cpid = *((int *)args + 1);
-	print_on_level(COMPEL_LOG_DEBUG, "tgt_ppid = %d\n", tgt_ppid);
+	dst_ppid = args->dst_ppid;
+	dst_nspid = args->dst_nspid;
+	print_on_level(COMPEL_LOG_DEBUG, "dst_ppid = %d\n", dst_ppid);
 
 	//FIXME: don't enable fd isolation now, we'd like to pass grandchild pid
 	//       to spy by pipe! Maybe we need per-fd isolation switch.
@@ -286,8 +286,8 @@ static int fork_handle(void *args)
 		sys_write(fd, s, size);
 		sys_close(fd);
 
-		join_namespaces(tgt_cpid);
-		sys_prctl(PR_REPARENT, tgt_ppid, 0, 0, 0);
+		join_namespaces(dst_nspid);
+		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 
 		/* only grandchild reach here */
 		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
@@ -306,7 +306,7 @@ static int fork_handle(void *args)
 		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", new_pid);
 	}
 
-	*((int *)args + 2) = new_pid;
+	args->child_pid = new_pid;
 	sys_close(pipe_fd[0]);
 	sys_close(pipe_fd[1]);
 

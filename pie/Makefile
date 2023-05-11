@@ -1,5 +1,5 @@
 CC	:= gcc
-CFLAGS	?= -O2 -g -Wall -Werror
+CFLAGS	?= -O2 -g -Wall -Werror -DCR_NOGLIBC
 
 COMPEL	:= ../../../../compel/compel-host
 
