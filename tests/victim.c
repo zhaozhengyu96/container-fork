@@ -138,6 +138,9 @@ static void *tcp_server(void *args)
 	close(sockfd);
 }
 
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 int main(int argc, char **argv)
 {
@@ -170,6 +173,18 @@ int main(int argc, char **argv)
 		pid = fork();
 		//grandchild process
 		if (!pid) {
+			int fd_new[2];
+			int fd_dup[2];
+
+			pipe(fd_new);
+			fd_dup[0] = dup(fd_new[0]);
+			fd_dup[1] = dup(fd_new[1]);
+			printf("grandchild process create shared fd %d,%d %d,%d\n",
+			       fd_new[0], fd_dup[0], fd_new[1], fd_dup[1]);
+
+			close(fd[0]);
+			printf("grandchild pid=%d close shared fd=%d for test\n",
+			       getpid(), fd[0]);
 			while(1) {
 				sleep(1000);
 			}
@@ -178,7 +193,6 @@ int main(int argc, char **argv)
 			sleep(1000);
 		}
 	}
-
 
 	while (1) {
 		sleep(1000);

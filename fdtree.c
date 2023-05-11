@@ -20,6 +20,8 @@
 #include "common/bug.h"
 #include "rbtree.h"
 #include "fdtree.h"
+#include "pstree.h"
+
 /*
  * We track shared files by global rbtree, where each node might
  * be a root for subtree. The reason for that is the nature of data
@@ -278,14 +280,19 @@ static int fill_fd_node_pos(pid_t pid, int fd, struct fd_node *fd_node)
 		return 0;
 	}
 	pr_err("pid=%d fd=%d cannot find pos\n", pid, fd);
+	fclose(f);
 	return -1;
 }
 
 static int fill_fd_node(pid_t pid, int fd, struct fd_node *fd_node)
 {
+	char path[128];
+
 	fd_node->fd = fd;
 	fd_node->pid = pid;
-	if (fstat(fd, &fd_node->stat)) {
+
+	sprintf(path, "/proc/%d/fd/%d", pid, fd);
+	if (stat(path, &fd_node->stat)) {
 		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
 		return -1;
 	}
@@ -352,4 +359,61 @@ struct fid_list *fd_tree_lookup(pid_t pid, int fd)
 {
 	/* TODO: borrow file-ids.c fd_id_cache */
 	return NULL;
+}
+
+static inline int dir_dots(const struct dirent *de)
+{
+	return !strcmp(de->d_name, ".") || !strcmp(de->d_name, "..");
+}
+
+static int build_fdtree(int pid)
+{
+	char buf[128];
+	struct dirent *de;
+	DIR *fd_dir;
+	int dfd;
+	int ret;
+
+	sprintf(buf, "/proc/%d/fd", pid);
+
+	dfd = open(buf, O_RDONLY);
+	if (dfd < 0)
+		return -1;
+	fd_dir = fdopendir(dfd);
+	if (!fd_dir)
+		return -1;
+	while ((de = readdir(fd_dir))) {
+		if (dir_dots(de))
+			continue;
+		ret = fd_tree_join(pid, atoi(de->d_name));
+		if (ret == -ENOMEM)
+			return -1;
+	}
+	closedir(fd_dir);
+	return 0;
+}
+
+static void fdtree_dump(void)
+{
+	struct fid_node *pos = NULL;
+	int i;
+
+	for (i = 0; i < shared_fid_used; i++) {
+		pr_debug("list %d: ", i);
+		hlist_for_each_entry(pos, &shared_fid_cache[i].head, node) {
+			pr_debug("%d,%d ", pos->pid, pos->fd);
+		}
+		pr_debug("\n");
+	}
+}
+
+void fdtree_init(void)
+{
+	int p;
+
+	for_each_pid(p) {
+		build_fdtree(p);
+	}
+
+	fdtree_dump();
 }

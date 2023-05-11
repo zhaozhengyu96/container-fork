@@ -21,7 +21,7 @@ clean:
 compel:
 	$(Q) $(MAKE) -C criu
 
-pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o sk-inet.o libnetlink.o
+pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o sk-inet.o libnetlink.o fdtree.o rbtree.o
 	$(CC) $(CFLAFGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h

@@ -11,6 +11,7 @@
 
 extern void infect_pstree(void);
 extern int do_fork(int tpid, int dst_pid);
+extern void fdtree_init(void);
 /*
  * Command line options (see usage()).
  */
@@ -42,6 +43,7 @@ static void usage(char *cmd)
 static void pre_fork(int tpid)
 {
 	init_pstree(tpid);
+	fdtree_init();
 	infect_pstree();
 }
 

@@ -18,4 +18,4 @@ victim: victim.c
 	$(CC) $(CFLAGS) -lpthread -o $@ $^
 
 fdtree_test: fdtree_test.c
-	$(CC) $(CFLAGS) -I ../../../include/uapi -I ../include -o $@ $^ ../fdtree.c ../rbtree.c
+	$(CC) $(CFLAGS) -I ../../../include/uapi -I ../include -o $@ $^ ../fdtree.c ../rbtree.c ../pstree.c
