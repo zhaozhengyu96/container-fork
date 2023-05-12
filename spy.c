@@ -6,6 +6,7 @@
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
+#include <compel/infect-util.h>
 #include <compel/cmd.h>
 #include "pie/parasite.h"
 #include "pstree.h"
@@ -133,6 +134,37 @@ static void resume_task(struct parasite_ctl *ctl)
 	}
 }
 
+static void fix_shared_fd(void)
+{
+	int p;
+	int i = -1;
+	int pfd[2];
+	int ret;
+	struct replace_args *args;
+	struct parasite_ctl *ctl;
+
+	pipe(pfd);
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		ctl = ctl_arr[i];
+		args = compel_parasite_args(ctl, *args);
+
+		/* FIXME: fix hardcode */
+		args->dst_fd = 7;
+
+		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FD, ctl);
+		ret |= compel_util_send_fd(ctl, pfd[1]);
+		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FD, ctl);
+
+		if (ret)
+			pr_err("Fail to run parasite command %d\n", PARASITE_CMD_REPLACE_FD);
+	}
+}
+
 /*
  * Noitfy template process that child process has finished post_fork
  * stage.
@@ -203,5 +235,6 @@ void post_fork(void)
 	 * 	call post_fork_handle provided by user
 	 */
 
+	fix_shared_fd();
 	finish_fork();
 }

@@ -150,11 +150,11 @@ int main(int argc, char **argv)
 	int sv[2];
 
 	pthread_create(&tid, NULL, udp_server, NULL);
-
-	// To ensure fd consistent, let udp server start first
 	sleep(1);
 
+	// To ensure fd consistent, let udp server start first
 	pthread_create(&tid, NULL, tcp_server, NULL);
+	sleep(1);
 
 	// create shared fd
 	pipe(fd);
