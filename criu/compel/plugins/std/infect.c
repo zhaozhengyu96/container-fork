@@ -139,6 +139,8 @@ static noinline __used int noinline parasite_daemon(void *args)
 
 		/* after do_fork stage, grandchild will take over tsock */
 		if (ret == RETURN_FROM_CHILD) {
+			ret = 0;
+
 			if (m.cmd == PARASITE_CMD_FORK) {
 				futex_wait_while(&c->kick_child, 0);
 				futex_set(&c->kick_child, 0);

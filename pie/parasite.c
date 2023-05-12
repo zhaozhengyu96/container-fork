@@ -337,6 +337,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 		case PARASITE_CMD_REPLACE_FD:
 			ret = replace_fd_handle(args);
 			break;
+		case PARASITE_CMD_DONE:
+			ret = RETURN_FROM_CHILD;
+			break;
 		default:
 			return -2;
 	}

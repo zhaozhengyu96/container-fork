@@ -12,6 +12,8 @@
 extern void infect_pstree(void);
 extern int do_fork(int tpid, int dst_pid);
 extern void fdtree_init(void);
+extern void post_fork(void);
+
 /*
  * Command line options (see usage()).
  */
@@ -108,6 +110,7 @@ int main (int argc, char **argv)
 
 	pre_fork(tpid);
 	do_fork(tpid, dst_ppid);
+	post_fork();
 
 	return 0;
 

@@ -133,6 +133,26 @@ static void resume_task(struct parasite_ctl *ctl)
 	}
 }
 
+/*
+ * Noitfy template process that child process has finished post_fork
+ * stage.
+ */
+static void finish_fork(void)
+{
+	int p;
+	int i = -1;
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[i])) {
+			pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
+		}
+	}
+}
+
 void infect_pstree(void)
 {
 	int i = 0;
@@ -170,4 +190,18 @@ int do_fork(int tpid, int dst_ppid)
 	}
 
 	return 0;
+}
+
+void post_fork(void)
+{
+	/*
+	 * TOOD:
+	 * 	fix shared fd
+	 * 	fix peer fd
+	 * 	fix named fd
+	 * 	reconnect socket
+	 * 	call post_fork_handle provided by user
+	 */
+
+	finish_fork();
 }
