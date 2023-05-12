@@ -153,6 +153,7 @@ static __used int join_namespaces(int pid)
 		ret = sys_setns(fds[i], 0);
 		if (ret == 0)
 			fds_joined[i] = 1;
+		sys_close(fds[i]);
 		print_on_level(COMPEL_LOG_DEBUG, "fds_joned[%d] = %d\n", i, fds_joined[i]);
 	}
 
