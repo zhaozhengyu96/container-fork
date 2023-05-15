@@ -309,3 +309,67 @@ err:
 	pr_perror("fcntl call on fd %d (flags %x) failed", fd, flags);
 	return -1;
 }
+
+int restore_fown(int fd, struct fown *fown)
+{
+	struct f_owner_ex owner;
+	uid_t uids[3];
+
+	if (fown->signum) {
+		if (fcntl(fd, F_SETSIG, fown->signum)) {
+			pr_perror("Can't set signal");
+			return -1;
+		}
+	}
+
+	/* May be untouched */
+	if (!fown->pid)
+		return 0;
+
+	if (getresuid(&uids[0], &uids[1], &uids[2])) {
+		pr_perror("Can't get current UIDs");
+		return -1;
+	}
+
+	if (setresuid(fown->uid, fown->euid, uids[2])) {
+		pr_perror("Can't set UIDs");
+		return -1;
+	}
+
+	owner.type = fown->pid_type;
+	owner.pid = fown->pid;
+
+	if (fcntl(fd, F_SETOWN_EX, &owner)) {
+		pr_perror("Can't setup %d file owner pid", fd);
+		return -1;
+	}
+
+	if (setresuid(uids[0], uids[1], uids[2])) {
+		pr_perror("Can't revert UIDs back");
+		return -1;
+	}
+
+	if (prctl(PR_SET_DUMPABLE, 1, 0))
+		pr_perror("Unable to set PR_SET_DUMPABLE");
+
+	return 0;
+}
+
+int rst_file_params(int fd, struct fown *fown, int flags)
+{
+	if (set_fd_flags(fd, flags) < 0)
+		return -1;
+	if (restore_fown(fd, fown) < 0)
+		return -1;
+	return 0;
+}
+
+int rebuild_fd(struct file_desc *d)
+{
+	int ret;
+	int new_fd;
+
+	ret = d->ops->open(d, &new_fd);
+
+	return ret;
+}
