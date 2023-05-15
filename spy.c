@@ -8,6 +8,7 @@
 #include <compel/infect-rpc.h>
 #include <compel/infect-util.h>
 #include <compel/cmd.h>
+
 #include "pie/parasite.h"
 #include "pstree.h"
 #include "pr.h"
@@ -198,6 +199,34 @@ void infect_pstree(void)
 			exit(-1);
 		i++;
 	}
+}
+
+
+int drain_fds_seized(struct parasite_ctl *ctl, struct drain_args *dfds, int nr_fds,
+		 int off, int *lfds, struct fd_opts *opts)
+{
+	int ret = -1, size, sk;
+	struct drain_args *args;
+
+	size = drain_fds_size(dfds);
+	args = compel_parasite_args_s(ctl, size);
+	args->nr_fds = nr_fds;
+	memcpy(&args->fds, dfds->fds + off, sizeof(int) * nr_fds);
+
+	ret = compel_rpc_call(PARASITE_CMD_DRAIN_FDS, ctl);
+	if (ret) {
+		pr_err("Parasite failed to drain descriptors\n");
+		goto err;
+	}
+
+	sk = compel_rpc_sock(ctl);
+	ret = recv_fds(sk, lfds, nr_fds, opts, sizeof(struct fd_opts));
+	if (ret)
+		pr_err("Can't retrieve FDs from socket\n");
+
+	ret |= compel_rpc_sync(PARASITE_CMD_DRAIN_FDS, ctl);
+err:
+	return ret;
 }
 
 int do_fork(int tpid, int dst_ppid)
