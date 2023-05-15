@@ -1,3 +1,4 @@
+#include <stdio.h>
 #define pr_info 	printf
 #define pr_debug 	printf
 #define pr_warn 	printf

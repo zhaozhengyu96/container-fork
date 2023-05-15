@@ -4,7 +4,7 @@ WRAPFLAGS	+= -Wl,--wrap=nla_parse,--wrap=nlmsg_parse
 
 CC		:= gcc
 PKG_CONFIG 	:= pkg-config
-CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include
+CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
 
@@ -21,7 +21,8 @@ clean:
 compel:
 	$(Q) $(MAKE) -C criu
 
-pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o sk-inet.o libnetlink.o fdtree.o rbtree.o
+pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o sk-inet.o libnetlink.o \
+	fdtree.o rbtree.o files.o
 	$(CC) $(CFLAFGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h

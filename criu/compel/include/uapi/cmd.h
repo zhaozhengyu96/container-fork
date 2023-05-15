@@ -19,15 +19,17 @@
  */
 #define PARASITE_MAX_FDS CR_SCM_MAX_FD * 3
 
+struct fown {
+	uint32_t uid;
+	uint32_t euid;
+	uint32_t signum;
+	uint32_t pid_type;
+	uint32_t pid;
+};
+
 struct fd_opts {
 	char flags;
-	struct {
-		uint32_t uid;
-		uint32_t euid;
-		uint32_t signum;
-		uint32_t pid_type;
-		uint32_t pid;
-	} fown;
+	struct fown fown;
 };
 
 typedef struct {
