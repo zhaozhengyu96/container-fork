@@ -8,11 +8,9 @@
 
 #include <compel/log.h>
 #include "pstree.h"
+#include "spy.h"
 
-extern void infect_pstree(void);
-extern int do_fork(int tpid, int dst_pid);
 extern void fdtree_init(void);
-extern void post_fork(void);
 
 /*
  * Command line options (see usage()).
