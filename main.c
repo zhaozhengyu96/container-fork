@@ -43,8 +43,8 @@ static void usage(char *cmd)
 static void pre_fork(int tpid)
 {
 	init_pstree(tpid);
-	fdtree_init();
 	infect_pstree();
+	fdtree_init();
 }
 
 int main (int argc, char **argv)
