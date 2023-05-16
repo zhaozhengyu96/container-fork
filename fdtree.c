@@ -21,6 +21,7 @@
 #include "rbtree.h"
 #include "fdtree.h"
 #include "pstree.h"
+#include "files.h"
 
 /*
  * We track shared files by global rbtree, where each node might
@@ -97,57 +98,9 @@ struct kid_entry {
 } __aligned(sizeof(long));
 
 
-#define SHREAD_FID_CAPACITY 64
+#define FD_HASH_SIZE 512
 
-struct shared_fid_head shared_fid_cache[SHREAD_FID_CAPACITY];
-unsigned int shared_fid_used = 0;
-static unsigned int max_shared_file_kid = 0;
-
-static void add_fid_node(struct hlist_head *head, pid_t pid, int fd)
-{
-	struct fid_node *fid_node = xmalloc(sizeof(struct fid_node));
-	BUG_ON(fid_node == NULL);
-
-	fid_node->pid = pid;
-	fid_node->fd = fd;
-
-	hlist_add_head(&fid_node->node, head);
-}
-
-static void fid_add(struct kid_entry *entry, struct kid_elem *elem)
-{
-	int is_new_fid = 0;
-	int n;
-
-	if (entry->subid > max_shared_file_kid) {
-		is_new_fid = 1;
-		max_shared_file_kid = entry->subid;
-	} else {
-		int i;
-
-		for (i = shared_fid_used - 1; i >= 0; i--) {
-			if (shared_fid_cache[i].kid == entry->subid) {
-				n = i;
-				break;
-			}
-		}
-		if (i < 0)
-			is_new_fid = 1;
-	}
-	if (is_new_fid) {
-		BUG_ON(shared_fid_used >= SHREAD_FID_CAPACITY);
-		n = shared_fid_used;
-		shared_fid_used++;
-
-		INIT_HLIST_HEAD(&shared_fid_cache[n].head);
-		shared_fid_cache[n].kid = entry->subid;
-
-		add_fid_node(&shared_fid_cache[n].head,
-			     entry->elem.pid, entry->elem.idx);
-	}
-	add_fid_node(&shared_fid_cache[n].head,
-		     elem->pid, elem->idx);
-}
+struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 
 static struct kid_entry *alloc_kid_entry(struct kid_tree *tree, struct kid_elem *elem)
 {
@@ -191,7 +144,6 @@ static uint32_t kid_generate_sub(struct kid_tree *tree, struct kid_entry *e, str
 		else if (ret == 2)
 			node = node->rb_right, new = &((*new)->rb_right);
 		else if (ret == 0) {
-			fid_add(this, elem);
 			return this->subid;
 		} else {
 			pr_perror("kcmp failed: pid (%d %d) type %u idx (%u %u) err=%s\n", this->elem.pid, elem->pid,
@@ -208,7 +160,6 @@ static uint32_t kid_generate_sub(struct kid_tree *tree, struct kid_entry *e, str
 	*new_id = 1;
 	return sub->subid;
 }
-
 
 static uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id)
 {
@@ -296,10 +247,12 @@ static int fill_fd_node(pid_t pid, int fd, struct fd_node *fd_node)
 		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
 		return -1;
 	}
+
 	if (fill_fd_node_pos(pid, fd, fd_node)) {
 		pr_err("pid=%d get fd=%d offset failed\n", pid, fd);
 		return -1;
 	}
+
 	return 0;
 }
 
@@ -320,6 +273,18 @@ static void make_rbtree_elem(struct fd_node *f, struct kid_elem *elem)
 	elem->idx = f->fd;
 }
 
+static struct fd_desc *lookup_fd_desc(int id)
+{
+	struct fd_desc *d;
+
+	hlist_for_each_entry(d, &fd_desc_hash[id % FD_HASH_SIZE], hash) {
+		if (d->id == id)
+			return d;
+	}
+
+	return NULL;
+}
+
 static int fd_tree_alloc(pid_t pid, int fd)
 {
 	struct fd_node fd_node;
@@ -334,8 +299,25 @@ static int fd_tree_alloc(pid_t pid, int fd)
 	id = kid_generate_gen(&fd_tree, &e, &is_new_id);
 	if (!id)
 		return -ENOMEM;
-	if (!is_new_id)
-		return -EEXIST;
+	if (is_new_id) {
+		struct fd_desc *d = xmalloc(sizeof(*d));
+
+		d->pid = pid;
+		d->fd = fd;
+		d->pos = fd_node.pos;
+		d->id = id;
+		d->stat = fd_node.stat;
+		hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+	} else {
+		/* add to shared list */
+		struct fd_info *f = xmalloc(sizeof(*f));
+		struct fd_desc *d = lookup_fd_desc(id);
+
+		f->pid = pid;
+		f->fd = fd;
+		hlist_add_head(&f->node, &d->shared_list);
+	}
+
 	return id;
 }
 
@@ -395,15 +377,21 @@ static int build_fdtree(int pid)
 
 static void fdtree_dump(void)
 {
-	struct fid_node *pos = NULL;
+	struct fd_desc *d;
+	struct fd_info *f;
 	int i;
 
-	for (i = 0; i < shared_fid_used; i++) {
-		pr_debug("list %d: ", i);
-		hlist_for_each_entry(pos, &shared_fid_cache[i].head, node) {
-			pr_debug("%d,%d ", pos->pid, pos->fd);
+	for (i = 0; i < FD_HASH_SIZE; i++) {
+		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (hlist_empty(&d->shared_list))
+				continue;
+
+			pr_debug("list: %d,%d ", d->pid, d->fd);
+			hlist_for_each_entry(f, &d->shared_list, node) {
+				pr_debug("%d,%d ", f->pid, f->fd);
+			}
+			pr_debug("\n");
 		}
-		pr_debug("\n");
 	}
 }
 

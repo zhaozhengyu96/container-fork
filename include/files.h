@@ -46,7 +46,7 @@ struct file_desc;
 struct parasite_ctl;
 
 struct fdinfo_common {
-	off64_t pos;
+	uint64_t pos;
 	int flags;
 	int mnt_id;
 	int owner;
@@ -84,6 +84,32 @@ struct fd_parms {
 	struct drain_args *dfds;
 };
 
+struct fd_info {
+	int pid;
+	int fd;
+	struct hlist_node node;
+};
+
+struct fd_desc {
+	/* copy from struct fd_parms */
+	pid_t pid;		/* prigin pid */
+	int fd;			/* origin fd */
+	off_t pos;
+	unsigned int flags;	/* file flags */
+	char fd_flags;		/* fd flags, only O_CLOEXEC */
+	struct stat stat;
+	struct fown fown;
+	struct fd_link *link;
+	long fs_type;
+	int mnt_id;
+
+	int id;				/* unique id to identify fd in pstree */
+	struct hlist_node hash;		/* fd hash node */
+	struct hlist_head shared_list;  /* shared fds */
+	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
+	int rebuild_fd;			/* new local fd */
+};
+
 #define FD_PARMS_INIT                                                                        \
 	(struct fd_parms)                                                                    \
 	{                                                                                    \
@@ -91,7 +117,6 @@ struct fd_parms {
 	}
 
 extern int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link);
-extern uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino, uint64_t pos);
 
 struct fdinfo_list_entry {
 	struct list_head desc_list; /* To chain on  @fd_info_head */
