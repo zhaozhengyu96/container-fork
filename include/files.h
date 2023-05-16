@@ -12,6 +12,16 @@
 #define FD_PID_INVALID  (-2U)
 #define FD_DESC_INVALID (-3U)
 
+/*
+ * copy from criu/criu/include/fs-magic.h
+ *
+ *  Most of these MAGIC constants are defined in
+ *  /usr/include/linux/magic.h, and some are hardcoded in kernel
+ *  sources.
+ */
+#ifndef PIPEFS_MAGIC
+#define PIPEFS_MAGIC 0x50495045
+#endif
 
 /* copy from criu/images/fdinfo.pb-c.h */
 enum fd_type {
@@ -156,5 +166,16 @@ struct fdtype_ops {
 	int (*dump)(int lfd, u32 id, const struct fd_parms *p);
 	int (*pre_dump)(int pid, int lfd);
 };
+
+static inline bool is_fifo_file(struct fd_desc *d)
+{
+       return S_ISFIFO(d->stat.st_mode);
+}
+
+static inline bool is_pipe_file(struct fd_desc *d)
+{
+       return is_fifo_file(d) &&
+              (d->fs_type == PIPEFS_MAGIC);
+}
 
 #endif /* __CR_FILES_H__ */

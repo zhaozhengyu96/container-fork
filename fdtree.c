@@ -4,6 +4,7 @@
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <dirent.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -198,7 +199,9 @@ struct fd_node {
 	int fd;
 	pid_t pid;
 	struct stat stat;
+	struct statfs statfs;
 	uint64_t pos;
+	int flags;
 };
 
 struct kid_tree fd_tree = {
@@ -208,7 +211,7 @@ struct kid_tree fd_tree = {
 };
 
 #define fdinfo_field(str, field) !strncmp(str, field ":", sizeof(field))
-static int fill_fd_node_pos(pid_t pid, int fd, struct fd_node *fd_node)
+static int fill_fdinfo(pid_t pid, int fd, struct fd_node *fd_node)
 {
 	unsigned long long val;
 	char buf[128];
@@ -222,17 +225,20 @@ static int fill_fd_node_pos(pid_t pid, int fd, struct fd_node *fd_node)
 		return -1;
 	}
 
-	while (fgets(buf, sizeof(buf), f)) {
-		if (!fdinfo_field(buf, "pos"))
-			continue;
-		if (sscanf(buf, "%*s %lli", &val) != 1)
-			return -1;
-		fd_node->pos = val;
-		return 0;
+	while (fgets(buf, sizeof(buf), f) != NULL) {
+		if (fdinfo_field(buf, "pos")) {
+			if (sscanf(buf, "%*s %lli", &val) != 1)
+				return -1;
+			fd_node->pos = val;
+		}
+		if (fdinfo_field(buf, "flags")) {
+			if (sscanf(buf, "%*s %lli", &val) != 1)
+				return -1;
+			fd_node->flags = val;
+		}
 	}
-	pr_err("pid=%d fd=%d cannot find pos\n", pid, fd);
 	fclose(f);
-	return -1;
+	return 0;
 }
 
 static int fill_fd_node(pid_t pid, int fd, struct fd_node *fd_node)
@@ -247,9 +253,12 @@ static int fill_fd_node(pid_t pid, int fd, struct fd_node *fd_node)
 		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
 		return -1;
 	}
-
-	if (fill_fd_node_pos(pid, fd, fd_node)) {
-		pr_err("pid=%d get fd=%d offset failed\n", pid, fd);
+	if (statfs(path, &fd_node->statfs)) {
+		pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
+		return -1;
+	}
+	if (fill_fdinfo(pid, fd, fd_node)) {
+		pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
 		return -1;
 	}
 
@@ -285,6 +294,21 @@ static struct fd_desc *lookup_fd_desc(int id)
 	return NULL;
 }
 
+static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
+{
+	struct fd_desc *d;
+	int i;
+
+	for (i = 0; i < FD_HASH_SIZE; i++) {
+		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (d->stat.st_dev == fd_desc->stat.st_dev &&
+			    d->stat.st_ino == fd_desc->stat.st_ino &&
+			    d->id != fd_desc ->id)
+				return d;
+		}
+	}
+}
+
 static int fd_tree_alloc(pid_t pid, int fd)
 {
 	struct fd_node fd_node;
@@ -307,6 +331,23 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		d->pos = fd_node.pos;
 		d->id = id;
 		d->stat = fd_node.stat;
+		d->fs_type = fd_node.statfs.f_type;
+		/*
+		 * FIXME: d->fd_flags
+		 * fill_fd_params() use O_CLOEXEC flag in fd_opts->fd_flags.
+		 * We should rewrite it in pstree-fork.
+		 */
+		d->flags = fd_node.flags & ~O_CLOEXEC;
+
+		d->peer = NULL;
+		if (is_pipe_file(d)) {
+			struct fd_desc *p = find_pipe_peer(d);
+			if (p) {
+				p->peer = d;
+				d->peer = p;
+			}
+		}
+
 		hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
 	} else {
 		/* add to shared list */
@@ -383,10 +424,14 @@ static void fdtree_dump(void)
 
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (d->peer != NULL && is_pipe_file(d) &&
+			    !(d->flags & O_WRONLY))
+				pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
+					 d->fd, d->peer->pid, d->peer->fd);
 			if (hlist_empty(&d->shared_list))
 				continue;
 
-			pr_debug("list: %d,%d ", d->pid, d->fd);
+			pr_debug("shared fd list: %d,%d ", d->pid, d->fd);
 			hlist_for_each_entry(f, &d->shared_list, node) {
 				pr_debug("%d,%d ", f->pid, f->fd);
 			}
