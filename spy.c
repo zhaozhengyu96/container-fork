@@ -203,7 +203,7 @@ void infect_pstree(void)
 
 
 int drain_fds_seized(struct parasite_ctl *ctl, struct drain_args *dfds, int nr_fds,
-		 int off, int *lfds, struct fd_opts *opts)
+		 int off, int *lfds)
 {
 	int ret = -1, size, sk;
 	struct drain_args *args;
@@ -220,7 +220,7 @@ int drain_fds_seized(struct parasite_ctl *ctl, struct drain_args *dfds, int nr_f
 	}
 
 	sk = compel_rpc_sock(ctl);
-	ret = recv_fds(sk, lfds, nr_fds, opts, sizeof(struct fd_opts));
+	ret = recv_fds(sk, lfds, nr_fds, NULL, 0);
 	if (ret)
 		pr_err("Can't retrieve FDs from socket\n");
 

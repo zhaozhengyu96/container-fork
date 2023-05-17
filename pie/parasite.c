@@ -102,91 +102,12 @@ void parasite_cleanup(void)
 {
 }
 
-/* copy from criu/pie/parasite.c */
-static int fill_fds_fown(int fd, struct fd_opts *p)
-{
-	int flags, ret;
-	struct f_owner_ex owner_ex;
-	uint32_t v[2];
-
-	/*
-	 * For O_PATH opened files there is no owner at all.
-	 */
-	flags = sys_fcntl(fd, F_GETFL, 0);
-	if (flags < 0) {
-		return -1;
-	}
-	if (flags & O_PATH) {
-		p->fown.pid = 0;
-		return 0;
-	}
-
-	ret = sys_fcntl(fd, F_GETOWN_EX, (long)&owner_ex);
-	if (ret) {
-		return -1;
-	}
-
-	/*
-	 * Simple case -- nothing is changed.
-	 */
-	if (owner_ex.pid == 0) {
-		p->fown.pid = 0;
-		return 0;
-	}
-
-	ret = sys_fcntl(fd, F_GETOWNER_UIDS, (long)&v);
-	if (ret) {
-		return -1;
-	}
-
-	p->fown.uid = v[0];
-	p->fown.euid = v[1];
-	p->fown.pid_type = owner_ex.type;
-	p->fown.pid = owner_ex.pid;
-
-	return 0;
-}
-
-/* copy from criu/pie/parasite.c */
-static int fill_fds_opts(struct drain_args *fds, struct fd_opts *opts)
-{
-	int i;
-
-	for (i = 0; i < fds->nr_fds; i++) {
-		int flags, fd = fds->fds[i];
-		struct fd_opts *p = opts + i;
-
-		flags = sys_fcntl(fd, F_GETFD, 0);
-		if (flags < 0) {
-			return -1;
-		}
-
-		p->flags = (char)flags;
-
-		if (fill_fds_fown(fd, p))
-			return -1;
-	}
-
-	return 0;
-}
-
 static int drain_fds_handle(struct drain_args *args)
 {
 	int ret, tsock;
-	struct fd_opts *opts;
-
-	/*
-	 * See the drain_fds_size() in criu code, the memory
-	 * for this args is ensured to be large enough to keep
-	 * an array of fd_opts at the tail.
-	 */
-	opts = ((void *)args) + sizeof(*args) + args->nr_fds * sizeof(args->fds[0]);
-	ret = fill_fds_opts(args, opts);
-	if (ret)
-		return ret;
 
 	tsock = parasite_get_rpc_sock();
-	ret = send_fds(tsock, NULL, 0, args->fds, args->nr_fds, opts, sizeof(struct fd_opts));
+	ret = send_fds(tsock, NULL, 0, args->fds, args->nr_fds, NULL, 0);
 
 	return ret;
 }

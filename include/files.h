@@ -90,7 +90,7 @@ struct fd_parms {
 	char fd_flags;
 	struct stat stat;
 	pid_t pid;
-	struct fown fown;
+	// struct fown fown;
 	struct fd_link *link;
 	long fs_type;
 	int mnt_id;
@@ -113,7 +113,6 @@ struct fd_desc {
 	unsigned int flags;	/* file flags */
 	char fd_flags;		/* fd flags, only O_CLOEXEC */
 	struct stat stat;
-	struct fown fown;
 	struct fd_link *link;
 	long fs_type;
 	int mnt_id;
@@ -129,7 +128,7 @@ struct fd_desc {
 #define FD_PARMS_INIT                                                                        \
 	(struct fd_parms)                                                                    \
 	{                                                                                    \
-		.fd = FD_DESC_INVALID, .fown = {0, 0, 0, 0, 0}, .link = NULL, .mnt_id = -1,  \
+		.fd = FD_DESC_INVALID, .link = NULL, .mnt_id = -1,                           \
 	}
 
 extern int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link);

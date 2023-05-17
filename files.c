@@ -98,7 +98,7 @@ int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link)
 	return 0;
 }
 
-static int fill_fd_params(int pid, int fd, int lfd, struct fd_opts *opts, struct fd_parms *p)
+static int fill_fd_params(int pid, int fd, int lfd, struct fd_parms *p)
 {
 	int ret;
 	struct statfs fsbuf;
@@ -130,40 +130,24 @@ static int fill_fd_params(int pid, int fd, int lfd, struct fd_opts *opts, struct
 	p->flags = fdinfo.flags & ~O_CLOEXEC;
 	p->mnt_id = fdinfo.mnt_id;
 	p->pid = pid;
-	p->fd_flags = opts->flags;
+
+	// FIXME: will restore FD_CLOEXEC in parasite
+	// p->fd_flags = opts->flags;
 
 	pr_info("%d fdinfo %d: pos: %#16x flags: %16o/%#x\n", pid, fd, p->pos, p->flags,
 		(int)p->fd_flags);
 
-	if (p->flags & O_PATH)
-		ret = 0;
-	else
-		ret = fcntl(lfd, F_GETSIG, 0);
-	if (ret < 0) {
-		pr_perror("Can't get owner signum on %d", lfd);
-		return -1;
-	}
-	p->fown.signum = ret;
-
-	if (opts->fown.pid == 0)
-		return 0;
-
-	p->fown.pid = opts->fown.pid;
-	p->fown.pid_type = opts->fown.pid_type;
-	p->fown.uid = opts->fown.uid;
-	p->fown.euid = opts->fown.euid;
-
 	return 0;
 }
 
-static int dump_one_file(int pid, int fd, int lfd, struct fd_opts *opts, struct parasite_ctl *ctl,
+static int dump_one_file(int pid, int fd, int lfd, struct parasite_ctl *ctl,
 			 struct drain_args *dfds)
 {
 	struct fd_parms p = FD_PARMS_INIT;
 	const struct fdtype_ops *ops;
 	struct fd_link link;
 
-	if (fill_fd_params(pid, fd, lfd, opts, &p) < 0) {
+	if (fill_fd_params(pid, fd, lfd, &p) < 0) {
 		pr_err("Can't get stat on %d\n", fd);
 		return -1;
 	}
@@ -239,7 +223,6 @@ static int dump_one_file(int pid, int fd, int lfd, struct fd_opts *opts, struct 
 int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
 {
 	int *lfds = NULL;
-	struct fd_opts *opts = NULL;
 	int i, ret = -1;
 	int off, nr_fds = min((int)PARASITE_MAX_FDS, dfds->nr_fds);
 	int pid;
@@ -248,21 +231,17 @@ int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
 	if (!lfds)
 		goto err;
 
-	opts = xmalloc(nr_fds * sizeof(struct fd_opts));
-	if (!opts)
-		goto err;
-
 	ret = 0; /* Don't fail if nr_fds == 0 */
 	for (off = 0; ret == 0 && off < dfds->nr_fds; off += nr_fds) {
 		if (nr_fds + off > dfds->nr_fds)
 			nr_fds = dfds->nr_fds - off;
 
-		ret = drain_fds_seized(ctl, dfds, nr_fds, off, lfds, opts);
+		ret = drain_fds_seized(ctl, dfds, nr_fds, off, lfds);
 		if (ret)
 			goto err;
 
 		for (i = 0; i < nr_fds; i++) {
-			ret = dump_one_file(pid, dfds->fds[i + off], lfds[i], opts + i, ctl, dfds);
+			ret = dump_one_file(pid, dfds->fds[i + off], lfds[i], ctl, dfds);
 			if (ret)
 				break;
 		}
@@ -272,7 +251,6 @@ int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
 	}
 
 err:
-	xfree(opts);
 	xfree(lfds);
 	return ret;
 }
@@ -310,56 +288,9 @@ err:
 	return -1;
 }
 
-int restore_fown(int fd, struct fown *fown)
-{
-	struct f_owner_ex owner;
-	uid_t uids[3];
-
-	if (fown->signum) {
-		if (fcntl(fd, F_SETSIG, fown->signum)) {
-			pr_perror("Can't set signal");
-			return -1;
-		}
-	}
-
-	/* May be untouched */
-	if (!fown->pid)
-		return 0;
-
-	if (getresuid(&uids[0], &uids[1], &uids[2])) {
-		pr_perror("Can't get current UIDs");
-		return -1;
-	}
-
-	if (setresuid(fown->uid, fown->euid, uids[2])) {
-		pr_perror("Can't set UIDs");
-		return -1;
-	}
-
-	owner.type = fown->pid_type;
-	owner.pid = fown->pid;
-
-	if (fcntl(fd, F_SETOWN_EX, &owner)) {
-		pr_perror("Can't setup %d file owner pid", fd);
-		return -1;
-	}
-
-	if (setresuid(uids[0], uids[1], uids[2])) {
-		pr_perror("Can't revert UIDs back");
-		return -1;
-	}
-
-	if (prctl(PR_SET_DUMPABLE, 1, 0))
-		pr_perror("Unable to set PR_SET_DUMPABLE");
-
-	return 0;
-}
-
-int rst_file_params(int fd, struct fown *fown, int flags)
+int rst_file_params(int fd, int flags)
 {
 	if (set_fd_flags(fd, flags) < 0)
-		return -1;
-	if (restore_fown(fd, fown) < 0)
 		return -1;
 	return 0;
 }

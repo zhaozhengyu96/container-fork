@@ -19,19 +19,6 @@
  */
 #define PARASITE_MAX_FDS CR_SCM_MAX_FD * 3
 
-struct fown {
-	uint32_t uid;
-	uint32_t euid;
-	uint32_t signum;
-	uint32_t pid_type;
-	uint32_t pid;
-};
-
-struct fd_opts {
-	char flags;
-	struct fown fown;
-};
-
 typedef struct {
 	futex_t kick_parent;
 	futex_t kick_child;
@@ -59,7 +46,7 @@ struct replace_args {
 static inline int drain_fds_size(struct drain_args *dfds)
 {
 	int nr_fds = min((int)PARASITE_MAX_FDS, dfds->nr_fds);
-	return sizeof(*dfds) + nr_fds * (sizeof(dfds->fds[0]) + sizeof(struct fd_opts));
+	return sizeof(*dfds) + nr_fds * sizeof(dfds->fds[0]);
 }
 
 #endif /* __CMD_H__ */
