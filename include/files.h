@@ -115,6 +115,8 @@ struct fd_desc {
 	struct fd_ops *ops;		/* struct size and fd operations */
 };
 
+extern struct fd_ops pipe_fd_ops;
+
 extern int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);

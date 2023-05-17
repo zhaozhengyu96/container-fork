@@ -218,14 +218,13 @@ struct fd_desc *alloc_fd_desc(int type)
 {
 	struct fd_desc *d;
 	int size = sizeof(*d);
-	struct fd_ops *ops;
+	struct fd_ops *ops = NULL;
 
 	switch(type) {
 		case FD_TYPES__REG:
 			break;
 		case FD_TYPES__PIPE:
-			// size = ops->size;
-			// ops = &pipe_fd_ops;
+			ops = &pipe_fd_ops;
 			break;
 		case FD_TYPES__INETSK:
 			break;
@@ -242,6 +241,9 @@ struct fd_desc *alloc_fd_desc(int type)
 		default:
 			break;
 	}
+
+	if (ops != NULL)
+		size = ops->size;
 
 	d = xmalloc(size);
 	d->ops = ops;
