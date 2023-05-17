@@ -265,6 +265,37 @@ static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
 	}
 }
 
+static struct fd_desc *alloc_fd_desc(int type)
+{
+	struct fd_desc *d;
+	int size = sizeof(*d);
+
+	switch(type) {
+		case FD_TYPES__REG:
+			break;
+		case FD_TYPES__PIPE:
+			// size = sizeof(struct pipe_info);
+			break;
+		case FD_TYPES__INETSK:
+			break;
+		case FD_TYPES__UNIXSK:
+			break;
+		case FD_TYPES__EVENTFD:
+			break;
+		case FD_TYPES__EVENTPOLL:
+			break;
+		case FD_TYPES__PACKETSK:
+			break;
+		case FD_TYPES__MEMFD:
+			break;
+		default:
+			break;
+	}
+
+	d = xmalloc(size);
+	return d;
+}
+
 static int fd_tree_alloc(pid_t pid, int fd)
 {
 	struct stat s;
@@ -289,7 +320,8 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		return -ENOMEM;
 
 	if (is_new_id) {
-		struct fd_desc *d = xmalloc(sizeof(*d));
+		struct fd_desc *d;
+		int fd_type;
 
 		/* get fs_type first */
 		if (statfs(path, &fsbuf)) {
@@ -297,6 +329,14 @@ static int fd_tree_alloc(pid_t pid, int fd)
 			return -1;
 		}
 
+		fd_type = get_fd_type(&s, path, fsbuf.f_type);
+		if (fd_type < 0) {
+			pr_err("invalid fd type %d\n", fd_type);
+			// return -1;
+		}
+
+		/* allocate memory based on fd type */
+		d = alloc_fd_desc(fd_type);
 		if (parse_fdinfo(pid, fd, d)) {
 			pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
 			return -1;
@@ -307,6 +347,7 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		d->id = id;
 		d->stat = s;
 		d->fs_type = fsbuf.f_type;
+		d->fd_type = fd_type;
 		/*
 		 * FIXME: d->fd_flags
 		 * fill_fd_params() use O_CLOEXEC flag in fd_opts->fd_flags.

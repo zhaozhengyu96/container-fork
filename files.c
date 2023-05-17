@@ -373,3 +373,54 @@ int rebuild_fd(struct file_desc *d)
 
 	return ret;
 }
+
+int get_fd_type(struct stat *stat, char *fd_path, int fs_type)
+{
+	int type;
+	int ret;
+	char link[32];
+
+	/* TODO: fix socket fd type */
+	if (S_ISSOCK(stat->st_mode))
+		return -1;
+
+	/* only read 32 bytes */
+	ret = readlink(fd_path, link, sizeof(link));
+	if (ret < 0) {
+		pr_perror("Can't read link of %s", fd_path);
+		return -1;
+	}
+
+	if (fs_type == ANON_INODE_FS_MAGIC) {
+		if (is_eventfd_link(link)) {
+			type = FD_TYPES__EVENTFD;
+		} else if (is_eventpoll_link(link)) {
+			type = FD_TYPES__EVENTPOLL;
+		} else {
+			pr_err("Unknow anon fd type!\n");
+			return -1;
+		}
+	}
+
+	if (S_ISREG(stat->st_mode) || S_ISDIR(stat->st_mode) || S_ISLNK(stat->st_mode)) {
+		/* TODO: fix memfd dev_id */
+		if (is_memfd(stat->st_dev)) {
+			type = FD_TYPES__MEMFD;
+		} else if (link[1] == '/') {
+			type = FD_TYPES__REG;
+		} else {
+			pr_err("Unknow named fd type!\n");
+			return -1;
+		}
+	}
+
+	if (S_ISFIFO(stat->st_mode)) {
+		if (fs_type == PIPEFS_MAGIC) {
+			type = FD_TYPES__PIPE;
+		} else {
+			type = FD_TYPES__FIFO;
+		}
+	}
+
+	return type;
+}

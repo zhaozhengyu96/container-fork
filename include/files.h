@@ -2,6 +2,7 @@
 #define __CR_FILES_H__
 
 #include <sys/stat.h>
+#include <stdio.h>
 
 #include "int.h"
 //#include "fcntl.h"
@@ -21,6 +22,10 @@
  */
 #ifndef PIPEFS_MAGIC
 #define PIPEFS_MAGIC 0x50495045
+#endif
+
+#ifndef ANON_INODE_FS_MAGIC
+#define ANON_INODE_FS_MAGIC 0x09041934
 #endif
 
 /* copy from criu/images/fdinfo.pb-c.h */
@@ -114,6 +119,7 @@ struct fd_desc {
 	int mnt_id;
 
 	int id;				/* unique id to identify fd in pstree */
+	int fd_type;			/* FD_TYPES__XXX */
 	struct hlist_node hash;		/* fd hash node */
 	struct hlist_head shared_list;  /* shared fds */
 	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
@@ -127,6 +133,7 @@ struct fd_desc {
 	}
 
 extern int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link);
+int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 
 struct fdinfo_list_entry {
 	struct list_head desc_list; /* To chain on  @fd_info_head */
@@ -166,6 +173,35 @@ struct fdtype_ops {
 	int (*dump)(int lfd, u32 id, const struct fd_parms *p);
 	int (*pre_dump)(int pid, int lfd);
 };
+
+static inline int is_anon_link_type(char *link, char *type)
+{
+	char aux[32];
+
+	snprintf(aux, sizeof(aux), "anon_inode:%s", type);
+	return !strcmp(link, aux);
+}
+
+static inline int is_eventfd_link(char *link)
+{
+	return is_anon_link_type(link, "[eventfd]");
+}
+
+static inline int is_eventpoll_link(char *link)
+{
+	return is_anon_link_type(link, "[eventpoll]");
+}
+
+static inline int is_memfd(dev_t dev)
+{
+        /*
+         * TODO When MAP_HUGETLB is used, the file device is not shmem_dev,
+         * Note that other parts of CRIU have similar issues, see
+         * is_anon_shmem_map().
+         */
+        // return dev == kdat.shmem_dev;
+	return dev == 5;
+}
 
 static inline bool is_fifo_file(struct fd_desc *d)
 {
