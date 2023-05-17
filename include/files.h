@@ -87,7 +87,7 @@ struct fd_parms {
 	int fd;
 	off_t pos;
 	unsigned int flags;
-	char fd_flags;
+	// char fd_flags;
 	struct stat stat;
 	pid_t pid;
 	// struct fown fown;
@@ -111,7 +111,6 @@ struct fd_desc {
 	int fd;			/* origin fd */
 	off_t pos;
 	unsigned int flags;	/* file flags */
-	char fd_flags;		/* fd flags, only O_CLOEXEC */
 	struct stat stat;
 	struct fd_link *link;
 	long fs_type;

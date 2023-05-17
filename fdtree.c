@@ -348,11 +348,6 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		d->stat = s;
 		d->fs_type = fsbuf.f_type;
 		d->fd_type = fd_type;
-		/*
-		 * FIXME: d->fd_flags
-		 * fill_fd_params() use O_CLOEXEC flag in fd_opts->fd_flags.
-		 * We should rewrite it in pstree-fork.
-		 */
 		d->flags &= ~O_CLOEXEC;
 
 		d->peer = NULL;

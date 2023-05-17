@@ -115,8 +115,16 @@ static int drain_fds_handle(struct drain_args *args)
 /* replace dst_fd with src_fd */
 static int replace_fd(int src_fd, int dst_fd)
 {
+	int fd_flags;
+
+	/*
+	 * fd flags (FD_CLOEXEC) are stored in fdtable, which are
+	 * inherited after fork(), but are cleared after dup2().
+	 */
+	fd_flags = sys_fcntl(dst_fd, F_GETFD, 0);
 	sys_close(dst_fd);
 	sys_dup2(src_fd, dst_fd);
+	sys_fcntl(dst_fd, F_SETFD, fd_flags);
 	sys_close(src_fd);
 
 	return 0;

@@ -131,11 +131,7 @@ static int fill_fd_params(int pid, int fd, int lfd, struct fd_parms *p)
 	p->mnt_id = fdinfo.mnt_id;
 	p->pid = pid;
 
-	// FIXME: will restore FD_CLOEXEC in parasite
-	// p->fd_flags = opts->flags;
-
-	pr_info("%d fdinfo %d: pos: %#16x flags: %16o/%#x\n", pid, fd, p->pos, p->flags,
-		(int)p->fd_flags);
+	pr_info("%d fdinfo %d: pos: %#16x flags: %16o\n", pid, fd, p->pos, p->flags);
 
 	return 0;
 }
