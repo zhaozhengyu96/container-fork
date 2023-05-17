@@ -195,15 +195,6 @@ static uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, i
  * This is the beginning of fd_tree.
  * This module has a similar effect to file-ids.c.
  */
-struct fd_node {
-	int fd;
-	pid_t pid;
-	struct stat stat;
-	struct statfs statfs;
-	uint64_t pos;
-	int flags;
-};
-
 struct kid_tree fd_tree = {
 	.root = RB_ROOT,
 	.kcmp_type = KCMP_FILE,
@@ -211,7 +202,7 @@ struct kid_tree fd_tree = {
 };
 
 #define fdinfo_field(str, field) !strncmp(str, field ":", sizeof(field))
-static int fill_fdinfo(pid_t pid, int fd, struct fd_node *fd_node)
+static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 {
 	unsigned long long val;
 	char buf[128];
@@ -229,57 +220,22 @@ static int fill_fdinfo(pid_t pid, int fd, struct fd_node *fd_node)
 		if (fdinfo_field(buf, "pos")) {
 			if (sscanf(buf, "%*s %lli", &val) != 1)
 				return -1;
-			fd_node->pos = val;
+			d->pos = val;
 		}
 		if (fdinfo_field(buf, "flags")) {
 			if (sscanf(buf, "%*s %lli", &val) != 1)
 				return -1;
-			fd_node->flags = val;
+			d->flags = val;
 		}
 	}
+
 	fclose(f);
 	return 0;
 }
 
-static int fill_fd_node(pid_t pid, int fd, struct fd_node *fd_node)
+static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
 {
-	char path[128];
-
-	fd_node->fd = fd;
-	fd_node->pid = pid;
-
-	sprintf(path, "/proc/%d/fd/%d", pid, fd);
-	if (stat(path, &fd_node->stat)) {
-		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
-		return -1;
-	}
-	if (statfs(path, &fd_node->statfs)) {
-		pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
-		return -1;
-	}
-	if (fill_fdinfo(pid, fd, fd_node)) {
-		pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
-		return -1;
-	}
-
-	return 0;
-}
-
-static uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino, uint64_t pos)
-{
-	/* FIXME: why make_gen_id() use fd offset for rbtree id ? */
-	uint32_t pos_hi = pos >> 32;
-	uint32_t pos_low = pos & 0xffffffff;
-	return st_dev ^ st_ino ^ pos_hi ^ pos_low;
-}
-
-static void make_rbtree_elem(struct fd_node *f, struct kid_elem *elem)
-{
-	elem->pid = f->pid;
-	elem->genid = make_gen_id((uint32_t)f->stat.st_dev,
-				  (uint32_t)f->stat.st_ino,
-				  f->pos);
-	elem->idx = f->fd;
+	return st_dev ^ st_ino;
 }
 
 static struct fd_desc *lookup_fd_desc(int id)
@@ -311,33 +267,52 @@ static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
 
 static int fd_tree_alloc(pid_t pid, int fd)
 {
-	struct fd_node fd_node;
+	struct stat s;
+	struct statfs fsbuf;
 	struct kid_elem e;
 	int is_new_id = 0;
 	uint32_t id;
+	char path[128];
 
-	if (fill_fd_node(pid, fd, &fd_node))
+	sprintf(path, "/proc/%d/fd/%d", pid, fd);
+	if (stat(path, &s)) {
+		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
 		return -1;
+	}
 
-	make_rbtree_elem(&fd_node, &e);
+	e.pid = pid;
+	e.idx = fd;
+	e.genid = make_gen_id((uint32_t)s.st_dev, (uint32_t)s.st_ino);
+
 	id = kid_generate_gen(&fd_tree, &e, &is_new_id);
 	if (!id)
 		return -ENOMEM;
+
 	if (is_new_id) {
 		struct fd_desc *d = xmalloc(sizeof(*d));
 
+		/* get fs_type first */
+		if (statfs(path, &fsbuf)) {
+			pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
+			return -1;
+		}
+
+		if (parse_fdinfo(pid, fd, d)) {
+			pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
+			return -1;
+		}
+
 		d->pid = pid;
 		d->fd = fd;
-		d->pos = fd_node.pos;
 		d->id = id;
-		d->stat = fd_node.stat;
-		d->fs_type = fd_node.statfs.f_type;
+		d->stat = s;
+		d->fs_type = fsbuf.f_type;
 		/*
 		 * FIXME: d->fd_flags
 		 * fill_fd_params() use O_CLOEXEC flag in fd_opts->fd_flags.
 		 * We should rewrite it in pstree-fork.
 		 */
-		d->flags = fd_node.flags & ~O_CLOEXEC;
+		d->flags &= ~O_CLOEXEC;
 
 		d->peer = NULL;
 		if (is_pipe_file(d)) {
@@ -424,8 +399,7 @@ static void fdtree_dump(void)
 
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->peer != NULL && is_pipe_file(d) &&
-			    !(d->flags & O_WRONLY))
+			if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
 				pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
 					 d->fd, d->peer->pid, d->peer->fd);
 			if (hlist_empty(&d->shared_list))
