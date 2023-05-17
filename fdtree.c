@@ -259,45 +259,10 @@ static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
 			if (d->stat.st_dev == fd_desc->stat.st_dev &&
 			    d->stat.st_ino == fd_desc->stat.st_ino &&
-			    d->id != fd_desc ->id)
+			    d->id != fd_desc->id)
 				return d;
 		}
 	}
-}
-
-static struct fd_desc *alloc_fd_desc(int type)
-{
-	struct fd_desc *d;
-	int size = sizeof(*d);
-	struct fd_ops *ops;
-
-	switch(type) {
-		case FD_TYPES__REG:
-			break;
-		case FD_TYPES__PIPE:
-			// size = ops->size;
-			// ops = &pipe_fd_ops;
-			break;
-		case FD_TYPES__INETSK:
-			break;
-		case FD_TYPES__UNIXSK:
-			break;
-		case FD_TYPES__EVENTFD:
-			break;
-		case FD_TYPES__EVENTPOLL:
-			break;
-		case FD_TYPES__PACKETSK:
-			break;
-		case FD_TYPES__MEMFD:
-			break;
-		default:
-			break;
-	}
-
-	d = xmalloc(size);
-	d->ops = ops;
-
-	return d;
 }
 
 static int fd_tree_alloc(pid_t pid, int fd)

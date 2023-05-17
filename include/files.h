@@ -116,7 +116,9 @@ struct fd_desc {
 };
 
 extern int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link);
-int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
+extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
+extern int set_fd_flags(int fd, int flags);
+extern struct fd_desc *alloc_fd_desc(int type);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
