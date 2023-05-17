@@ -51,17 +51,6 @@
 #include "common/xmalloc.h"
 #include "spy.h"
 
-static int do_dump_gen_file(struct fd_parms *p, int lfd, const struct fdtype_ops *ops)
-{
-	int ret = -1;
-	int id;
-
-	// FIXME: skip duplicated fd
-	ret = ops->dump(lfd, id, p);
-
-	return ret;
-}
-
 static int read_fd_link(int lfd, char *buf, size_t size)
 {
 	char t[32];
@@ -81,7 +70,7 @@ static int read_fd_link(int lfd, char *buf, size_t size)
 	return ret;
 }
 
-int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link)
+int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link)
 {
 	int len;
 
@@ -89,7 +78,7 @@ int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link)
 
 	len = read_fd_link(lfd, &link->name[1], sizeof(link->name) - 1);
 	if (len < 0) {
-		pr_err("Can't read link for pid %d fd %d\n", p->pid, p->fd);
+		pr_err("Can't read link for pid %d fd %d\n", d->pid, d->fd);
 		return -1;
 	}
 
@@ -98,122 +87,11 @@ int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link)
 	return 0;
 }
 
-static int fill_fd_params(int pid, int fd, int lfd, struct fd_parms *p)
+static int dump_one_file(int lfd, struct fd_desc *d)
 {
-	int ret;
-	struct statfs fsbuf;
-	struct fdinfo_common fdinfo = { .mnt_id = -1, .owner = pid };
-
-	if (fstat(lfd, &p->stat) < 0) {
-		pr_perror("Can't stat fd %d", lfd);
-		return -1;
-	}
-
-	if (fstatfs(lfd, &fsbuf) < 0) {
-		pr_perror("Can't statfs fd %d", lfd);
-		return -1;
-	}
-
-	// FIXME: copy these code in later
-	//if (parse_fdinfo_pid(pid, fd, FD_TYPES__UND, &fdinfo))
-	//	return -1;
-
-	p->fs_type = fsbuf.f_type;
-	p->fd = fd;
-	p->pos = fdinfo.pos;
-	/*
-	 * The kernel artificially adds the O_CLOEXEC flag on the file pointer
-	 * flags by looking at the flags on the file descriptor (see kernel
-	 * code fs/proc/fd.c). FD_CLOEXEC is a file descriptor property, which
-	 * is saved in fd_flags.
-	 */
-	p->flags = fdinfo.flags & ~O_CLOEXEC;
-	p->mnt_id = fdinfo.mnt_id;
-	p->pid = pid;
-
-	pr_info("%d fdinfo %d: pos: %#16x flags: %16o\n", pid, fd, p->pos, p->flags);
-
+	if (d)
+		d->ops->dump(lfd, d);
 	return 0;
-}
-
-static int dump_one_file(int pid, int fd, int lfd, struct parasite_ctl *ctl,
-			 struct drain_args *dfds)
-{
-	struct fd_parms p = FD_PARMS_INIT;
-	const struct fdtype_ops *ops;
-	struct fd_link link;
-
-	if (fill_fd_params(pid, fd, lfd, &p) < 0) {
-		pr_err("Can't get stat on %d\n", fd);
-		return -1;
-	}
-
-	p.fd_ctl = ctl; /* Some dump_opts require this to talk to parasite */
-	p.dfds = dfds; /* epoll needs to verify if target fd exist */
-
-#if 0
-	if (S_ISSOCK(p.stat.st_mode))
-		return dump_socket(&p, lfd, e);
-
-	if (p.fs_type == ANON_INODE_FS_MAGIC) {
-		char link[32];
-
-		if (read_fd_link(lfd, link, sizeof(link)) < 0)
-			return -1;
-
-		if (is_eventfd_link(link))
-			ops = &eventfd_dump_ops;
-		else if (is_eventpoll_link(link))
-			ops = &eventpoll_dump_ops;
-		else if (is_inotify_link(link))
-			ops = &inotify_dump_ops;
-		else if (is_fanotify_link(link))
-			ops = &fanotify_dump_ops;
-		else if (is_signalfd_link(link))
-			ops = &signalfd_dump_ops;
-		else if (is_timerfd_link(link))
-			ops = &timerfd_dump_ops;
-#ifdef CONFIG_HAS_LIBBPF
-		else if (is_bpfmap_link(link))
-			ops = &bpfmap_dump_ops;
-#endif
-		else
-			pr_err("Unknow fd type!\n");
-			return -1;
-
-		return do_dump_gen_file(&p, lfd, ops);
-	}
-
-	if (S_ISREG(p.stat.st_mode) || S_ISDIR(p.stat.st_mode) || S_ISLNK(p.stat.st_mode)) {
-		if (fill_fdlink(lfd, &p, &link))
-			return -1;
-
-		p.link = &link;
-
-		if (is_memfd(p.stat.st_dev))
-			ops = &memfd_dump_ops;
-		else if (link.name[1] == '/')
-			ops = &regfile_dump_ops;
-		else if (check_ns_proc(&link))
-			ops = &nsfile_dump_ops;
-		else
-			return -1;
-
-		return do_dump_gen_file(&p, lfd, ops);
-	}
-
-	if (S_ISFIFO(p.stat.st_mode)) {
-		if (p.fs_type == PIPEFS_MAGIC)
-			ops = &pipe_dump_ops;
-		else
-			ops = &fifo_dump_ops;
-
-		return do_dump_gen_file(&p, lfd, ops);
-	}
-
-#endif
-	pr_err("Unknow fd type!\n");
-	return -1;
 }
 
 int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
@@ -237,7 +115,8 @@ int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
 			goto err;
 
 		for (i = 0; i < nr_fds; i++) {
-			ret = dump_one_file(pid, dfds->fds[i + off], lfds[i], ctl, dfds);
+			/* FIXME: fill the right fd_desc arg */
+			ret = dump_one_file(lfds[i], NULL);
 			if (ret)
 				break;
 		}
@@ -282,23 +161,6 @@ int set_fd_flags(int fd, int flags)
 err:
 	pr_perror("fcntl call on fd %d (flags %x) failed", fd, flags);
 	return -1;
-}
-
-int rst_file_params(int fd, int flags)
-{
-	if (set_fd_flags(fd, flags) < 0)
-		return -1;
-	return 0;
-}
-
-int rebuild_fd(struct file_desc *d)
-{
-	int ret;
-	int new_fd;
-
-	ret = d->ops->open(d, &new_fd);
-
-	return ret;
 }
 
 int get_fd_type(struct stat *stat, char *fd_path, int fs_type)

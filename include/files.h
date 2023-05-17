@@ -56,9 +56,8 @@ enum fd_type {
 	FD_TYPES__MAX,
 };
 
-struct pstree_item;
-struct file_desc;
 struct parasite_ctl;
+struct fd_desc;
 
 struct fdinfo_common {
 	uint64_t pos;
@@ -83,26 +82,17 @@ struct fd_link {
 	};
 };
 
-struct fd_parms {
-	int fd;
-	off_t pos;
-	unsigned int flags;
-	// char fd_flags;
-	struct stat stat;
-	pid_t pid;
-	// struct fown fown;
-	struct fd_link *link;
-	long fs_type;
-	int mnt_id;
-
-	struct parasite_ctl *fd_ctl;
-	struct drain_args *dfds;
-};
-
 struct fd_info {
 	int pid;
 	int fd;
 	struct hlist_node node;
+};
+
+struct fd_ops {
+	int size;					/* e.g. sizeof(struct pipe_info) */
+	int (*dump)(int lfd, const struct fd_desc *d);  /* save fd state to fd_desc */
+	int (*open)(struct fd_desc *d, int *new_fd);    /* rebuild new fd */
+	char *(*name)(struct fd_desc *d, char *b, size_t s);
 };
 
 struct fd_desc {
@@ -122,55 +112,11 @@ struct fd_desc {
 	struct hlist_head shared_list;  /* shared fds */
 	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
 	int rebuild_fd;			/* new local fd */
+	struct fd_ops *ops;		/* struct size and fd operations */
 };
 
-#define FD_PARMS_INIT                                                                        \
-	(struct fd_parms)                                                                    \
-	{                                                                                    \
-		.fd = FD_DESC_INVALID, .link = NULL, .mnt_id = -1,                           \
-	}
-
-extern int fill_fdlink(int lfd, const struct fd_parms *p, struct fd_link *link);
+extern int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link);
 int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
-
-struct fdinfo_list_entry {
-	struct list_head desc_list; /* To chain on  @fd_info_head */
-	struct file_desc *desc; /* Associated file descriptor */
-	struct list_head ps_list; /* To chain  per-task files */
-	struct pstree_item *task;
-	// FdinfoEntry *fe;
-	int pid;
-	u8 received : 1;
-	u8 stage : 3;
-	u8 fake : 1;
-};
-
-struct file_desc_ops {
-	/* fd_types from images/fdinfo.proto */
-	unsigned int type;
-	/*
-	 * Opens a file by whatever syscall is required for that.
-	 * The returned descriptor may be closed (dup2-ed to another)
-	 * so it shouldn't be saved for any post-actions.
-	 */
-	int (*open)(struct file_desc *d, int *new_fd);
-	char *(*name)(struct file_desc *, char *b, size_t s);
-};
-
-struct file_desc {
-	u32 id; /* File id, unique */
-	struct hlist_node hash; /* Descriptor hashing and lookup */
-	struct list_head fd_info_head; /* Chain of fdinfo_list_entry-s with same ID and type but different pids */
-	struct file_desc_ops *ops; /* Associated operations */
-	struct list_head fake_master_list; /* To chain in the list of file_desc, which don't
-						    have a fle in a task, that having permissions */
-};
-
-struct fdtype_ops {
-	unsigned int type;
-	int (*dump)(int lfd, u32 id, const struct fd_parms *p);
-	int (*pre_dump)(int pid, int lfd);
-};
 
 static inline int is_anon_link_type(char *link, char *type)
 {
