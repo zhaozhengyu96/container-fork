@@ -67,9 +67,9 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 	return 0;
 }
 
-static int dump_one_pipe(int lfd, const struct fd_desc *p)
+static int dump_one_pipe(int lfd, struct fd_desc *d)
 {
-	if ((p->flags & O_DIRECT)) {
+	if ((d->flags & O_DIRECT)) {
 		pr_err("The packetized mode for pipes is not supported yet\n");
 		return -1;
 	}

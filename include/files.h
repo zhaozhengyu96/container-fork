@@ -90,7 +90,7 @@ struct fd_info {
 
 struct fd_ops {
 	int size;					/* e.g. sizeof(struct pipe_info) */
-	int (*dump)(int lfd, const struct fd_desc *d);  /* save fd state to fd_desc */
+	int (*dump)(int lfd, struct fd_desc *d);  	/* save fd state to fd_desc */
 	int (*open)(struct fd_desc *d, int *new_fd);    /* rebuild new fd */
 	char *(*name)(struct fd_desc *d, char *b, size_t s);
 };
