@@ -17,6 +17,7 @@
 #include "inet_diag.h"
 #include "common/compiler.h"
 #include "pr.h"    // for pr_info, pr_err, pr_debug
+#include "sockets.h"
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "sockets: "
@@ -120,6 +121,23 @@ struct socket_desc {
 };
 
 static struct socket_desc *sockets[SK_HASH_SIZE];
+
+struct socket_desc *lookup_socket_ino(unsigned int ino, int family)
+{
+	struct socket_desc *sd;
+
+	pr_debug("Searching for socket %#x family %d\n", ino, family);
+
+	for (sd = sockets[ino % SK_HASH_SIZE]; sd; sd = sd->next) {
+		if (sd->ino == ino) {
+			if(sd->family != family)
+				return NULL;
+			return sd;
+		}
+	}
+
+	return NULL;
+}
 
 int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id *ns)
 {
@@ -277,3 +295,92 @@ int collect_sockets(void)
 
 	return err;
 }
+
+int do_dump_opt(int sk, int level, int name, void *val, int len)
+{
+	socklen_t aux = len;
+
+	if (getsockopt(sk, level, name, val, &aux) < 0) {
+		pr_perror("Can't get %d:%d opt", level, name);
+		return -1;
+	}
+
+	if (aux != len) {
+		pr_err("Len mismatch on %d:%d : %d, want %d\n", level, name, aux, len);
+		return -1;
+	}
+
+	return 0;
+}
+
+int dump_socket_opts(int sk, struct sk_opts_entry *soe)
+{
+	int ret = 0, val;
+	struct timeval tv;
+	struct linger so_linger = { 0, 0 };
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_SNDBUF, &soe->so_sndbuf);
+	ret |= dump_opt(sk, SOL_SOCKET, SO_RCVBUF, &soe->so_rcvbuf);
+	soe->has_so_priority = true;
+	ret |= dump_opt(sk, SOL_SOCKET, SO_PRIORITY, &soe->so_priority);
+	soe->has_so_rcvlowat = true;
+	ret |= dump_opt(sk, SOL_SOCKET, SO_RCVLOWAT, &soe->so_rcvlowat);
+	soe->has_so_mark = true;
+	ret |= dump_opt(sk, SOL_SOCKET, SO_MARK, &soe->so_mark);
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_SNDTIMEO, &tv);
+	soe->so_snd_tmo_sec = tv.tv_sec;
+	soe->so_snd_tmo_usec = tv.tv_usec;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv);
+	soe->so_rcv_tmo_sec = tv.tv_sec;
+	soe->so_rcv_tmo_usec = tv.tv_usec;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_REUSEADDR, &val);
+	soe->reuseaddr = val ? true : false;
+	soe->has_reuseaddr = true;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_REUSEPORT, &val);
+	soe->so_reuseport = val ? true : false;
+	soe->has_so_reuseport = true;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_PASSCRED, &val);
+	soe->has_so_passcred = true;
+	soe->so_passcred = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_PASSSEC, &val);
+	soe->has_so_passsec = true;
+	soe->so_passsec = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_DONTROUTE, &val);
+	soe->has_so_dontroute = true;
+	soe->so_dontroute = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_NO_CHECK, &val);
+	soe->has_so_no_check = true;
+	soe->so_no_check = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_BROADCAST, &val);
+	soe->has_so_broadcast = true;
+	soe->so_broadcast = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_KEEPALIVE, &val);
+	soe->has_so_keepalive = true;
+	soe->so_keepalive = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_OOBINLINE, &val);
+	soe->has_so_oobinline = true;
+	soe->so_oobinline = val ? true : false;
+
+	ret |= dump_opt(sk, SOL_SOCKET, SO_LINGER, &so_linger);
+	if (so_linger.l_onoff) {
+		soe->has_so_linger = true;
+		soe->so_linger = so_linger.l_linger;
+	}
+
+	/* ret |= dump_bound_dev(sk, soe); */
+	/* ret |= dump_socket_filter(sk, soe); */
+
+	return ret;
+}
+

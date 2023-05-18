@@ -13,12 +13,20 @@
 #include <libgen.h>
 #include <errno.h>
 
+
+#include "files.h"
 #include "libnetlink.h"
 #include "int.h"
 #include "unix_diag.h"
 #include "pr.h"   // for pr_info, pr_err, pr_debug
 #include "common/xmalloc.h"
 #include "common/list.h"
+#include "files.h"
+#include "sk-unix.h"
+#include "common/err.h"
+#include "common/bug.h"
+#include "sockets.h"
+
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "unix: "
@@ -50,12 +58,15 @@ struct socket_desc {
 	int already_dumped;
 };
 
+//the information collected by collect_sockets
 struct unix_sk_desc {
 	struct socket_desc sd;
 	unsigned int type;
 	unsigned int state;
 	unsigned int peer_ino;
 	unsigned int namelen;
+	unsigned int rqlen;
+	unsigned int wqlen;
 	char *name;
 
 	unsigned int vfs_dev;
@@ -75,6 +86,29 @@ struct unix_sk_desc {
 	struct list_head peer_node;
 };
 
+//the information for restore
+struct unix_sk_info {
+	struct fd_desc d;
+	struct unix_sk_entry ue;
+	struct list_head list;
+	unsigned int name_len;
+	char *name;
+	char *name_dir;
+	struct unix_sk_info *peer;
+	struct hlist_node hash; /* To lookup socket by ino */
+	struct list_head connected; /* List of sockets, connected to me */
+	struct list_head node; /* To link in peer's connected list  */
+
+	/*
+	 * These bits are set by task-owner of this unix_sk_info.
+	 * Another tasks can only read them.
+	 */
+	uint8_t bound : 1;
+	uint8_t listen : 1;
+	uint8_t is_connected : 1;
+};
+
+
 static LIST_HEAD(unix_sockets);
 static LIST_HEAD(unix_ghost_addr);
 
@@ -83,12 +117,98 @@ static int unlink_sk(struct unix_sk_info *ui);
 
 #define SK_HASH_SIZE 32
 
+static inline void close_safe(int *pfd)
+{
+	if (*pfd > -1) {
+		close(*pfd);
+		*pfd = -1;
+	}
+}
 
 static void show_one_unix(char *act, const struct unix_sk_desc *sk)
 {
 	pr_debug("\t%s: ino %u peer_ino %u family %4d type %4d state %2d name %s\n", act, sk->sd.ino, sk->peer_ino,
 		 sk->sd.family, sk->type, sk->state, sk->name ?: "null");
 }
+
+static int can_dump_unix_sk(const struct unix_sk_desc *sk)
+{
+	/*
+	 * The last case in this "if" is seqpacket socket,
+	 * that is connected to cr_service. We will dump
+	 * it properly below.
+	 */
+	if (sk->type != SOCK_STREAM && sk->type != SOCK_DGRAM && sk->type != SOCK_SEQPACKET) {
+		pr_err("Unsupported type (%d) on socket %d.\n"
+		       "Only stream/dgram/seqpacket are supported.\n",
+		       sk->type, sk->sd.ino);
+		return 0;
+	}
+
+	switch (sk->state) {
+	case TCP_LISTEN:
+	case TCP_ESTABLISHED:
+	case TCP_CLOSE:
+		break;
+	default:
+		pr_err("Unknown state %d for unix socket %d\n", sk->state, sk->sd.ino);
+		return 0;
+	}
+
+	return 1;
+}
+
+static int dump_one_unix_fd(int lfd, struct fd_desc *p)
+{
+	struct unix_sk_info *ui;
+	struct unix_sk_desc *sk, *peer;
+	struct unix_sk_entry *ue;
+	struct sk_opts_entry *skopts;
+	struct file_perms_entry *perms;
+
+	ui = container_of(p, struct unix_sk_info, d);
+	ue = &ui->ue;
+	skopts = &ue->opts;
+	perms = &ue->file_perms;
+
+	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino, PF_UNIX);
+	if (IS_ERR_OR_NULL(sk)) {
+		pr_err("Unix socket %d not found\n", (int)p->stat.st_ino);
+		goto err;
+	}
+
+	if (!can_dump_unix_sk(sk))
+		goto err;
+
+	BUG_ON(sk->sd.already_dumped);
+
+	ui->name_len = sk->namelen;
+	ui->name = sk->name;
+	ue->type = sk->type;
+	ue->state = sk->state;
+	ue->backlog = sk->wqlen;
+	ue->uflags = 0;
+
+	//FIXME: define unix_resolve_name to get ui->name_dir
+	/* if (unix_resolve_name(lfd, id, sk, p)) */
+		/* goto err; */
+
+	//TODO: save perms
+
+dump:
+	if (dump_socket_opts(lfd, skopts))
+		goto err;
+	pr_info("Dumping unix socket at %d\n", p->fd);
+	show_one_unix("Dumping", sk);
+
+	sk->sd.already_dumped = 1;
+
+	return 0;
+
+err:
+	return -1;
+}
+
 
 /*
  * Returns: < 0 on error, 0 if OK, 1 to skip the socket
@@ -183,3 +303,28 @@ int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg)
 
 	return unix_collect_one(m, tb, ns);
 }
+
+static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
+{
+	if (snprintf(buf, s, "socket:[%u]", d->stat.st_ino) >= s) {
+		pr_err("Not enough room for unixsk %d identifier string\n", d->stat.st_ino);
+		return NULL;
+	}
+
+	return buf;
+}
+
+static int open_unix_sk(struct fd_desc *d, int *new_fd)
+{
+	struct unix_sk_info *ui;
+	int ret = -1;
+
+	return ret;
+}
+
+const struct fd_ops unix_fd_ops = {
+	.size = sizeof(struct unix_sk_info),
+	.dump = dump_one_unix_fd,
+	.open = open_unix_sk,
+	.name = socket_d_name,
+};
