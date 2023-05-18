@@ -51,18 +51,16 @@
 #include "common/xmalloc.h"
 #include "spy.h"
 
-static int read_fd_link(int lfd, char *buf, size_t size)
+static int read_fd_link(char *fd_path, char *buf, size_t size)
 {
-	char t[32];
 	ssize_t ret;
 
-	snprintf(t, sizeof(t), "/proc/self/fd/%d", lfd);
-	ret = readlink(t, buf, size);
+	ret = readlink(fd_path, buf, size);
 	if (ret < 0) {
-		pr_perror("Can't read link of fd %d", lfd);
+		pr_perror("Can't read link of %s", fd_path);
 		return -1;
 	} else if ((size_t)ret >= size) {
-		pr_err("Buffer for read link of fd %d is too small\n", lfd);
+		pr_err("Buffer for read link of %s is too small\n", fd_path);
 		return -1;
 	}
 	buf[ret] = 0;
@@ -70,13 +68,17 @@ static int read_fd_link(int lfd, char *buf, size_t size)
 	return ret;
 }
 
-int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link)
+int fill_fdlink(const struct fd_desc *d, struct fd_link *link)
 {
 	int len;
+	char t[32];
 
+	/* force covert to relative path */
 	link->name[0] = '.';
 
-	len = read_fd_link(lfd, &link->name[1], sizeof(link->name) - 1);
+
+	snprintf(t, sizeof(t), "/proc/%d/fd/%d", d->pid, d->fd);
+	len = read_fd_link(t, &link->name[1], sizeof(link->name) - 1);
 	if (len < 0) {
 		pr_err("Can't read link for pid %d fd %d\n", d->pid, d->fd);
 		return -1;
@@ -218,13 +220,16 @@ struct fd_desc *alloc_fd_desc(int type)
 {
 	struct fd_desc *d;
 	int size = sizeof(*d);
-	struct fd_ops *ops = NULL;
+	struct fd_ops const *ops = NULL;
 
 	switch(type) {
 		case FD_TYPES__REG:
 			break;
 		case FD_TYPES__PIPE:
 			ops = &pipe_fd_ops;
+			break;
+		case FD_TYPES__FIFO:
+			ops = &fifo_fd_ops;
 			break;
 		case FD_TYPES__INETSK:
 			break;

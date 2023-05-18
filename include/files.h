@@ -102,7 +102,7 @@ struct fd_desc {
 	off_t pos;
 	unsigned int flags;	/* file flags */
 	struct stat stat;
-	struct fd_link *link;
+	struct fd_link *link;	/* file path */
 	long fs_type;
 	int mnt_id;
 
@@ -112,12 +112,13 @@ struct fd_desc {
 	struct hlist_head shared_list;  /* shared fds */
 	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
 	int rebuild_fd;			/* new local fd */
-	struct fd_ops *ops;		/* struct size and fd operations */
+	struct fd_ops const *ops;	/* struct size and fd operations */
 };
 
-extern struct fd_ops pipe_fd_ops;
+extern const struct fd_ops pipe_fd_ops;
+extern const struct fd_ops fifo_fd_ops;
 
-extern int fill_fdlink(int lfd, const struct fd_desc *d, struct fd_link *link);
+extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);

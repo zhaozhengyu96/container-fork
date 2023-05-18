@@ -79,7 +79,7 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 	return 0;
 }
 
-struct fd_ops pipe_fd_ops = {
+const struct fd_ops pipe_fd_ops = {
 	.size = sizeof(struct pipe_info),
 	.dump = dump_one_pipe,
 	.open = open_pipe,
