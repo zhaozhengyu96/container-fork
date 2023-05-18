@@ -201,38 +201,6 @@ struct kid_tree fd_tree = {
 	.subid = 1,
 };
 
-#define fdinfo_field(str, field) !strncmp(str, field ":", sizeof(field))
-static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
-{
-	unsigned long long val;
-	char buf[128];
-	int rc = -1;
-	FILE *f;
-
-	sprintf(buf, "/proc/%d/fdinfo/%d", pid, fd);
-	f = fopen(buf, "r");
-	if (!f) {
-		pr_err("fopen %s failed\n", buf);
-		return -1;
-	}
-
-	while (fgets(buf, sizeof(buf), f) != NULL) {
-		if (fdinfo_field(buf, "pos")) {
-			if (sscanf(buf, "%*s %lli", &val) != 1)
-				return -1;
-			d->pos = val;
-		}
-		if (fdinfo_field(buf, "flags")) {
-			if (sscanf(buf, "%*s %lli", &val) != 1)
-				return -1;
-			d->flags = val;
-		}
-	}
-
-	fclose(f);
-	return 0;
-}
-
 static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
 {
 	return st_dev ^ st_ino;

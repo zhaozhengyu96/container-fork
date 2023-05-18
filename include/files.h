@@ -101,6 +101,7 @@ struct fd_desc {
 	int fd;			/* origin fd */
 	off_t pos;
 	unsigned int flags;	/* file flags */
+	int eventfd_count;
 	struct stat stat;
 	struct fd_link *link;	/* file path */
 	long fs_type;
@@ -119,6 +120,7 @@ extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
 
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
+extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);

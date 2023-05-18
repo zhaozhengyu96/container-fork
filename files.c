@@ -89,6 +89,45 @@ int fill_fdlink(const struct fd_desc *d, struct fd_link *link)
 	return 0;
 }
 
+#define fdinfo_field(str, field) !strncmp(str, field ":", sizeof(field))
+int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
+{
+        unsigned long long val;
+        char buf[256];
+        int rc = -1;
+        FILE *f;
+
+        sprintf(buf, "/proc/%d/fdinfo/%d", pid, fd);
+        f = fopen(buf, "r");
+        if (!f) {
+                pr_err("fopen %s failed\n", buf);
+                return -1;
+        }
+
+        while (fgets(buf, sizeof(buf), f) != NULL) {
+                if (fdinfo_field(buf, "pos")) {
+                        if (sscanf(buf, "%*s %lli", &val) != 1)
+                                return -1;
+                        d->pos = val;
+                }
+
+                if (fdinfo_field(buf, "flags")) {
+                        if (sscanf(buf, "%*s %lli", &val) != 1)
+                                return -1;
+                        d->flags = val;
+                }
+
+		if (fdinfo_field(buf, "eventfd-count")) {
+                        if (sscanf(buf, "%*s %lli", &val) != 1)
+                                return -1;
+                        d->eventfd_count = val;
+		}
+        }
+
+        fclose(f);
+        return 0;
+}
+
 static int dump_one_file(int lfd, struct fd_desc *d)
 {
 	if (d)
