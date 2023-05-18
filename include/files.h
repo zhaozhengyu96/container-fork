@@ -116,10 +116,27 @@ struct fd_desc {
 	struct fd_ops const *ops;	/* struct size and fd operations */
 };
 
+struct tfd_entry {
+	uint32_t tfd;
+	uint32_t events;
+	uint64_t data;
+	uint64_t pos;
+	uint64_t inode;
+	uint32_t dev;
+};
+
+struct eventpoll_info {
+	struct fd_desc d;
+	struct tfd_entry *e;
+	int nr_tfd;
+	int capacity;
+};
+
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
 extern const struct fd_ops eventfd_fd_ops;
 extern const struct fd_ops unix_fd_ops;
+extern const struct fd_ops eventpoll_fd_ops;
 
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
