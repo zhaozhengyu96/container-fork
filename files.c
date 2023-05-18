@@ -275,6 +275,7 @@ struct fd_desc *alloc_fd_desc(int type)
 		case FD_TYPES__UNIXSK:
 			break;
 		case FD_TYPES__EVENTFD:
+			ops = &eventfd_fd_ops;
 			break;
 		case FD_TYPES__EVENTPOLL:
 			break;

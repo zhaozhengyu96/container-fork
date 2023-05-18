@@ -118,6 +118,7 @@ struct fd_desc {
 
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
+extern const struct fd_ops eventfd_fd_ops;
 
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
