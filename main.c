@@ -7,6 +7,7 @@
 #include <getopt.h>
 
 #include <compel/log.h>
+#include "kerndat.h"
 #include "pstree.h"
 #include "spy.h"
 
@@ -42,6 +43,7 @@ static void usage(char *cmd)
  */
 static void pre_fork(int tpid)
 {
+	kerndat_init();
 	init_pstree(tpid);
 	infect_pstree();
 	fdtree_init();

@@ -4,11 +4,11 @@
 #include <sys/stat.h>
 #include <stdio.h>
 
-#include "int.h"
-//#include "fcntl.h"
 #include "common/scm.h"
 #include "common/list.h"
 #include "compel/cmd.h"
+#include "int.h"
+#include "kerndat.h"
 
 #define FD_PID_INVALID  (-2U)
 #define FD_DESC_INVALID (-3U)
@@ -164,13 +164,7 @@ static inline int is_eventpoll_link(char *link)
 
 static inline int is_memfd(dev_t dev)
 {
-        /*
-         * TODO When MAP_HUGETLB is used, the file device is not shmem_dev,
-         * Note that other parts of CRIU have similar issues, see
-         * is_anon_shmem_map().
-         */
-        // return dev == kdat.shmem_dev;
-	return dev == 5;
+        return dev == kdat.shmem_dev;
 }
 
 static inline bool is_fifo_file(struct fd_desc *d)
