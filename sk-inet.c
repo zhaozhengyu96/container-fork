@@ -21,14 +21,14 @@
 //#include "cr_options.h"
 //#include "imgset.h"
 #include "inet_diag.h"
-//#include "files.h"
+#include "files.h"
 //#include "image.h"
 //#include "log.h"
 //#include "lsm.h"
 //#include "kerndat.h"
 //#include "pstree.h"
 //#include "rst-malloc.h"
-//#include "sockets.h"
+#include "sockets.h"
 //#include "sk-inet.h"
 //#include "protobuf.h"
 //#include "util.h"
@@ -42,13 +42,6 @@
 #define LOG_PREFIX "inet: "
 
 #define INET_ADDR_LEN 48 /* max of INET_ADDRSTRLEN and INET6_ADDRSTRLEN */
-
-struct socket_desc {
-	unsigned int family;
-	unsigned int ino;
-	struct socket_desc *next;
-	int already_dumped;
-};
 
 struct inet_sk_desc {
 	struct socket_desc sd;
@@ -140,4 +133,68 @@ int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns)
 	show_one_inet("Collected", d);
 
 	return ret;
+}
+
+#define FD_HASH_SIZE 512
+extern struct hlist_head fd_desc_hash[];
+
+static struct fd_desc *find_udp_peer(struct inet_sk_desc *sk)
+{
+	/* TODO support udp peer */
+	return NULL;
+}
+
+static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
+{
+	struct inet_sk_desc *p;
+	struct fd_desc *d;
+	int i;
+
+	/*
+	 * FIXME: This codes are inspired by lsof get_tcpudp()
+	 * and have not been verified.
+	 */
+	if (sk->state != TCP_ESTABLISHED)
+		return NULL;
+
+	for (i = 0; i < FD_HASH_SIZE; i++) {
+		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (d->fs_type == FD_TYPES__INETSK) {
+				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino, sk->sd.family);
+				if (p == NULL)
+					continue;
+				if (p->state == TCP_ESTABLISHED &&
+				    memcmp(p->src_addr, sk->dst_addr, sizeof(u32) * 4) &&
+				    p->src_port == sk->dst_port)
+					return d;
+			}
+		}
+	}
+	return NULL;
+}
+
+struct fd_desc *find_inet_peer(struct fd_desc *fd_desc)
+{
+	int family;
+	struct inet_sk_desc *sk;
+
+	/*
+	 * TODO: Like do_dump_one_inet_fd(), we need a better
+	 * way for find inet family.
+	 */
+	family = lookup_socket_family(fd_desc->stat.st_ino);
+	if (family != AF_INET || family != AF_INET6)
+		return NULL;
+	sk = (struct inet_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino, family);
+	if (sk == NULL)
+		return NULL;
+
+	/* SOCK_RAW is not supported */
+	if (sk->type == SOCK_RAW)
+		return NULL;
+	if (sk->type == SOCK_DGRAM)
+		return find_udp_peer(sk);
+	if (sk->type == SOCK_STREAM)
+		return find_tcp_peer(sk);
+	return NULL;
 }

@@ -3,6 +3,14 @@
 
 #include "sk-opts.h"
 
+struct socket_desc {
+	unsigned int family;
+	unsigned int ino;
+	struct socket_desc *next;
+	int already_dumped;
+};
+
+extern int collect_sockets();
 extern struct socket_desc *lookup_socket_ino(unsigned int ino, int family);
 extern int lookup_socket_family(unsigned int ino);
 extern int dump_socket_opts(int sk, struct sk_opts_entry *soe);

@@ -3,6 +3,7 @@
 #define __CR_SK_OPTS_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 struct sk_opts_entry {
 	uint32_t so_sndbuf;

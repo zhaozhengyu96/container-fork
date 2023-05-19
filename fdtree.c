@@ -231,8 +231,11 @@ static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
 				return d;
 		}
 	}
+	return NULL;
 }
 
+extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
+extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 static int fd_tree_alloc(pid_t pid, int fd)
 {
 	struct stat s;
@@ -290,6 +293,18 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		d->peer = NULL;
 		if (is_pipe_file(d)) {
 			struct fd_desc *p = find_pipe_peer(d);
+			if (p) {
+				p->peer = d;
+				d->peer = p;
+			}
+		} else if (fd_type == FD_TYPES__UNIXSK) {
+			struct fd_desc *p = find_unix_peer(d);
+			if (p) {
+				p->peer = d;
+				d->peer = p;
+			}
+		} else if (fd_type == FD_TYPES__INETSK) {
+			struct fd_desc *p = find_inet_peer(d);
 			if (p) {
 				p->peer = d;
 				d->peer = p;

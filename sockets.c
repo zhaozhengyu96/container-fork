@@ -114,13 +114,6 @@ struct sock_diag_req {
 	} r;
 };
 
-struct socket_desc {
-	unsigned int family;
-	unsigned int ino;
-	struct socket_desc *next;
-	int already_dumped;
-};
-
 static struct socket_desc *sockets[SK_HASH_SIZE];
 
 struct socket_desc *lookup_socket_ino(unsigned int ino, int family)

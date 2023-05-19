@@ -8,6 +8,7 @@
 
 #include <compel/log.h>
 #include "kerndat.h"
+#include "sockets.h"
 #include "pstree.h"
 #include "spy.h"
 
@@ -46,6 +47,7 @@ static void pre_fork(int tpid)
 	kerndat_init();
 	init_pstree(tpid);
 	infect_pstree();
+	collect_sockets();
 	fdtree_init();
 }
 

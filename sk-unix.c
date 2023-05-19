@@ -51,13 +51,6 @@
 
 #define FAKE_INO 0
 
-struct socket_desc {
-	unsigned int family;
-	unsigned int ino;
-	struct socket_desc *next;
-	int already_dumped;
-};
-
 //the information collected by collect_sockets
 struct unix_sk_desc {
 	struct socket_desc sd;
@@ -328,3 +321,24 @@ const struct fd_ops unix_fd_ops = {
 	.open = open_unix_sk,
 	.name = socket_d_name,
 };
+
+#define FD_HASH_SIZE 512
+extern struct hlist_head fd_desc_hash[];
+struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
+{
+	struct unix_sk_desc *sk;
+	struct fd_desc *d;
+	int i;
+
+	sk = (struct unix_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino, AF_UNIX);
+	if (sk == NULL)
+		return NULL;
+	for (i = 0; i < FD_HASH_SIZE; i++) {
+		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (d->fs_type == FD_TYPES__UNIXSK &&
+			    d->stat.st_ino == sk->peer_ino)
+				return d;
+		}
+	}
+	return NULL;
+}
