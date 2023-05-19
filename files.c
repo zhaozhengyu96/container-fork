@@ -50,6 +50,7 @@
 #include "pr.h"
 #include "common/xmalloc.h"
 #include "spy.h"
+#include "common/bug.h"
 
 static int read_fd_link(char *fd_path, char *buf, size_t size)
 {
@@ -228,15 +229,41 @@ err:
 	return -1;
 }
 
+extern int lookup_socket_family(unsigned int ino);
+static int get_socket_type(struct stat *stat)
+{
+	int family;
+	int type;
+
+	family = lookup_socket_family(stat->st_ino);
+	if (family < 0)
+		return -1;
+
+	switch (family) {
+        case AF_UNIX:
+		type = FD_TYPES__UNIXSK;
+                break;
+        case AF_INET:
+		type = FD_TYPES__INETSK;
+                break;
+        case AF_INET6:
+                type = FD_TYPES__INETSK;
+                break;
+	default:
+		pr_perror("unsupported socket family=%d\n", family);
+		BUG();
+	}
+	return type;
+}
+
 int get_fd_type(struct stat *stat, char *fd_path, int fs_type)
 {
 	int type;
 	int ret;
 	char link[32];
 
-	/* TODO: fix socket fd type */
 	if (S_ISSOCK(stat->st_mode))
-		return -1;
+		return get_socket_type(stat);
 
 	/* only read 32 bytes */
 	ret = readlink(fd_path, link, sizeof(link));
