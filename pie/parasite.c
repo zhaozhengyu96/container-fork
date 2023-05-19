@@ -277,9 +277,6 @@ static int fork_handle(struct fork_args *args)
 	dst_nspid = args->dst_nspid;
 	print_on_level(COMPEL_LOG_DEBUG, "dst_ppid = %d\n", dst_ppid);
 
-	//FIXME: whether it is appropriate to isolate fd in the kernel?
-	sys_prctl(PR_ISOLATE_FD, 1, 0, 0, 0);
-
 	/*
 	 * FIXME: handle different BACKWARDS
 	 * TODO: To avoid cgroup_mutex/css_lock race, we can use sys_clone3 to
