@@ -8,7 +8,7 @@ cd tests
 make clean
 make
 sudo ./container_build.sh
-sleep 1
+sleep 5
 sudo ./show_pstree.sh
 
 cd ..

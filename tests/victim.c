@@ -13,6 +13,7 @@
 #include <unistd.h> // read(), write(), close()
 #define MAX 80
 #define PORT 11111
+#define INNER_PORT 11112
 #define SA struct sockaddr
 
 static void *udp_server(void *args)
@@ -85,6 +86,7 @@ static void *udp_server(void *args)
 
 static void *tcp_server(void *args)
 {
+	uint16_t port = (uint16_t)(unsigned long)args;
 	int sockfd, connfd, len;
 	struct sockaddr_in servaddr, cli;
 	char buff[MAX];
@@ -101,7 +103,7 @@ static void *tcp_server(void *args)
 	// assign IP, PORT
 	servaddr.sin_family = AF_INET;
 	servaddr.sin_addr.s_addr = htonl(INADDR_ANY);
-	servaddr.sin_port = htons(PORT);
+	servaddr.sin_port = htons(port);
 
 	// Binding newly created socket to given IP and verification
 	if ((bind(sockfd, (SA*)&servaddr, sizeof(servaddr))) != 0) {
@@ -138,6 +140,50 @@ static void *tcp_server(void *args)
 	close(sockfd);
 }
 
+static void *tcp_client(void *args)
+{
+	uint16_t port = (uint16_t)(unsigned long)args;
+	int sockfd, connfd;
+	struct sockaddr_in servaddr, cli;
+	char buff[MAX];
+	char *msg = "Hi, I'm TCP client";
+
+	// socket create and verification
+	sockfd = socket(AF_INET, SOCK_STREAM, 0);
+	if (sockfd == -1) {
+		printf("socket creation failed...\n");
+		exit(0);
+	}
+
+	bzero(&servaddr, sizeof(servaddr));
+
+	// assign IP, PORT
+	servaddr.sin_family = AF_INET;
+	servaddr.sin_addr.s_addr = inet_addr("127.0.0.1");
+	servaddr.sin_port = htons(port);
+
+	// connect the client socket to server socket
+	if (connect(sockfd, (SA*)&servaddr, sizeof(servaddr))
+		!= 0) {
+		printf("connection with the server failed...\n");
+		exit(0);
+	}
+
+	printf("connected to the server..\n");
+
+	// function for chat
+	bzero(buff, sizeof(buff));
+	write(sockfd, msg, strlen(msg));
+
+	while (read(sockfd, buff, sizeof(buff)) > 0) {
+		printf("From Server: %s\n", buff);
+	}
+
+	// close the socket
+	close(sockfd);
+	printf("TCP client exit\n");
+}
+
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -153,7 +199,9 @@ int main(int argc, char **argv)
 	sleep(1);
 
 	// To ensure fd consistent, let udp server start first
-	pthread_create(&tid, NULL, tcp_server, NULL);
+	pthread_create(&tid, NULL, tcp_server, (void *)PORT);
+	sleep(1);
+	pthread_create(&tid, NULL, tcp_server, (void *)INNER_PORT);
 	sleep(1);
 
 	// create shared fd
@@ -185,6 +233,8 @@ int main(int argc, char **argv)
 			close(fd[0]);
 			printf("grandchild pid=%d close shared fd=%d for test\n",
 			       getpid(), fd[0]);
+
+			pthread_create(&tid, NULL, tcp_client, (void *)INNER_PORT);
 			while(1) {
 				sleep(1000);
 			}
