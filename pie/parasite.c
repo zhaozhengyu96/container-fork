@@ -113,7 +113,7 @@ static int drain_fds_handle(struct drain_args *args)
 }
 
 /* replace dst_fd with src_fd */
-static int replace_fd(int src_fd, int dst_fd)
+static int replace_one_fd(int src_fd, int dst_fd)
 {
 	int fd_flags;
 
@@ -132,14 +132,19 @@ static int replace_fd(int src_fd, int dst_fd)
 
 static int replace_fd_handle(struct replace_args *args)
 {
-	int src_fd;
-	int dst_fd;
+	int ret;
+	int tsock;
+	int new_fd[512];
+	int i;
 
-	dst_fd = args->dst_fd;
-	src_fd = fds_recv_fd();
-	replace_fd(src_fd, dst_fd);
+	tsock = parasite_get_rpc_sock();
+	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
 
-	return 0;
+	for(i = 0; i < args->nr_fds; i++) {
+		replace_one_fd(new_fd[i], args->dst_fds[i]);
+	}
+
+	return ret;
 }
 
 
@@ -355,7 +360,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 		case PARASITE_CMD_FORK:
 			ret = fork_handle(args);
 			break;
-		case PARASITE_CMD_REPLACE_FD:
+		case PARASITE_CMD_REPLACE_FDS:
 			ret = replace_fd_handle(args);
 			break;
 		case PARASITE_CMD_DONE:

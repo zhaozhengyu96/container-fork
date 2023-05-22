@@ -163,14 +163,15 @@ static void fix_shared_fd(void)
 		args = compel_parasite_args(ctl, *args);
 
 		/* FIXME: fix hardcode */
-		args->dst_fd = 7;
+		args->nr_fds = 1;
+		args->dst_fds[0] = 7;
 
-		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FD, ctl);
+		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl);
 		ret |= compel_util_send_fd(ctl, pfd[1]);
-		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FD, ctl);
+		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl);
 
 		if (ret)
-			pr_err("Fail to run parasite command %d\n", PARASITE_CMD_REPLACE_FD);
+			pr_err("Fail to run parasite command %d\n", PARASITE_CMD_REPLACE_FDS);
 	}
 }
 

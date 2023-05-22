@@ -6,7 +6,7 @@
 
 #define PARASITE_CMD_DRAIN_FDS		PARASITE_USER_CMDS
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS + 1
-#define PARASITE_CMD_REPLACE_FD		PARASITE_USER_CMDS + 2
+#define PARASITE_CMD_REPLACE_FDS	PARASITE_USER_CMDS + 2
 #define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 3
 
 /*
@@ -40,7 +40,8 @@ struct fork_args {
 
 struct replace_args {
 	common_t common;
-	int dst_fd;
+	int nr_fds;
+	int dst_fds[0];
 };
 
 static inline int drain_fds_size(struct drain_args *dfds)
