@@ -1,6 +1,8 @@
 #include <sched.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 #include <netinet/tcp.h>
@@ -10,6 +12,7 @@
 #include <string.h>
 #include <netinet/in.h>
 #include <stdio.h>
+#include <fcntl.h>
 
 #include "int.h"
 #include "libnetlink.h"
@@ -19,6 +22,7 @@
 #include "pr.h"    // for pr_info, pr_err, pr_debug
 #include "common/bug.h"
 #include "sockets.h"
+#include "spy.h"
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "sockets: "
@@ -248,6 +252,29 @@ static int collect_err(int err, struct ns_id *ns, void *arg)
 	return err;
 }
 
+int get_netns_fd(pid_t pid)
+{
+	char buf[128];
+	int ns;
+
+	sprintf(buf, "/proc/%d/ns/net", pid);
+	ns = open(buf, O_RDONLY);
+	if (ns < 0) {
+		pr_perror("open net ns for %d failed", pid);
+		return -1;
+	}
+	return ns;
+}
+
+int switch_netns(int netns_fd)
+{
+	if (setns(netns_fd, CLONE_NEWNET)) {
+		pr_perror("setup net ns failed");
+		return -1;
+	}
+	return 0;
+}
+
 extern int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg);
 int collect_sockets(void)
 {
@@ -255,8 +282,16 @@ int collect_sockets(void)
 	int nl;
 	struct sock_diag_req req;
 
-	/* FIXME: must create socket in netns of tempalte container */
+	if (switch_netns(udat.tpid_netns_fd))
+		return -1;
+
 	nl = socket(PF_NETLINK, SOCK_RAW, NETLINK_SOCK_DIAG);
+	if (nl < 0) {
+		pr_err("open socket diag failed\n");
+		return -1;
+	}
+
+	switch_netns(udat.host_netns_fd);
 
 	memset(&req, 0, sizeof(req));
 	req.hdr.nlmsg_len = sizeof(req);

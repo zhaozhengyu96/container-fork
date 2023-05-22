@@ -45,6 +45,7 @@ static void usage(char *cmd)
 static void pre_fork(int tpid)
 {
 	kerndat_init();
+	init_tpid_data(tpid);
 	init_pstree(tpid);
 	infect_pstree();
 	collect_sockets();

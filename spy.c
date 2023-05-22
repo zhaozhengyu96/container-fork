@@ -10,6 +10,7 @@
 #include <compel/cmd.h>
 
 #include "pie/parasite.h"
+#include "sockets.h"
 #include "pstree.h"
 #include "pr.h"
 #include "files.h"
@@ -23,12 +24,19 @@ struct pid_pair_info {
 	struct hlist_node hash;
 };
 
-struct dst_ppid_data ddat;
+struct udata udat;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
-static int init_dst_ppid_data(int dst_ppid)
+static void init_dst_ppid_data(int dst_ppid)
 {
-	ddat.ns_root_fd = get_root_fd(dst_ppid);
+	udat.ns_root_fd = get_root_fd(dst_ppid);
+	udat.netns_fd = get_netns_fd(dst_ppid);
+}
+
+void init_tpid_data(int tpid)
+{
+	udat.tpid_netns_fd = get_netns_fd(tpid);
+	udat.host_netns_fd = get_netns_fd(getpid());
 }
 
 static void init_pid_pair_hash(void)

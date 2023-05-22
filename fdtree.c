@@ -273,7 +273,7 @@ static int build_fdtree(int pid, int pid_idx)
 	}
 
 	closedir(fd_dir);
-	ddat.nr_fds[pid_idx] = nr_fd;
+	udat.nr_fds[pid_idx] = nr_fd;
 
 	return 0;
 }
@@ -286,7 +286,14 @@ static void fdtree_dump(void)
 	for_each_fd_desc(d) {
 		if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
 			pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
-					d->fd, d->peer->pid, d->peer->fd);
+				 d->fd, d->peer->pid, d->peer->fd);
+		if (d->peer != NULL &&  d->fd_type == FD_TYPES__UNIXSK)
+			pr_debug("unix peer: %d,%d %d,%d\n", d->pid,
+				 d->fd, d->peer->pid, d->peer->fd);
+		if (d->peer != NULL &&  d->fd_type == FD_TYPES__INETSK)
+			pr_debug("inet peer: %d,%d %d,%d\n", d->pid,
+				 d->fd, d->peer->pid, d->peer->fd);
+
 		if (hlist_empty(&d->shared_list))
 			continue;
 
@@ -303,7 +310,7 @@ void fdtree_init(void)
 	int p;
 	int i = -1;
 
-	ddat.nr_fds = xmalloc(nr_pids * sizeof(int));
+	udat.nr_fds = xmalloc(nr_pids * sizeof(int));
 	for_each_pid(p) {
 		i++;
 		build_fdtree(p, i);

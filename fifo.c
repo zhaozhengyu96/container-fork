@@ -65,7 +65,7 @@ static int open_fifo_fd(struct fd_desc *d, int *new_fd)
 {
 	int fd;
 
-	fd = do_open_fifo(ddat.ns_root_fd, d);
+	fd = do_open_fifo(udat.ns_root_fd, d);
 	if (fd < 0)
 		return -1;
 	*new_fd = fd;
