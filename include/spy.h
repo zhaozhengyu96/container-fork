@@ -4,6 +4,7 @@
 struct dst_ppid_data {
 	int ns_root_fd;
 	int ns_net_fd;
+	int *nr_fds;
 };
 
 extern struct dst_ppid_data ddat;

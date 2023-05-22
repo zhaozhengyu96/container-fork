@@ -23,6 +23,7 @@
 #include "fdtree.h"
 #include "pstree.h"
 #include "files.h"
+#include "spy.h"
 
 /*
  * We track shared files by global rbtree, where each node might
@@ -249,25 +250,31 @@ static int build_fdtree(int pid, int pid_idx)
 	char buf[128];
 	struct dirent *de;
 	DIR *fd_dir;
+	int nr_fd = 0;
 	int dfd;
 	int ret;
 
 	sprintf(buf, "/proc/%d/fd", pid);
-
 	dfd = open(buf, O_RDONLY);
 	if (dfd < 0)
 		return -1;
+
 	fd_dir = fdopendir(dfd);
 	if (!fd_dir)
 		return -1;
+
 	while ((de = readdir(fd_dir))) {
 		if (dir_dots(de))
 			continue;
+		nr_fd++;
 		ret = fd_tree_join(pid, atoi(de->d_name), pid_idx);
 		if (ret == -ENOMEM)
 			return -1;
 	}
+
 	closedir(fd_dir);
+	ddat.nr_fds[pid_idx] = nr_fd;
+
 	return 0;
 }
 
@@ -296,6 +303,7 @@ void fdtree_init(void)
 	int p;
 	int i = -1;
 
+	ddat.nr_fds = xmalloc(nr_pids * sizeof(int));
 	for_each_pid(p) {
 		i++;
 		build_fdtree(p, i);
