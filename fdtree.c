@@ -275,22 +275,19 @@ static void fdtree_dump(void)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
-	int i;
 
-	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
-				pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
-					 d->fd, d->peer->pid, d->peer->fd);
-			if (hlist_empty(&d->shared_list))
-				continue;
+	for_each_fd_desc(d) {
+		if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
+			pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
+					d->fd, d->peer->pid, d->peer->fd);
+		if (hlist_empty(&d->shared_list))
+			continue;
 
-			pr_debug("shared fd list: %d,%d ", d->pid, d->fd);
-			hlist_for_each_entry(f, &d->shared_list, node) {
-				pr_debug("%d,%d ", f->pid, f->fd);
-			}
-			pr_debug("\n");
+		pr_debug("shared fd list: %d,%d ", d->pid, d->fd);
+		hlist_for_each_entry(f, &d->shared_list, node) {
+			pr_debug("%d,%d ", f->pid, f->fd);
 		}
+		pr_debug("\n");
 	}
 }
 

@@ -262,6 +262,20 @@ int add_shared_fd(int pid, int fd, int id)
 	return 0;
 }
 
+int rebuild_fds(void)
+{
+	struct fd_desc *d;
+	int new_fd;
+
+	for_each_fd_desc(d) {
+		/* fd may be rebuilt by peer */
+		if (d->rebuild_fd < 0 && d->ops)
+			d->ops->open(d, &new_fd);
+	}
+
+	return 0;
+}
+
 static int dump_one_file(int lfd, struct fd_desc *d)
 {
 	if (d)

@@ -135,6 +135,12 @@ struct eventpoll_info {
 #define FD_HASH_SIZE 512
 extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 
+#define for_each_fd_desc(d)					\
+	int __i;						\
+	for (__i = 0; __i < FD_HASH_SIZE; __i++)		\
+		hlist_for_each_entry(d, &fd_desc_hash[__i], hash)
+
+
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
 extern const struct fd_ops eventfd_fd_ops;
@@ -147,6 +153,7 @@ extern int get_root_fd(int pid);
 extern void mkdirs_at(int fd, char *path);
 extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path);
 extern int add_shared_fd(int pid, int fd, int id);
+extern int rebuild_fds(void);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);

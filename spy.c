@@ -244,6 +244,7 @@ int do_fork(int tpid, int dst_ppid)
 
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
+	rebuild_fds();
 
 	for_each_pid(p) {
 		int parent;
