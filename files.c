@@ -153,6 +153,21 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 	return 0;
 }
 
+int get_root_fd(int pid)
+{
+	int fd;
+	char t[32];
+
+	snprintf(t, sizeof(t), "/proc/%d/root", pid);
+	fd = open(t, O_DIRECTORY | O_PATH);
+	if (fd < 0) {
+		pr_perror("Can't open the task root %s\n", t);
+		return -1;
+	}
+
+	return fd;
+}
+
 static int dump_one_file(int lfd, struct fd_desc *d)
 {
 	if (d)

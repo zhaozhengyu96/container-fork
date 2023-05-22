@@ -1,6 +1,13 @@
 #ifndef __SPY_H__
 #define __SPY_H__
 
+struct dst_ppid_data {
+	int ns_root_fd;
+	int ns_net_fd;
+};
+
+extern struct dst_ppid_data ddat;
+
 struct parasite_ctl;
 struct drain_args;
 

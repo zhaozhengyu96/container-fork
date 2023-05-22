@@ -12,6 +12,8 @@
 #include "pie/parasite.h"
 #include "pstree.h"
 #include "pr.h"
+#include "files.h"
+#include "spy.h"
 
 #define PAIR_PID_HASH_SIZE 127
 
@@ -21,7 +23,13 @@ struct pid_pair_info {
 	struct hlist_node hash;
 };
 
+struct dst_ppid_data ddat;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
+
+static int init_dst_ppid_data(int dst_ppid)
+{
+	ddat.ns_root_fd = get_root_fd(dst_ppid);
+}
 
 static void init_pid_pair_hash(void)
 {
@@ -234,6 +242,7 @@ int do_fork(int tpid, int dst_ppid)
 	int p;
 	int i = -1;
 
+	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
 
 	for_each_pid(p) {

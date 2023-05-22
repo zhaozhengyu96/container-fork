@@ -6,6 +6,7 @@
 
 #include "files.h"
 #include "pr.h"
+#include "spy.h"
 
 struct fifo_info {
 	struct fd_desc d;
@@ -61,12 +62,7 @@ static int open_fifo_fd(struct fd_desc *d, int *new_fd)
 {
 	int fd;
 
-	/*
-	 * FIXME: get the right mnt root fd of target pid (tpid).
-	 */
-	int ns_root_fd = AT_FDCWD;
-
-	fd = do_open_fifo(ns_root_fd, d);
+	fd = do_open_fifo(ddat.ns_root_fd, d);
 	if (fd < 0)
 		return -1;
 	*new_fd = fd;
