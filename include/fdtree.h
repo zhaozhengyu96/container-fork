@@ -16,7 +16,7 @@ struct fid_node {
 extern struct shared_fid_head shared_fid_cache[];
 extern unsigned int shared_fid_used;
 
-extern int fd_tree_join(pid_t pid, int fd);
+extern int fd_tree_join(pid_t pid, int fd, int pid_idx);
 struct fid_list *fd_tree_lookup(pid_t pid, int fd);
 
 #endif

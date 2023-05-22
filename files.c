@@ -188,7 +188,7 @@ void mkdirs_at(int fd, char *path)
 	/* TODO: create dir recursively */
 }
 
-int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path)
+int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int pid_idx)
 {
 	struct fd_desc *d;
 	struct statfs fsbuf;
@@ -214,6 +214,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path)
 	}
 
 	d->pid = pid;
+	d->pid_idx = pid_idx;
 	d->fd = fd;
 	d->id = id;
 	d->stat = *s;
@@ -250,12 +251,13 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path)
 }
 
 /* add to shared list */
-int add_shared_fd(int pid, int fd, int id)
+int add_shared_fd(int pid, int fd, int id, int pid_idx)
 {
 	struct fd_info *f = xmalloc(sizeof(*f));
 	struct fd_desc *d = lookup_fd_desc(id);
 
 	f->pid = pid;
+	f->pid_idx = pid_idx;
 	f->fd = fd;
 	hlist_add_head(&f->node, &d->shared_list);
 

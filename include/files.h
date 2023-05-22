@@ -84,6 +84,7 @@ struct fd_link {
 
 struct fd_info {
 	int pid;
+	int pid_idx;
 	int fd;
 	struct hlist_node node;
 };
@@ -97,7 +98,8 @@ struct fd_ops {
 
 struct fd_desc {
 	/* copy from struct fd_parms */
-	pid_t pid;		/* prigin pid */
+	pid_t pid;		/* origin pid */
+	int pid_idx;		/* index of pid */
 	int fd;			/* origin fd */
 	off_t pos;
 	unsigned int flags;	/* file flags */
@@ -151,8 +153,9 @@ extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int get_root_fd(int pid);
 extern void mkdirs_at(int fd, char *path);
-extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path);
-extern int add_shared_fd(int pid, int fd, int id);
+extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s,
+		char *fd_path, int pid_idx);
+extern int add_shared_fd(int pid, int fd, int id, int pid_idx);
 extern int rebuild_fds(void);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);

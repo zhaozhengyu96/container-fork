@@ -208,7 +208,7 @@ static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
  * Return: 0 if success.
  *	-ENOMEM if memory alloc failed
  */
-int fd_tree_join(pid_t pid, int fd)
+int fd_tree_join(pid_t pid, int fd, int pid_idx)
 {
 	struct stat s;
 	struct kid_elem e;
@@ -231,9 +231,9 @@ int fd_tree_join(pid_t pid, int fd)
 		return -ENOMEM;
 
 	if (is_new_id) {
-		dump_fd(pid, fd, -1, id, &s, path);
+		dump_fd(pid, fd, -1, id, &s, path, pid_idx);
 	} else {
-		add_shared_fd(pid, fd, id);
+		add_shared_fd(pid, fd, id, pid_idx);
 	}
 
 	return 0;
@@ -244,7 +244,7 @@ static inline int dir_dots(const struct dirent *de)
 	return !strcmp(de->d_name, ".") || !strcmp(de->d_name, "..");
 }
 
-static int build_fdtree(int pid)
+static int build_fdtree(int pid, int pid_idx)
 {
 	char buf[128];
 	struct dirent *de;
@@ -263,7 +263,7 @@ static int build_fdtree(int pid)
 	while ((de = readdir(fd_dir))) {
 		if (dir_dots(de))
 			continue;
-		ret = fd_tree_join(pid, atoi(de->d_name));
+		ret = fd_tree_join(pid, atoi(de->d_name), pid_idx);
 		if (ret == -ENOMEM)
 			return -1;
 	}
@@ -294,9 +294,11 @@ static void fdtree_dump(void)
 void fdtree_init(void)
 {
 	int p;
+	int i = -1;
 
 	for_each_pid(p) {
-		build_fdtree(p);
+		i++;
+		build_fdtree(p, i);
 	}
 
 	fdtree_dump();
