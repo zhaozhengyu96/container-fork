@@ -99,10 +99,6 @@ struct kid_entry {
 } __aligned(sizeof(long));
 
 
-#define FD_HASH_SIZE 512
-
-struct hlist_head fd_desc_hash[FD_HASH_SIZE];
-
 static struct kid_entry *alloc_kid_entry(struct kid_tree *tree, struct kid_elem *elem)
 {
 	struct kid_entry *e;
@@ -206,40 +202,15 @@ static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
 	return st_dev ^ st_ino;
 }
 
-static struct fd_desc *lookup_fd_desc(int id)
-{
-	struct fd_desc *d;
-
-	hlist_for_each_entry(d, &fd_desc_hash[id % FD_HASH_SIZE], hash) {
-		if (d->id == id)
-			return d;
-	}
-
-	return NULL;
-}
-
-static struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
-{
-	struct fd_desc *d;
-	int i;
-
-	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->stat.st_dev == fd_desc->stat.st_dev &&
-			    d->stat.st_ino == fd_desc->stat.st_ino &&
-			    d->id != fd_desc->id)
-				return d;
-		}
-	}
-	return NULL;
-}
-
-extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
-extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
-static int fd_tree_alloc(pid_t pid, int fd)
+/*
+ * fd_tree_join() - join fd to global fd tree.
+ *
+ * Return: 0 if success.
+ *	-ENOMEM if memory alloc failed
+ */
+int fd_tree_join(pid_t pid, int fd)
 {
 	struct stat s;
-	struct statfs fsbuf;
 	struct kid_elem e;
 	int is_new_id = 0;
 	uint32_t id;
@@ -260,91 +231,12 @@ static int fd_tree_alloc(pid_t pid, int fd)
 		return -ENOMEM;
 
 	if (is_new_id) {
-		struct fd_desc *d;
-		int fd_type;
-
-		/* get fs_type first */
-		if (statfs(path, &fsbuf)) {
-			pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
-			return -1;
-		}
-
-		fd_type = get_fd_type(&s, path, fsbuf.f_type);
-		if (fd_type < 0) {
-			pr_err("invalid fd type %d\n", fd_type);
-			// return -1;
-		}
-
-		/* allocate memory based on fd type */
-		d = alloc_fd_desc(fd_type);
-		if (parse_fdinfo(pid, fd, d)) {
-			pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
-			return -1;
-		}
-
-		d->pid = pid;
-		d->fd = fd;
-		d->id = id;
-		d->stat = s;
-		d->fs_type = fsbuf.f_type;
-		d->fd_type = fd_type;
-		d->flags &= ~O_CLOEXEC;
-
-		d->peer = NULL;
-		if (is_pipe_file(d)) {
-			struct fd_desc *p = find_pipe_peer(d);
-			if (p) {
-				p->peer = d;
-				d->peer = p;
-			}
-		} else if (fd_type == FD_TYPES__UNIXSK) {
-			struct fd_desc *p = find_unix_peer(d);
-			if (p) {
-				p->peer = d;
-				d->peer = p;
-			}
-		} else if (fd_type == FD_TYPES__INETSK) {
-			struct fd_desc *p = find_inet_peer(d);
-			if (p) {
-				p->peer = d;
-				d->peer = p;
-			}
-		}
-
-		hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+		dump_fd(pid, fd, -1, id, &s, path);
 	} else {
-		/* add to shared list */
-		struct fd_info *f = xmalloc(sizeof(*f));
-		struct fd_desc *d = lookup_fd_desc(id);
-
-		f->pid = pid;
-		f->fd = fd;
-		hlist_add_head(&f->node, &d->shared_list);
+		add_shared_fd(pid, fd, id);
 	}
 
-	return id;
-}
-
-/*
- * fd_tree_join() - join fd to global fd tree.
- *
- * Return: 0 if success.
- *	-ENOMEM if memory alloc failed
- *	-EEXIST if has same fd on the tree.
- */
-int fd_tree_join(pid_t pid, int fd)
-{
-	int rc = fd_tree_alloc(pid, fd);
-	if (rc > 0)
-		return 0;
-	/* TODO: join id to cache */
-	return rc;
-}
-
-struct fid_list *fd_tree_lookup(pid_t pid, int fd)
-{
-	/* TODO: borrow file-ids.c fd_id_cache */
-	return NULL;
+	return 0;
 }
 
 static inline int dir_dots(const struct dirent *de)

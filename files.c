@@ -52,6 +52,21 @@
 #include "spy.h"
 #include "common/bug.h"
 
+
+struct hlist_head fd_desc_hash[FD_HASH_SIZE];
+
+static struct fd_desc *lookup_fd_desc(int id)
+{
+	struct fd_desc *d;
+
+	hlist_for_each_entry(d, &fd_desc_hash[id % FD_HASH_SIZE], hash) {
+		if (d->id == id)
+			return d;
+	}
+
+	return NULL;
+}
+
 static int read_fd_link(char *fd_path, char *buf, size_t size)
 {
 	ssize_t ret;
@@ -171,6 +186,80 @@ int get_root_fd(int pid)
 void mkdirs_at(int fd, char *path)
 {
 	/* TODO: create dir recursively */
+}
+
+int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path)
+{
+	struct fd_desc *d;
+	struct statfs fsbuf;
+	int fd_type;
+
+	/* get fs_type first */
+	if (statfs(fd_path, &fsbuf)) {
+		pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
+		return -1;
+	}
+
+	fd_type = get_fd_type(s, fd_path, fsbuf.f_type);
+	if (fd_type < 0) {
+		pr_err("invalid fd type %d\n", fd_type);
+		//return -1;
+	}
+
+	/* allocate memory based on fd type */
+	d = alloc_fd_desc(fd_type);
+	if (parse_fdinfo(pid, fd, d)) {
+		pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
+		return -1;
+	}
+
+	d->pid = pid;
+	d->fd = fd;
+	d->id = id;
+	d->stat = *s;
+	d->fs_type = fsbuf.f_type;
+	d->fd_type = fd_type;
+	d->flags &= ~O_CLOEXEC;
+	d->peer = NULL;
+	d->rebuild_fd = -1;
+
+	if (is_pipe_file(d)) {
+		struct fd_desc *p = find_pipe_peer(d);
+		if (p) {
+			p->peer = d;
+			d->peer = p;
+		}
+	} else if (fd_type == FD_TYPES__UNIXSK) {
+		struct fd_desc *p = find_unix_peer(d);
+		if (p) {
+			p->peer = d;
+			d->peer = p;
+		}
+	} else if (fd_type == FD_TYPES__INETSK) {
+		struct fd_desc *p = find_inet_peer(d);
+		if (p) {
+			p->peer = d;
+			d->peer = p;
+		}
+	}
+
+	// d->ops->dump(-1, d);
+	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+
+	return 0;
+}
+
+/* add to shared list */
+int add_shared_fd(int pid, int fd, int id)
+{
+	struct fd_info *f = xmalloc(sizeof(*f));
+	struct fd_desc *d = lookup_fd_desc(id);
+
+	f->pid = pid;
+	f->fd = fd;
+	hlist_add_head(&f->node, &d->shared_list);
+
+	return 0;
 }
 
 static int dump_one_file(int lfd, struct fd_desc *d)

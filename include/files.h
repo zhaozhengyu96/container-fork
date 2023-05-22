@@ -132,6 +132,9 @@ struct eventpoll_info {
 	int capacity;
 };
 
+#define FD_HASH_SIZE 512
+extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
+
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
 extern const struct fd_ops eventfd_fd_ops;
@@ -142,9 +145,15 @@ extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int get_root_fd(int pid);
 extern void mkdirs_at(int fd, char *path);
+extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path);
+extern int add_shared_fd(int pid, int fd, int id);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);
+
+extern struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc);
+extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
+extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

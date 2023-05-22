@@ -79,6 +79,22 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 	return 0;
 }
 
+struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
+{
+	struct fd_desc *d;
+	int i;
+
+	for (i = 0; i < FD_HASH_SIZE; i++) {
+		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
+			if (d->stat.st_dev == fd_desc->stat.st_dev &&
+					d->stat.st_ino == fd_desc->stat.st_ino &&
+					d->id != fd_desc->id)
+				return d;
+		}
+	}
+	return NULL;
+}
+
 const struct fd_ops pipe_fd_ops = {
 	.size = sizeof(struct pipe_info),
 	.dump = dump_one_pipe,
