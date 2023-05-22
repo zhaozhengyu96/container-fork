@@ -35,6 +35,9 @@ static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
 	int new_fifo, fake_fifo = -1;
 	char *path = d->link->name;
 
+	mkdirs_at(ns_root_fd, path);
+	mkfifoat(ns_root_fd, path, d->stat.st_mode & ~S_IFMT);
+
 	/*
 	 * The fifos (except read-write fifos) do wait until
 	 * another pipe-end get connected, so to be able to

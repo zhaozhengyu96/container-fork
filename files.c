@@ -168,6 +168,11 @@ int get_root_fd(int pid)
 	return fd;
 }
 
+void mkdirs_at(int fd, char *path)
+{
+	/* TODO: create dir recursively */
+}
+
 static int dump_one_file(int lfd, struct fd_desc *d)
 {
 	if (d)
