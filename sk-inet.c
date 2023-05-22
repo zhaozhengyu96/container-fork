@@ -159,12 +159,12 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->fs_type == FD_TYPES__INETSK) {
+			if (d->fd_type == FD_TYPES__INETSK) {
 				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino, sk->sd.family);
 				if (p == NULL)
 					continue;
 				if (p->state == TCP_ESTABLISHED &&
-				    memcmp(p->src_addr, sk->dst_addr, sizeof(u32) * 4) &&
+				    !memcmp(p->src_addr, sk->dst_addr, sizeof(u32) * 4) &&
 				    p->src_port == sk->dst_port)
 					return d;
 			}
@@ -183,7 +183,7 @@ struct fd_desc *find_inet_peer(struct fd_desc *fd_desc)
 	 * way for find inet family.
 	 */
 	family = lookup_socket_family(fd_desc->stat.st_ino);
-	if (family != AF_INET || family != AF_INET6)
+	if (family != AF_INET && family != AF_INET6)
 		return NULL;
 	sk = (struct inet_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino, family);
 	if (sk == NULL)
