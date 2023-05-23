@@ -41,6 +41,7 @@ struct iocb;
 struct pollfd;
 struct clone_args;
 struct linux_dirent;
+struct epoll_event;
 
 typedef unsigned long aio_context_t;
 
