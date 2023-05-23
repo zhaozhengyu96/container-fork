@@ -312,7 +312,10 @@ void fdtree_init(void)
 
 	udat.nr_fds = xmalloc(nr_pids * sizeof(int));
 	for_each_pid(p) {
-		i++;
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
 		build_fdtree(p, i);
 	}
 

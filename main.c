@@ -47,9 +47,9 @@ static void pre_fork(int tpid)
 	kerndat_init();
 	init_tpid_data(tpid);
 	init_pstree(tpid);
+	fdtree_init();
 	infect_pstree();
 	collect_sockets();
-	fdtree_init();
 }
 
 int main (int argc, char **argv)
