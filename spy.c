@@ -151,38 +151,6 @@ static void resume_task(struct parasite_ctl *ctl)
 	}
 }
 
-static void fix_shared_fd(void)
-{
-	int p;
-	int i = -1;
-	int pfd[2];
-	int ret;
-	struct replace_args *args;
-	struct parasite_ctl *ctl;
-
-	pipe(pfd);
-
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
-		ctl = ctl_arr[i];
-		args = compel_parasite_args(ctl, *args);
-
-		/* FIXME: fix hardcode */
-		args->nr_fds = 1;
-		args->dst_fds[0] = 7;
-
-		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl);
-		ret |= compel_util_send_fd(ctl, pfd[1]);
-		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl);
-
-		if (ret)
-			pr_err("Fail to run parasite command %d\n", PARASITE_CMD_REPLACE_FDS);
-	}
-}
-
 /*
  * Noitfy template process that child process has finished post_fork
  * stage.
@@ -246,6 +214,84 @@ err:
 	return ret;
 }
 
+
+struct fd_array {
+	int nr_fds;
+	int fds[0];
+};
+
+static void inline prepare_fds(struct replace_args *args, struct fd_array *fds,
+				int old_fd, int new_fd)
+{
+	int j;
+
+	j = args->nr_fds;
+	args->dst_fds[j] = old_fd;
+	args->nr_fds++;
+
+	j = fds->nr_fds;
+	/* FIXME: rebuild_fd is not corretly now, bypass it */
+	// fds->fds[j] = new_fd;
+	fds->fds[j] = 2;
+	fds->nr_fds++;
+}
+
+static int replace_fds(void)
+{
+	struct fd_desc *d;
+	struct fd_info *f;
+	struct replace_args **args_arr;
+	struct fd_array **fds_arr;
+	int p, ret, tsock;
+	int i = -1;
+
+	args_arr = malloc(nr_pids * sizeof(void *));
+	fds_arr = malloc(nr_pids * sizeof(void *));
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		args_arr[i] = compel_parasite_args(ctl_arr[i], struct replace_args);
+		args_arr[i]->nr_fds = 0;
+		fds_arr[i] = malloc(sizeof(int) + udat.nr_fds[i] * sizeof(int));
+		fds_arr[i]->nr_fds = 0;
+	}
+
+	for_each_fd_desc(d) {
+		i = d->pid_idx;
+		prepare_fds(args_arr[i], fds_arr[i], d->fd, d->rebuild_fd);
+
+		hlist_for_each_entry(f, &d->shared_list, node) {
+			i = f->pid_idx;
+			prepare_fds(args_arr[i], fds_arr[i], f->fd, d->rebuild_fd);
+		}
+	}
+
+	i = -1;
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
+		if (ret) {
+			pr_err("Parasite failed to replace descriptors\n");
+			return ret;
+		}
+
+		tsock = compel_rpc_sock(ctl_arr[i]);
+		ret = send_fds(tsock, NULL, 0, fds_arr[i]->fds, fds_arr[i]->nr_fds, NULL, 0);
+		if (ret)
+			pr_err("Can't send FDs to socket\n");
+
+		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
+	}
+
+	return 0;
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
@@ -269,6 +315,9 @@ int do_fork(int tpid, int dst_ppid)
 		add_pid_pair_hash(p, child_pid);
 	}
 
+	replace_fds();
+	close_rebuild_fds();
+
 	return 0;
 }
 
@@ -283,6 +332,5 @@ void post_fork(void)
 	 * 	call post_fork_handle provided by user
 	 */
 
-	fix_shared_fd();
 	finish_fork();
 }

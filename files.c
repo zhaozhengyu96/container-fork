@@ -278,6 +278,16 @@ int rebuild_fds(void)
 	return 0;
 }
 
+void close_rebuild_fds(void)
+{
+	struct fd_desc *d;
+
+	for_each_fd_desc(d) {
+		close(d->rebuild_fd);
+		d->rebuild_fd = -1;
+	}
+}
+
 static int dump_one_file(int lfd, struct fd_desc *d)
 {
 	if (d)

@@ -139,8 +139,11 @@ static int replace_fd_handle(struct replace_args *args)
 
 	tsock = parasite_get_rpc_sock();
 	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
+	print_on_level(COMPEL_LOG_DEBUG, "nr_fds = %d, tsock = %d\n", args->nr_fds, tsock);
 
 	for(i = 0; i < args->nr_fds; i++) {
+		print_on_level(COMPEL_LOG_DEBUG, "new_fd = %d, old_fd = %d\n",
+				new_fd[i], args->dst_fds[i]);
 		replace_one_fd(new_fd[i], args->dst_fds[i]);
 	}
 
