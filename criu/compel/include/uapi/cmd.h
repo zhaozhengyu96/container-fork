@@ -7,7 +7,8 @@
 #define PARASITE_CMD_DRAIN_FDS		PARASITE_USER_CMDS
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS + 1
 #define PARASITE_CMD_REPLACE_FDS	PARASITE_USER_CMDS + 2
-#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 3
+#define PARASITE_CMD_FIX_EPOLL		PARASITE_USER_CMDS + 3
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 4
 
 /*
  * How many descriptors can be transferred from parasite:
@@ -42,6 +43,19 @@ struct replace_args {
 	common_t common;
 	int nr_fds;
 	int dst_fds[0];
+};
+
+/* must keep consitent with struct tfd_entry in files.h */
+typedef struct {
+	uint32_t tfd;
+	uint32_t events;
+	uint64_t data;
+} tfd_entry_t;
+
+struct epoll_args {
+	int epoll_fd;
+	int nr_tfd;
+	tfd_entry_t e[0];
 };
 
 static inline int drain_fds_size(struct drain_args *dfds)

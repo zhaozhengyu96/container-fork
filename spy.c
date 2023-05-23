@@ -292,6 +292,30 @@ static int replace_fds(void)
 	return 0;
 }
 
+static int eventpoll_retore_tfd(void)
+{
+	struct fd_desc *d;
+	struct eventpoll_info *info;
+	struct epoll_args *args;
+	int i, j;
+
+	for_each_fd_desc(d) {
+		if (d->fd_type != FD_TYPES__EVENTPOLL)
+			continue;
+
+		info = container_of(d, struct eventpoll_info, d);
+		i = d->pid_idx;
+
+		args = compel_parasite_args(ctl_arr[i], *args);
+		args->epoll_fd = d->fd;
+		args->nr_tfd = info->nr_tfd;
+		memcpy(args->e, info->e, info->nr_tfd * sizeof(struct tfd_entry));
+
+		if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[i]))
+			pr_err("Can't run parasite command %d\n", PARASITE_CMD_FIX_EPOLL);
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
@@ -332,5 +356,6 @@ void post_fork(void)
 	 * 	call post_fork_handle provided by user
 	 */
 
+	eventpoll_retore_tfd();
 	finish_fork();
 }

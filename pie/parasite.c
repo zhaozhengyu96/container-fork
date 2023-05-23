@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <sys/types.h>
 #include <fcntl.h>
+#include <sys/epoll.h>
 
 #include <compel/plugins/std.h>
 #include <compel/infect-rpc.h>
@@ -150,6 +151,21 @@ static int replace_fd_handle(struct replace_args *args)
 	return ret;
 }
 
+static int fix_epoll_handle(struct epoll_args *args)
+{
+	int i;
+	struct epoll_event event;
+	tfd_entry_t *e;
+
+	for (i = 0; i < args->nr_tfd; i++) {
+		e = &args->e[i];
+		event.events = e->events;
+		event.data.u64 = e->data;
+		sys_epoll_ctl(args->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+	}
+
+	return 0;
+}
 
 /* copy code from libcrun_join_process() of crun */
 static __used int join_namespaces(int pid)
@@ -365,6 +381,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_REPLACE_FDS:
 			ret = replace_fd_handle(args);
+			break;
+		case PARASITE_CMD_FIX_EPOLL:
+			ret = fix_epoll_handle(args);
 			break;
 		case PARASITE_CMD_DONE:
 			ret = RETURN_FROM_CHILD;
