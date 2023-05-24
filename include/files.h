@@ -152,7 +152,7 @@ extern const struct fd_ops eventpoll_fd_ops;
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int get_root_fd(int pid);
-extern void mkdirs_at(int fd, char *path);
+extern int mkdirs_at(int fd, char *path);
 extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s,
 		char *fd_path, int pid_idx);
 extern int add_shared_fd(int pid, int fd, int id, int pid_idx);

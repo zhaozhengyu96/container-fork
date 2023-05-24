@@ -52,6 +52,9 @@
 #include "spy.h"
 #include "common/bug.h"
 
+#ifndef S_IRWXUGO
+#define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
+#endif
 
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 
@@ -183,9 +186,46 @@ int get_root_fd(int pid)
 	return fd;
 }
 
-void mkdirs_at(int fd, char *path)
+int mkdirs_at(int fd, char *path)
 {
-	/* TODO: create dir recursively */
+	size_t len, i;
+	char *dir;
+
+	len = strlen(path) - 1;
+	/*
+	 * The path is force covert to relative path by add a '.'.
+	 * See details in fill_fdlink().
+	 */
+	if (len < 2 || path[0] != '.' || path[1] != '/' || path[len] == '/') {
+		pr_err("invalid path=%s len=%d\n", path, len);
+		return -1;
+	}
+
+	if (len == 2)
+		return 0;
+
+	/* drop file name */
+	for (; (len - 1) && path[len - 1] != '/'; len--);
+
+	/* create dir recursively */
+	dir = (char *)malloc(len + 1);
+	BUG_ON(dir == NULL);
+
+	for (i = 2; i <= len; i++) {
+		if (path[i] == '/') {
+			strncpy(dir, path, i);
+			dir[i] = '\0';
+			if (mkdirat(fd, dir, S_IRWXUGO) && errno != EEXIST) {
+				pr_perror("mkdirat %s failed", dir);
+				free(dir);
+				return -1;
+			}
+		}
+	}
+
+	free(dir);
+
+	return 0;
 }
 
 int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int pid_idx)
