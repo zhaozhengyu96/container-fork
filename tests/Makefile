@@ -3,8 +3,7 @@ CFLAGS	?= -O2 -g -lpthread
 
 TOOLS 	:= 			\
 	tcp_client		\
-	udp_client		\
-	forked_container_init
+	udp_client
 
 TESTS 	:=			\
 	victim

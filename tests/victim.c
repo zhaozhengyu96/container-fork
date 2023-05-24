@@ -196,13 +196,13 @@ int main(int argc, char **argv)
 	int sv[2];
 
 	pthread_create(&tid, NULL, udp_server, NULL);
-	sleep(1);
+	usleep(100000);
 
 	// To ensure fd consistent, let udp server start first
 	pthread_create(&tid, NULL, tcp_server, (void *)PORT);
-	sleep(1);
+	usleep(100000);
 	pthread_create(&tid, NULL, tcp_server, (void *)INNER_PORT);
-	sleep(1);
+	usleep(100000);
 
 	// create shared fd
 	pipe(fd);
