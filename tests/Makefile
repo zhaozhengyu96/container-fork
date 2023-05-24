@@ -1,17 +1,20 @@
 CC	:= gcc
-CFLAGS	?= -O2 -g
-all: tcp_client udp_client victim
+CFLAGS	?= -O2 -g -lpthread
+
+TOOLS 	:= 			\
+	tcp_client		\
+	udp_client		\
+	forked_container_init
+
+TESTS 	:=			\
+	victim
+
+
+all: $(TOOLS) $(TESTS)
 
 clean:
-	rm -f tcp_client
-	rm -f udp_client
-	rm -f victim
+	rm -f $(TOOLS)
+	rm -f $(TESTS)
 
-tcp_client: tcp_client.c
+%: %.c
 	$(CC) $(CFLAGS) -o $@ $^
-
-udp_client: udp_client.c
-	$(CC) $(CFLAGS) -o $@ $^
-
-victim: victim.c
-	$(CC) $(CFLAGS) -lpthread -o $@ $^

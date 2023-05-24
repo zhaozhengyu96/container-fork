@@ -7,23 +7,42 @@ PKG_CONFIG 	:= pkg-config
 CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
-
 COMPEL		:= ../../../compel/compel-host
 
-all: compel pstree-fork
+OBJS 		:=		\
+		main.o		\
+		spy.o 		\
+		pstree.o 	\
+		sockets.o 	\
+		sk-unix.o 	\
+		sk-inet.o 	\
+		libnetlink.o	\
+		fdtree.o 	\
+		rbtree.o 	\
+		files.o 	\
+		pipes.o 	\
+		fifo.o		\
+		eventfd.o 	\
+		eventpoll.o	\
+		kerndat.o
+
+
+all: compel pstree-fork test
 
 clean:
 	rm -rf *.o
 	rm -rf pstree-fork
 	$(Q) $(MAKE) -C pie clean
 	$(Q) $(MAKE) -C criu clean
+	$(Q) $(MAKE) -C tests clean
 
 compel:
 	$(Q) $(MAKE) -C criu
 
-pstree-fork: main.o spy.o pstree.o sockets.o sk-unix.o sk-inet.o libnetlink.o \
-	fdtree.o rbtree.o files.o pipes.o fifo.o eventfd.o eventpoll.o	      \
-	kerndat.o
+test:
+	$(Q) $(MAKE) -C tests
+
+pstree-fork: $(OBJS)
 	$(CC) $(CFLAFGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h
