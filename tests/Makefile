@@ -1,19 +1,12 @@
-CC	:= gcc
-CFLAGS	?= -O2 -g -lpthread
+SUBDIRS :=      lib static tools
 
-TOOLS 	:= 			\
-	tcp_client		\
-	udp_client
+all: $(SUBDIRS)
+.PHONY: all $(SUBDIRS)
 
-TESTS 	:=			\
-	victim
+$(SUBDIRS):
+	$(MAKE) -C $@ all
 
+static: lib
 
-all: $(TOOLS) $(TESTS)
-
-clean:
-	rm -f $(TOOLS)
-	rm -f $(TESTS)
-
-%: %.c
-	$(CC) $(CFLAGS) -o $@ $^
+%:
+	set -e; for d in $(SUBDIRS); do $(MAKE) -C $$d $@; done

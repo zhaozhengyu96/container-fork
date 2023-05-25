@@ -5,8 +5,8 @@ build() {
 	make -j `nproc` -C $CRIU_SRC
 
 	# clean firstly to avoid using obsolete files (w/o update libcompel)
-	make clean
-	make
+	make -j `nproc` -C $PSTREE_HOME clean
+	make -j `nproc` -C $PSTREE_HOME
 }
 
 kill_container() {
@@ -53,8 +53,8 @@ create_container() {
 	cd template_container
 	mkdir upper work rootfs
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
-	cp $TEST_SRC/template_config.json config.json
-	cp $TEST_SRC/$TEST_CASE rootfs/usr/bin/victim
+	cp $TEST_SRC/configs/template_config.json config.json
+	cp $TEST_SRC/static/$TEST_CASE rootfs/usr/bin/victim
 	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d template
 
@@ -64,7 +64,7 @@ create_container() {
 	cd forked_container
 	mkdir upper work rootfs
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
-	cp $TEST_SRC/forked_config.json config.json
+	cp $TEST_SRC/configs/forked_config.json config.json
 	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d forked
 
@@ -111,9 +111,9 @@ while getopts ":s" o; do
 done
 shift $((OPTIND-1))
 
-PSTREE_HOME=`pwd`
+TEST_SRC=`pwd`
+PSTREE_HOME=$TEST_SRC/../
 CRIU_SRC=$PSTREE_HOME/../../../
-TEST_SRC=$PSTREE_HOME/tests
 
 LOWDIR="/tmp/busybox-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
@@ -128,7 +128,7 @@ if [ -z $skip ]; then
 	prepare_lowdir $LOWDIR
 fi
 
-if [ ! -f $TEST_SRC/$TEST_CASE ]; then
+if [ ! -f $TEST_SRC/static/$TEST_CASE ]; then
 	echo -e "\nTest case $TEST_CASE doesn't exist!\n"
 	exit
 fi
@@ -142,5 +142,5 @@ sleep 1
 template_cpid=`sudo runc list | grep -v BUNDLE | grep template | awk '{print $2}'`
 forked_cpid=`sudo runc list | grep -v BUNDLE | grep forked | awk '{print $2}'`
 
-./pstree-fork -t $template_cpid -d $forked_cpid
+$PSTREE_HOME/pstree-fork -t $template_cpid -d $forked_cpid
 show_pstree
