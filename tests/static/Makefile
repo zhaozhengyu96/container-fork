@@ -1,13 +1,15 @@
 CC	:= gcc
-CFLAGS	?= -O2 -g -lpthread
+LIBDIR  := ../lib
+LIB     := $(LIBDIR)/libzdtmtst.a
+LDLIBS  += $(LIB)
+CPPFLAGS += -I$(LIBDIR)
+CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR)
 
 TESTS 	:= 			\
-	victim
+	victim			\
+
 
 all: $(TESTS)
 
 clean:
 	rm -f $(TESTS)
-
-%: %.c
-	$(CC) $(CFLAGS) -o $@ $^

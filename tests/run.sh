@@ -74,6 +74,7 @@ create_container() {
 }
 
 show_pstree() {
+	echo -e "\n"
 	if [ $template_cpid -ne 0 ]; then
 		pstree -p $template_cpid
 	fi
@@ -144,3 +145,8 @@ forked_cpid=`sudo runc list | grep -v BUNDLE | grep forked | awk '{print $2}'`
 
 $PSTREE_HOME/pstree-fork -t $template_cpid -d $forked_cpid
 show_pstree
+
+# kick victim to let test go
+forked_victim=`ps -ef | grep $forked_cpid | grep victim | awk '{print $2}'`
+echo -e "\nSending SIGUSR1 to newly forked process $forked_victim"
+kill -SIGUSR1 $forked_victim
