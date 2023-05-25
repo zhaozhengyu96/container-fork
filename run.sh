@@ -54,7 +54,7 @@ create_container() {
 	mkdir upper work rootfs
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/template_config.json config.json
-	cp $TEST_SRC/victim rootfs/usr/bin/
+	cp $TEST_SRC/$TEST_CASE rootfs/usr/bin/victim
 	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d template
 
@@ -83,14 +83,33 @@ show_pstree() {
 	fi
 }
 
+usage() {
+	echo "Usage: $0 [-s] [test_case]";
+	echo "       -s: skip build and prepare stage"
+	exit 1;
+}
+
 
 # should run test as root
 if [ `whoami` = "root" ];then
 	echo "root verified"
 else
-	sudo bash -c ./run.sh
+	sudo bash -c "$0 $*"
 	exit
 fi
+
+while getopts ":s" o; do
+    case "${o}" in
+        s)
+            skip=true
+            ;;
+        *)
+            usage
+	    exit
+            ;;
+    esac
+done
+shift $((OPTIND-1))
 
 PSTREE_HOME=`pwd`
 CRIU_SRC=$PSTREE_HOME/../../../
@@ -98,10 +117,23 @@ TEST_SRC=$PSTREE_HOME/tests
 
 LOWDIR="/tmp/busybox-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
+TEST_CASE=$1
 
-build
+if [ -z $TEST_CASE ]; then
+	TEST_CASE="victim"
+fi
+
+if [ -z $skip ]; then
+	build
+	prepare_lowdir $LOWDIR
+fi
+
+if [ ! -f $TEST_SRC/$TEST_CASE ]; then
+	echo -e "\nTest case $TEST_CASE doesn't exist!\n"
+	exit
+fi
+
 kill_container
-prepare_lowdir $LOWDIR
 create_container $LOWDIR $TEST_DIR
 
 # wait util template processes are fully started
