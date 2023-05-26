@@ -7,6 +7,7 @@ CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR)
 
 TESTS 	:= 			\
 	victim			\
+	eventfd00		\
 
 
 all: $(TESTS)
