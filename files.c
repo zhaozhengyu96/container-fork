@@ -282,11 +282,11 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 			p->peer = d;
 			d->peer = p;
 		}
-	} else if (fd_type == FD_TYPES__EVENTFD) {
-		d->ops->dump(-1, d);
 	}
 
-	// d->ops->dump(-1, d);
+	if (d->ops)
+		d->ops->dump(-1, d);
+
 	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
 
 	return 0;

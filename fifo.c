@@ -69,6 +69,8 @@ static int open_fifo_fd(struct fd_desc *d, int *new_fd)
 	if (fd < 0)
 		return -1;
 	*new_fd = fd;
+	d->rebuild_fd = fd;
+
 	return 0;
 }
 
