@@ -8,6 +8,8 @@ CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR)
 TESTS 	:= 			\
 	victim			\
 	eventfd00		\
+	eventfd01		\
+	eventfd02		\
 
 
 all: $(TESTS)
