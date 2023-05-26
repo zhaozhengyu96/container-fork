@@ -139,7 +139,7 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 		}
 
 		if (fdinfo_field(buf, "eventfd-count")) {
-			if (sscanf(buf, "%*s %lli", &val) != 1)
+			if (sscanf(buf, "%*s %llx", &val) != 1)
 				return -1;
 			d->eventfd_count = val;
 			continue;
