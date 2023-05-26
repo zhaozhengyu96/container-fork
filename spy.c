@@ -231,8 +231,12 @@ static void inline prepare_fds(struct replace_args *args, struct fd_array *fds,
 
 	j = fds->nr_fds;
 	/* FIXME: rebuild_fd is not corretly now, bypass it */
-	// fds->fds[j] = new_fd;
-	fds->fds[j] = 2;
+	if (new_fd >= 0) {
+		fds->fds[j] = new_fd;
+	} else {
+		fds->fds[j] = 2;
+	}
+
 	fds->nr_fds++;
 }
 

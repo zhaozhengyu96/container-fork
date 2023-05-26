@@ -27,6 +27,9 @@ static int eventfd_open(struct fd_desc *d, int *new_fd)
 {
 	int tmp;
 
+	/*
+	 * FIXME: how to restore EFD_SEMAPHORE flag?
+	 */
 	tmp = eventfd(d->eventfd_count, 0);
 	if (tmp < 0) {
 		pr_perror("Can't create eventfd %#08x", d->id);
@@ -38,6 +41,7 @@ static int eventfd_open(struct fd_desc *d, int *new_fd)
 		goto err_close;
 	}
 
+	d->rebuild_fd = tmp;
 	*new_fd = tmp;
 	return 0;
 
