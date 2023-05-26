@@ -11,6 +11,8 @@ TESTS 	:= 			\
 	eventfd01		\
 	eventfd02		\
 	eventfs00		\
+	epoll00			\
+	epoll01			\
 
 
 all: $(TESTS)
