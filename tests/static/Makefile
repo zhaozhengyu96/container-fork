@@ -10,6 +10,7 @@ TESTS 	:= 			\
 	eventfd00		\
 	eventfd01		\
 	eventfd02		\
+	eventfs00		\
 
 
 all: $(TESTS)
