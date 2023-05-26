@@ -49,6 +49,7 @@ static int eventpoll_open(struct fd_desc *d, int *new_fd)
 		goto err_close;
 	}
 
+	d->rebuild_fd = tmp;
 	*new_fd = tmp;
 	return 1;
 
