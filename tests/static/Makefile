@@ -13,6 +13,7 @@ TESTS 	:= 			\
 	eventfs00		\
 	epoll00			\
 	epoll01			\
+	pipe00			\
 
 
 all: $(TESTS)
