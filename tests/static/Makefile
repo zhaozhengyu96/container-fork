@@ -14,6 +14,8 @@ TESTS 	:= 			\
 	epoll00			\
 	epoll01			\
 	pipe00			\
+	pipe01			\
+	pipe02			\
 
 
 all: $(TESTS)
