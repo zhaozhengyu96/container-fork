@@ -17,6 +17,7 @@ TESTS 	:= 			\
 	pipe01			\
 	pipe02			\
 	fifo			\
+	fifo_ro			\
 
 
 all: $(TESTS)
