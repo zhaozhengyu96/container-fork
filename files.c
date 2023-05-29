@@ -264,13 +264,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 	d->peer = NULL;
 	d->rebuild_fd = -1;
 
-	if (is_pipe_file(d)) {
-		struct fd_desc *p = find_pipe_peer(d);
-		if (p) {
-			p->peer = d;
-			d->peer = p;
-		}
-	} else if (fd_type == FD_TYPES__UNIXSK) {
+	if (fd_type == FD_TYPES__UNIXSK) {
 		struct fd_desc *p = find_unix_peer(d);
 		if (p) {
 			p->peer = d;

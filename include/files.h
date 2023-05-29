@@ -162,7 +162,6 @@ extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);
 
-extern struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 

@@ -11,6 +11,7 @@ struct pipe_info {
 	struct fd_desc d;
 	struct list_head pipe_list; /* All pipe_info with the same pipe_id
 				     * This is pure circular list without head */
+	struct list_head list; /* global list of pipes */
 	unsigned int create : 1, reopen : 1;
 };
 
@@ -69,30 +70,28 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 
 static int dump_one_pipe(int lfd, struct fd_desc *d)
 {
+	struct pipe_info *info;
+	struct pipe_info *tmp;
+
 	if ((d->flags & O_DIRECT)) {
 		pr_err("The packetized mode for pipes is not supported yet\n");
 		return -1;
 	}
 
-	/* no pipe specific info need to save */
+	info = container_of(d, struct pipe_info, d);
 
-	return 0;
-}
-
-struct fd_desc *find_pipe_peer(struct fd_desc *fd_desc)
-{
-	struct fd_desc *d;
-	int i;
-
-	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->stat.st_dev == fd_desc->stat.st_dev &&
-					d->stat.st_ino == fd_desc->stat.st_ino &&
-					d->id != fd_desc->id)
-				return d;
+	INIT_LIST_HEAD(&info->pipe_list);
+	list_for_each_entry(tmp, &pipes, list) {
+		if (pipe_id(&tmp->d) == pipe_id(&info->d)) {
+			list_add(&info->pipe_list, &tmp->pipe_list);
+			break;
 		}
 	}
-	return NULL;
+
+	if (list_empty(&info->pipe_list))
+		list_add_tail(&info->list, &pipes);
+
+	return 0;
 }
 
 const struct fd_ops pipe_fd_ops = {
