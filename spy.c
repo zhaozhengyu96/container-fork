@@ -15,8 +15,10 @@
 #include "pr.h"
 #include "files.h"
 #include "spy.h"
+#include "common/bug.h"
 
 #define PAIR_PID_HASH_SIZE 127
+#define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
 
 struct pid_pair_info {
 	int pid;
@@ -112,7 +114,7 @@ static struct parasite_ctl *do_infection(int tpid)
 
 	parasite_setup_c_header(ctl);
 
-	if (compel_infect(ctl, 1, PARASITE_ARG_SIZE_MIN)) {
+	if (compel_infect(ctl, 1, PARASITE_ARG_SIZE)) {
 		pr_err("Can't infect victim %d\n", tpid);
 		return NULL;
 	}
@@ -253,9 +255,14 @@ static int replace_fds(void)
 	fds_arr = malloc(nr_pids * sizeof(void *));
 
 	for_each_pid(p) {
+		int size;
+
 		/* skip init process of template container */
 		if (++i == 0)
 			continue;
+
+		size = sizeof(struct replace_args) + udat.nr_fds[i] * sizeof(int);
+		BUG_ON(size > PARASITE_ARG_SIZE);
 
 		args_arr[i] = compel_parasite_args(ctl_arr[i], struct replace_args);
 		args_arr[i]->nr_fds = 0;
@@ -304,6 +311,8 @@ static int eventpoll_retore_tfd(void)
 	int i, j;
 
 	for_each_fd_desc(d) {
+		int size;
+
 		if (d->fd_type != FD_TYPES__EVENTPOLL)
 			continue;
 
@@ -313,6 +322,9 @@ static int eventpoll_retore_tfd(void)
 		args = compel_parasite_args(ctl_arr[i], *args);
 		args->epoll_fd = d->fd;
 		args->nr_tfd = info->nr_tfd;
+
+		size = info->nr_tfd * sizeof(struct tfd_entry);
+		BUG_ON(sizeof(*args) + size > PARASITE_ARG_SIZE);
 		memcpy(args->e, info->e, info->nr_tfd * sizeof(struct tfd_entry));
 
 		if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[i]))
