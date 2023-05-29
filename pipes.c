@@ -30,11 +30,24 @@ static char *pipe_d_name(struct fd_desc *d, char *buf, size_t s)
 	return buf;
 }
 
+static int clone_one_pipe(int fd, int flags)
+{
+	char path[32];
+	int ret;
+
+	sprintf(path, "/proc/self/fd/%d", fd);
+	ret = open(path, flags);
+	if (ret < 0)
+		pr_perror("Unable to reopen the pipe %s", path);
+
+	return ret;
+}
+
 static int open_pipe(struct fd_desc *d, int *new_fd)
 {
+	struct pipe_info *peer;
 	struct pipe_info *pi;
-	struct fd_desc *peer;
-	int tmp;
+	int tmp, peer_fd;
 	int pfd[2];
 
 	/* skip if new fd is rebuild by peer */
@@ -51,19 +64,22 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 	}
 
 	tmp = pfd[d->flags & O_WRONLY];
-	set_fd_flags(tmp, d->flags);
-	d->rebuild_fd = tmp;
-	*new_fd = tmp;
 
 	/* rebuild peer fd */
-	peer = d->peer;
-	if (peer) {
-		tmp = pfd[!(d->flags & O_WRONLY)];
-		set_fd_flags(tmp, peer->flags);
-		peer->rebuild_fd = tmp;
-	} else {
-		close(pfd[!(d->flags & O_WRONLY)]);
+	list_for_each_entry(peer, &pi->pipe_list, pipe_list) {
+		peer_fd = clone_one_pipe(tmp, peer->d.flags);
+		if (peer_fd < 0) {
+			close(pfd[0]);
+			close(pfd[1]);
+			return -1;
+		}
+		peer->d.rebuild_fd = peer_fd;
 	}
+
+	set_fd_flags(tmp, d->flags);
+	d->rebuild_fd = tmp;
+	close(pfd[!(d->flags & O_WRONLY)]);
+	*new_fd = tmp;
 
 	return 0;
 }
