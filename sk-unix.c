@@ -27,6 +27,7 @@
 #include "common/err.h"
 #include "common/bug.h"
 #include "sockets.h"
+#include "spy.h"
 
 
 #undef LOG_PREFIX
@@ -398,6 +399,18 @@ static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
 	return buf;
 }
 
+static int restore_sk_common(int fd, struct fd_desc *d)
+{
+	struct unix_sk_info *ui;
+
+	ui = container_of(d, struct unix_sk_info, d);
+
+	if (restore_socket_opts(fd, &ui->ue.opts))
+		return -1;
+
+	return 0;
+}
+
 static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *root_fd, int *ns_fd)
 {
 	int ret = 0;
@@ -423,10 +436,223 @@ static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *ro
 	return ret;
 }
 
-static int open_unix_sk(struct fd_desc *d, int *new_fd)
+static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
+			    int *prev_root_fd, int *prev_mntns_fd)
+{
+	static struct ns_id *root = NULL, *ns;
+	char t[32];
+	int ret;
+
+	*prev_cwd_fd = open(".", O_RDONLY);
+	if (*prev_cwd_fd < 0) {
+		pr_perror("Can't open current dir");
+		return -1;
+	}
+
+	*prev_root_fd = open("/", O_RDONLY);
+	if (*prev_root_fd < 0) {
+		pr_perror("Can't open current root");
+		goto err;
+	}
+
+	*prev_mntns_fd = open("/proc/self/ns/mnt", O_RDONLY);
+	if (*prev_mntns_fd < 0) {
+		pr_perror("Can't open mnt namespace");
+		goto err;
+	}
+
+	switch_mntns(udat.tpid_mntns_fd);
+
+	if (fchdir(udat.ns_root_fd) || chroot(".")) {
+		pr_perror("Unable to change root dir");
+		goto err;
+	}
+
+	if (ui->name_dir) {
+		mkdirs_at(udat.ns_root_fd, ui->name_dir);
+		if (chdir(ui->name_dir)) {
+			pr_perror("Can't change working dir %s", ui->name_dir);
+			goto err;
+		}
+		pr_debug("Change working dir to %s\n", ui->name_dir);
+	}
+
+	return 0;
+err:
+	close_safe(prev_cwd_fd);
+	if (prev_root_fd)
+		close_safe(prev_root_fd);
+	return -1;
+}
+
+static int post_open_standalone(struct fd_desc *d, int fd)
+{
+	int len;
+	struct unix_sk_info *ui;
+	struct unix_sk_info *peer;
+	struct sockaddr_un addr;
+	int cwd_fd = -1, root_fd = -1, ns_fd = -1;
+
+	ui = container_of(d, struct unix_sk_info, d);
+
+	peer = container_of(d->peer, struct unix_sk_info, d);
+	memset(&addr, 0, sizeof(addr));
+	addr.sun_family = AF_UNIX;
+
+	pr_info("\tConnect %d to %d\n", d->stat.st_ino, d->peer->stat.st_ino);
+
+	if (prep_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd))
+		return -1;
+
+	memcpy(&addr.sun_path, peer->name, peer->name_len);
+	len = peer->name_len;
+
+	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr.sun_family) + len) < 0) {
+		pr_perror("Can't connect %d socket", d->stat.st_ino);
+		goto err_revert_and_exit;
+	}
+
+	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd);
+	return 0;
+
+
+err_revert_and_exit:
+	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd);
+	return -1;
+}
+
+static int bind_unix_sk(int sk, struct fd_desc *d)
+{
+	struct sockaddr_un addr;
+	struct unix_sk_info *ui;
+	int cwd_fd = -1, root_fd = -1, ns_fd = -1;
+	int ret;
+
+	ui = container_of(d, struct unix_sk_info, d);
+
+	if (ui->name_len == 0)
+		return 0;
+	if ((ui->ue.type != SOCK_DGRAM) && (ui->ue.state == TCP_ESTABLISHED)) {
+		return 0;
+	}
+	memset(&addr, 0, sizeof(addr));
+	addr.sun_family = AF_UNIX;
+	memcpy(&addr.sun_path, ui->name, ui->name_len);
+
+	if (ui->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd))
+		return -1;
+
+	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->name);
+	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->name_len);
+	if (ret == 0)
+		goto done;
+
+	if (ret < 0) {
+		pr_perror("Can't bind id %#x ino %u addr %s", d->id, d->stat.st_ino, ui->name);
+		goto done;
+	}
+done:
+	revert_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd);
+	return ret;
+}
+
+static int open_unixsk_pair(struct fd_desc *d, int *new_fd)
 {
 	struct unix_sk_info *ui;
-	int ret = -1;
+	struct fd_desc* peer;
+	int sk[2];
+
+	peer = d->peer;
+	/* skip if new fd is rebuild by peer */
+	if (d->rebuild_fd >= 0) {
+		*new_fd = d->rebuild_fd;
+		return 0;
+	}
+
+	ui = container_of(d, struct unix_sk_info, d);
+	if (switch_netns(udat.tpid_netns_fd))
+		return -1;
+
+	if (socketpair(PF_UNIX, ui->ue.type, 0, sk) < 0) {
+		pr_perror("Can't make socketpair");
+		return -1;
+	}
+
+	if (switch_netns(udat.host_netns_fd))
+		return -1;
+
+	if (bind_unix_sk(sk[0], d))
+		return -1;
+
+	if (bind_unix_sk(sk[1], peer))
+		return -1;
+
+	if (restore_sk_common(sk[0], d))
+		return -1;
+
+	if (restore_sk_common(sk[1], peer))
+		return -1;
+
+	*new_fd = sk[0];
+	d->rebuild_fd = sk[0];
+	/* rebuild peer fd */
+	peer->rebuild_fd = sk[1];
+
+	return 0;
+}
+
+static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
+{
+	int sk;
+	struct unix_sk_info *ui;
+
+	ui = container_of(d, struct unix_sk_info, d);
+
+	if (switch_netns(udat.tpid_netns_fd))
+		return -1;
+
+	sk = socket(PF_UNIX, ui->ue.type, 0);
+	if (sk < 0) {
+		pr_err("Can't make unix socket");
+		return -1;
+	}
+
+	if (switch_netns(udat.host_netns_fd))
+		return -1;
+
+	if (bind_unix_sk(sk, d)) {
+		close(sk);
+		return -1;
+	}
+
+	if (ui->ue.state == TCP_LISTEN) {
+		pr_info("\tPutting %u into listen state\n", d->stat.st_ino);
+		if (listen(sk, ui->ue.backlog) < 0) {
+			pr_perror("Can't make usk listen");
+			close(sk);
+			return -1;
+		}
+	}
+
+	if (restore_sk_common(sk, d))
+		return -1;
+
+	if (d->peer)
+		post_open_standalone(d, d->fd);
+
+	*new_fd = sk;
+	d->rebuild_fd = sk;
+	return 0;
+}
+
+static int open_unix_sk(struct fd_desc *d, int *new_fd)
+{
+	int ret;
+
+	if (d->peer && d->peer != d && d->peer->peer == d)
+		ret = open_unixsk_pair(d, new_fd);
+	else
+		ret = open_unixsk_standalone(d, new_fd);
 
 	return ret;
 }

@@ -15,7 +15,7 @@ struct sk_opts_entry {
 	bool has_reuseaddr;
 	bool reuseaddr;
 	bool has_so_priority;
-	bool so_priority;
+	uint32_t so_priority;
 	bool has_so_rcvlowat;
 	uint32_t so_rcvlowat;
 	bool has_so_mark;
