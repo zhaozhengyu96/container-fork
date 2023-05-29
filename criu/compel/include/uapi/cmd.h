@@ -50,9 +50,13 @@ typedef struct {
 	uint32_t tfd;
 	uint32_t events;
 	uint64_t data;
+	uint64_t pos;
+	uint64_t inode;
+	uint32_t dev;
 } tfd_entry_t;
 
 struct epoll_args {
+	common_t common;
 	int epoll_fd;
 	int nr_tfd;
 	tfd_entry_t e[0];
