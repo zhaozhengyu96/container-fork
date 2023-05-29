@@ -13,6 +13,7 @@ struct pipe_info {
 				     * This is pure circular list without head */
 	struct list_head list; /* global list of pipes */
 	unsigned int create : 1, reopen : 1;
+	int size;
 };
 
 static inline u32 pipe_id(const struct fd_desc *d)
@@ -65,15 +66,21 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 
 	tmp = pfd[d->flags & O_WRONLY];
 
+	if (pi->size > 0 && fcntl(tmp, F_SETPIPE_SZ, pi->size) < 0) {
+		pr_perror("Can't set pipe size");
+		goto err_out;
+	}
+
 	/* rebuild peer fd */
 	list_for_each_entry(peer, &pi->pipe_list, pipe_list) {
 		peer_fd = clone_one_pipe(tmp, peer->d.flags);
-		if (peer_fd < 0) {
-			close(pfd[0]);
-			close(pfd[1]);
-			return -1;
-		}
+		if (peer_fd < 0)
+			goto err_out;
+
 		peer->d.rebuild_fd = peer_fd;
+		/* All pipe peers should share the same inode */
+		if (peer->size != pi->size)
+			pr_err("pipe size inconsistent\n");
 	}
 
 	set_fd_flags(tmp, d->flags);
@@ -82,6 +89,37 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 	*new_fd = tmp;
 
 	return 0;
+err_out:
+	close(pfd[0]);
+	close(pfd[1]);
+	return -1;
+}
+
+static int open_local_fd(struct fd_desc *d)
+{
+	char path[32];
+
+	sprintf(path, "/proc/%d/fd/%d", d->pid, d->fd);
+	return open(path, d->flags);
+}
+
+static int get_pipe_size(struct fd_desc *d)
+{
+	int lfd, pipe_size;
+
+	lfd = open_local_fd(d);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd for pipe");
+		return -1;
+	}
+
+	pipe_size = fcntl(lfd, F_GETPIPE_SZ);
+	if (pipe_size < 0)
+		pr_perror("Can't get pipe size");
+
+	close(lfd);
+
+	return pipe_size;
 }
 
 static int dump_one_pipe(int lfd, struct fd_desc *d)
@@ -106,6 +144,10 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 
 	if (list_empty(&info->pipe_list))
 		list_add_tail(&info->list, &pipes);
+
+	info->size = get_pipe_size(d);
+	if (info->size < 0)
+		return -1;
 
 	return 0;
 }
