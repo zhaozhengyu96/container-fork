@@ -47,6 +47,8 @@ struct replace_args {
 
 /* must keep consitent with struct tfd_entry in files.h */
 typedef struct {
+	int idx;		/* tfd index, help to calculate toff */
+	int off;	  	/* target offset within tfd */
 	uint32_t tfd;
 	uint32_t events;
 	uint64_t data;

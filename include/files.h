@@ -112,6 +112,7 @@ struct fd_desc {
 	int id;				/* unique id to identify fd in pstree */
 	int fd_type;			/* FD_TYPES__XXX */
 	struct hlist_node hash;		/* fd hash node */
+	struct hlist_node node;		/* link fd node with the same type */
 	struct hlist_head shared_list;  /* shared fds */
 	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
 	int rebuild_fd;			/* new local fd */
@@ -119,6 +120,8 @@ struct fd_desc {
 };
 
 struct tfd_entry {
+	int idx;		/* tfd index, help to calculate toff */
+	int off;		/* target offset within tfd */
 	uint32_t tfd;
 	uint32_t events;
 	uint64_t data;
@@ -164,6 +167,7 @@ extern struct fd_desc *alloc_fd_desc(int type);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
+extern int flush_eventpoll_dinfo_queue(void);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

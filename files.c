@@ -155,7 +155,11 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 				xrealloc_safe(&info->e, info->capacity * sizeof(struct tfd_entry));
 			}
 
-			e = &info->e[info->nr_tfd++];
+			e = &info->e[info->nr_tfd];
+			e->idx = info->nr_tfd;
+			e->off = 0;
+			info->nr_tfd++;
+
 			ret = sscanf(buf,
 					"tfd: %d events: %x data: %llx"
 					" pos:%lli ino:%lx sdev:%x",
@@ -514,7 +518,7 @@ struct fd_desc *alloc_fd_desc(int type)
 	if (ops != NULL)
 		size = ops->size;
 
-	d = xmalloc(size);
+	d = xzalloc(size);
 	d->ops = ops;
 
 	return d;

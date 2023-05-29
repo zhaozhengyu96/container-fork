@@ -64,30 +64,6 @@
  * of sys_kcmp syscalls, also to collect and dump file descriptors
  * in one pass.
  */
-enum kcmp_type {
-	KCMP_FILE,
-	KCMP_VM,
-	KCMP_FILES,
-	KCMP_FS,
-	KCMP_SIGHAND,
-	KCMP_IO,
-	KCMP_SYSVSEM,
-	KCMP_EPOLL_TFD,
-
-	KCMP_TYPES,
-};
-
-struct kid_tree {
-	struct rb_root root;
-	unsigned int kcmp_type;
-	unsigned long subid;
-};
-
-struct kid_elem {
-	pid_t pid;
-	unsigned int genid;
-	unsigned int idx;
-};
 
 struct kid_entry {
 	struct rb_node node;
@@ -188,20 +164,58 @@ static uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, i
 	return e->subid;
 }
 
+static struct kid_elem *kid_lookup_epoll_tfd_sub(struct kid_tree *tree, struct kid_entry *e, struct kid_elem *elem,
+						 kcmp_epoll_slot_t *slot)
+{
+	struct rb_node *node = e->subtree_root.rb_node;
+	struct rb_node **new = &e->subtree_root.rb_node;
+
+	BUG_ON(!node);
+
+	while (node) {
+		struct kid_entry *this = rb_entry(node, struct kid_entry, subtree_node);
+		int ret = syscall(SYS_kcmp, this->elem.pid, elem->pid, KCMP_EPOLL_TFD, this->elem.idx, slot);
+
+		if (ret == 1)
+			node = node->rb_left, new = &((*new)->rb_left);
+		else if (ret == 2)
+			node = node->rb_right, new = &((*new)->rb_right);
+		else if (ret == 0)
+			return &this->elem;
+		else {
+			pr_perror("kcmp-epoll failed: pid (%d %d) type %u idx (%u %u)", this->elem.pid, elem->pid,
+				  KCMP_EPOLL_TFD, this->elem.idx, elem->idx);
+			return NULL;
+		}
+	}
+
+	return NULL;
+}
+
+struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot)
+{
+	struct rb_node *node = tree->root.rb_node;
+	struct rb_node **new = &tree->root.rb_node;
+
+	while (node) {
+		struct kid_entry *this = rb_entry(node, struct kid_entry, node);
+
+		if (elem->genid < this->elem.genid)
+			node = node->rb_left, new = &((*new)->rb_left);
+		else if (elem->genid > this->elem.genid)
+			node = node->rb_right, new = &((*new)->rb_right);
+		else
+			return kid_lookup_epoll_tfd_sub(tree, this, elem, slot);
+	}
+
+	return NULL;
+}
+
 /*
  * This is the beginning of fd_tree.
  * This module has a similar effect to file-ids.c.
  */
-struct kid_tree fd_tree = {
-	.root = RB_ROOT,
-	.kcmp_type = KCMP_FILE,
-	.subid = 1,
-};
-
-static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
-{
-	return st_dev ^ st_ino;
-}
+DECLARE_KCMP_TREE(fd_tree, KCMP_FILE);
 
 /*
  * fd_tree_join() - join fd to global fd tree.
@@ -319,5 +333,6 @@ void fdtree_init(void)
 		build_fdtree(p, i);
 	}
 
+	flush_eventpoll_dinfo_queue();
 	fdtree_dump();
 }
