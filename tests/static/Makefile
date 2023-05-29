@@ -3,7 +3,7 @@ LIBDIR  := ../lib
 LIB     := $(LIBDIR)/libzdtmtst.a
 LDLIBS  += $(LIB)
 CPPFLAGS += -I$(LIBDIR)
-CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR)
+CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR) -D_GNU_SOURCE
 
 TESTS 	:= 			\
 	victim			\
@@ -16,6 +16,7 @@ TESTS 	:= 			\
 	pipe00			\
 	pipe01			\
 	pipe02			\
+	pipe03			\
 	fifo			\
 	fifo_ro			\
 	fifo-ghost 		\
