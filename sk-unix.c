@@ -12,6 +12,7 @@
 #include <dlfcn.h>
 #include <libgen.h>
 #include <errno.h>
+#include <sched.h>
 
 
 #include "files.h"
@@ -107,8 +108,14 @@ static LIST_HEAD(unix_ghost_addr);
 
 struct unix_sk_info;
 static int unlink_sk(struct unix_sk_info *ui);
+static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
+			     struct unix_sk_info *ui, const struct fd_desc *p);
 
 #define SK_HASH_SIZE 32
+
+#ifndef SIOCUNIXFILE
+#define SIOCUNIXFILE (SIOCPROTOPRIVATE + 0) /* open a socket file with O_PATH */
+#endif
 
 static inline void close_safe(int *pfd)
 {
@@ -182,11 +189,8 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	ue->backlog = sk->wqlen;
 	ue->uflags = 0;
 
-	//FIXME: define unix_resolve_name to get ui->name_dir
-	/* if (unix_resolve_name(lfd, id, sk, p)) */
-		/* goto err; */
-
-	//TODO: save perms
+	if (unix_resolve_name(lfd, p->id, sk, ui, p))
+		goto err;
 
 dump:
 	if (dump_socket_opts(lfd, skopts))
@@ -202,6 +206,93 @@ err:
 	return -1;
 }
 
+/*
+ * This function check if path ends with ending and cuts it from path.
+ * Return 0 if path is cut. -1 otherwise, leaving path unchanged.
+ * Example:
+ *	path = "/foo/bar", ending = "bar"
+ *	cut(path, ending)  -> path becomes "/foo"
+ *
+ * 1. Skip leading "./" in subpath.
+ * 2. Respect root: ("/a/b", "b") -> "/a" but ("/a", "a") -> "/"
+ * 3. Refuse to cut identical strings, e.g. ("abc", "abc") will result in -1
+ * 4. Do not handle "..", "//", "./" (with exception "./" as leading symbols)
+ */
+
+int cut_path_ending(char *path, char *ending)
+{
+	int ending_pos;
+
+	if (ending[0] == '.' && ending[1] == '/')
+		ending = ending + 2;
+
+	ending_pos = strlen(path) - strlen(ending);
+
+	if (ending_pos < 1)
+		return -1;
+
+	if (strcmp(path + ending_pos, ending))
+		return -1;
+
+	if (path[ending_pos - 1] != '/')
+		return -1;
+
+	if (ending_pos == 1) {
+		path[ending_pos] = 0;
+		return 0;
+	}
+
+	path[ending_pos - 1] = 0;
+	return 0;
+}
+
+static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
+			     struct unix_sk_info *ui, const struct fd_desc *p)
+{
+	char *name = d->name;
+	char path[PATH_MAX];
+	char t[32];
+	struct stat st;
+	int fd, ret;
+	int exit_code = -1;
+
+	if (d->namelen == 0 || name[0] == '\0')
+		return 0;
+
+	fd = ioctl(lfd, SIOCUNIXFILE);
+	if (fd < 0) {
+		pr_perror("Unable to get a socket file descriptor with SIOCUNIXFILE ioctl");
+		return -1;
+	}
+
+	if (fstat(fd, &st)) {
+		pr_perror("Unable to fstat socket fd");
+		goto out;
+	}
+
+	snprintf(t, sizeof(t), "/proc/self/fd/%d", lfd);
+	ret = read_fd_link(t, path, sizeof(path));
+	if (ret < 0)
+		goto out;
+
+	if (name[0] != '/') {
+		if (cut_path_ending(path, name)) {
+			pr_err("Unable too cut %s from %s\n", name, path);
+			goto out;
+		}
+
+		ui->name_dir = xstrdup(path);
+		if (!ui->name_dir)
+			goto out;
+
+		pr_debug("Resolved socket relative name %s to %s/%s\n", name, ui->name_dir, name);
+	}
+
+	exit_code = 0;
+out:
+	close(fd);
+	return exit_code;
+}
 
 /*
  * Returns: < 0 on error, 0 if OK, 1 to skip the socket
@@ -305,6 +396,31 @@ static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
 	}
 
 	return buf;
+}
+
+static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *root_fd, int *ns_fd)
+{
+	int ret = 0;
+
+	if (*ns_fd >= 0 && setns(*ns_fd, CLONE_NEWNS))
+		ret = -1;
+	if (*root_fd >= 0) {
+		if (fchdir(*root_fd) || chroot("."))
+			pr_perror("Can't revert root directory");
+		close_safe(root_fd);
+		ret = -1;
+	}
+	if (prev_cwd_fd && *prev_cwd_fd >= 0) {
+		if (fchdir(*prev_cwd_fd))
+			pr_perror("Can't revert working dir");
+		else if (ui->name_dir)
+			pr_debug("Reverted working dir\n");
+		close(*prev_cwd_fd);
+		*prev_cwd_fd = -1;
+		ret = -1;
+	}
+
+	return ret;
 }
 
 static int open_unix_sk(struct fd_desc *d, int *new_fd)

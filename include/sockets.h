@@ -16,7 +16,10 @@ extern int switch_netns(int netns_fd);
 extern struct socket_desc *lookup_socket_ino(unsigned int ino, int family);
 extern int lookup_socket_family(unsigned int ino);
 extern int dump_socket_opts(int sk, struct sk_opts_entry *soe);
+extern int restore_socket_opts(int sk, struct sk_opts_entry *soe);
 extern int do_dump_opt(int sk, int level, int name, void *val, int len);
 #define dump_opt(s, l, n, f) do_dump_opt(s, l, n, f, sizeof(*f))
+extern int do_restore_opt(int sk, int level, int name, void *val, int len);
+#define restore_opt(s, l, n, f) do_restore_opt(s, l, n, f, sizeof(*f))
 
 #endif /* __CR_SOCKETS_H__ */

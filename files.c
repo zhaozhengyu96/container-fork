@@ -70,7 +70,7 @@ static struct fd_desc *lookup_fd_desc(int id)
 	return NULL;
 }
 
-static int read_fd_link(char *fd_path, char *buf, size_t size)
+int read_fd_link(char *fd_path, char *buf, size_t size)
 {
 	ssize_t ret;
 

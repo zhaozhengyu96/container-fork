@@ -337,6 +337,103 @@ int collect_sockets(void)
 	return err;
 }
 
+int do_restore_opt(int sk, int level, int name, void *val, int len)
+{
+	if (setsockopt(sk, level, name, val, len) < 0) {
+		pr_perror("Can't set %d:%d (len %d)", level, name, len);
+		return -1;
+	}
+
+	return 0;
+}
+
+int restore_socket_opts(int sk, struct sk_opts_entry *soe)
+{
+	int ret = 0, val = 1;
+	struct timeval tv;
+	struct linger so_linger;
+	/* In kernel a bufsize value is doubled. */
+	u32 bufs[2] = { soe->so_sndbuf / 2, soe->so_rcvbuf / 2 };
+
+	pr_info("%d restore sndbuf %d rcv buf %d\n", sk, soe->so_sndbuf, soe->so_rcvbuf);
+
+	/* setsockopt() multiplies the input values by 2 */
+	ret |= restore_opt(sk, SOL_SOCKET, SO_SNDBUF, &soe->so_sndbuf);
+	ret |= restore_opt(sk, SOL_SOCKET, SO_RCVBUF, &soe->so_rcvbuf);
+
+
+	if (soe->has_so_priority) {
+		pr_debug("\trestore priority %d for socket\n", soe->so_priority);
+		ret |= restore_opt(sk, SOL_SOCKET, SO_PRIORITY, &soe->so_priority);
+	}
+	if (soe->has_so_rcvlowat) {
+		pr_debug("\trestore rcvlowat %d for socket\n", soe->so_rcvlowat);
+		ret |= restore_opt(sk, SOL_SOCKET, SO_RCVLOWAT, &soe->so_rcvlowat);
+	}
+	if (soe->has_so_mark) {
+		pr_debug("\trestore mark %d for socket\n", soe->so_mark);
+		ret |= restore_opt(sk, SOL_SOCKET, SO_MARK, &soe->so_mark);
+	}
+	if (soe->has_so_passcred && soe->so_passcred) {
+		pr_debug("\tset passcred for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_PASSCRED, &val);
+	}
+	if (soe->has_so_passsec && soe->so_passsec) {
+		pr_debug("\tset passsec for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_PASSSEC, &val);
+	}
+	if (soe->has_so_dontroute && soe->so_dontroute) {
+		pr_debug("\tset dontroute for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_DONTROUTE, &val);
+	}
+	if (soe->has_so_no_check && soe->so_no_check) {
+		pr_debug("\tset no_check for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_NO_CHECK, &val);
+	}
+	if (soe->has_so_broadcast && soe->so_broadcast) {
+		pr_debug("\tset broadcast for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_BROADCAST, &val);
+	}
+	if (soe->has_so_oobinline && soe->so_oobinline) {
+		pr_debug("\tset oobinline for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_OOBINLINE, &val);
+	}
+	if (soe->has_so_linger) {
+		pr_debug("\tset so_linger for socket\n");
+		so_linger.l_onoff = true;
+		so_linger.l_linger = soe->so_linger;
+		ret |= restore_opt(sk, SOL_SOCKET, SO_LINGER, &so_linger);
+	}
+	if (soe->has_so_keepalive && soe->so_keepalive) {
+		pr_debug("\tset keepalive for socket\n");
+		ret |= restore_opt(sk, SOL_SOCKET, SO_KEEPALIVE, &val);
+	}
+	if (soe->has_tcp_keepcnt) {
+		pr_debug("\tset keepcnt for socket\n");
+		ret |= restore_opt(sk, SOL_TCP, TCP_KEEPCNT, &soe->tcp_keepcnt);
+	}
+	if (soe->has_tcp_keepidle) {
+		pr_debug("\tset keepidle for socket\n");
+		ret |= restore_opt(sk, SOL_TCP, TCP_KEEPIDLE, &soe->tcp_keepidle);
+	}
+	if (soe->has_tcp_keepintvl) {
+		pr_debug("\tset keepintvl for socket\n");
+		ret |= restore_opt(sk, SOL_TCP, TCP_KEEPINTVL, &soe->tcp_keepintvl);
+	}
+
+	tv.tv_sec = soe->so_snd_tmo_sec;
+	tv.tv_usec = soe->so_snd_tmo_usec;
+	ret |= restore_opt(sk, SOL_SOCKET, SO_SNDTIMEO, &tv);
+
+	tv.tv_sec = soe->so_rcv_tmo_sec;
+	tv.tv_usec = soe->so_rcv_tmo_usec;
+	ret |= restore_opt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv);
+
+	/* The restore of SO_REUSEADDR depends on type of socket */
+
+	return ret;
+}
+
 int do_dump_opt(int sk, int level, int name, void *val, int len)
 {
 	socklen_t aux = len;
