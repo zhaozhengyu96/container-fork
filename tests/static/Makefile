@@ -46,6 +46,10 @@ TESTS 	:= 			\
 	socket_listen		\
 	sockets_dgram		\
 	sk-unix-dgram-ghost	\
+	memfd00 		\
+	memfd01 		\
+	memfd02 		\
+	memfd03 		\
 
 
 all: $(TESTS) .gitignore
