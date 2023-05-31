@@ -20,6 +20,8 @@ TESTS 	:= 			\
 	fifo			\
 	fifo_ro			\
 	fifo-ghost 		\
+	sockets00		\
+	sockets_spair		\
 
 
 all: $(TESTS)
