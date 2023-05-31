@@ -286,6 +286,12 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 	ipopts = &ie->ip_opts;
 	skopts = &ie->opts;
 
+	lfd = open_as_lfd(p->pid, p->fd);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd for inet socket\n");
+		goto err;
+	}
+
 	ret = do_dump_opt(lfd, SOL_SOCKET, SO_PROTOCOL, &proto, sizeof(proto));
 	if (ret)
 		goto err;

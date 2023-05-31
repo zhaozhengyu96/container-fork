@@ -159,23 +159,6 @@ static int can_dump_unix_sk(const struct unix_sk_desc *sk)
 	return 1;
 }
 
-static int open_local_fd(struct fd_desc *d)
-{
-	int pidfd;
-
-	pidfd = syscall(SYS_pidfd_open, d->pid, 0);
-	if (pidfd == -1) {
-		pr_err("Can't get pidfd %d\n", d->pid);
-		/*
-		 * If pidfd_open is not supported then pidfd_getfd
-		 * will not be supported as well.
-		 */
-		return -1;
-	}
-
-	return syscall(SYS_pidfd_getfd, pidfd, d->fd, 0);
-}
-
 static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 {
 	struct unix_sk_info *ui;
@@ -207,7 +190,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	ue->backlog = sk->wqlen;
 	ue->uflags = 0;
 
-	lfd = open_local_fd(p);
+	lfd = open_as_lfd(p->pid, p->fd);
 	if (lfd < 0) {
 		pr_perror("can't create local fd for socket\n");
 		goto err;

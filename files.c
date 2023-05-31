@@ -521,3 +521,20 @@ struct fd_desc *alloc_fd_desc(int type)
 
 	return d;
 }
+
+int open_as_lfd(int pid, int fd)
+{
+	int pidfd;
+
+	pidfd = syscall(SYS_pidfd_open, pid, 0);
+	if (pidfd == -1) {
+		pr_err("Can't get pidfd %d\n", pid);
+		/*
+		 * If pidfd_open is not supported then pidfd_getfd
+		 * will not be supported as well.
+		 */
+		return -1;
+	}
+
+	return syscall(SYS_pidfd_getfd, pidfd, fd, 0);
+}

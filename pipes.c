@@ -95,19 +95,11 @@ err_out:
 	return -1;
 }
 
-static int open_local_fd(struct fd_desc *d)
-{
-	char path[32];
-
-	sprintf(path, "/proc/%d/fd/%d", d->pid, d->fd);
-	return open(path, d->flags);
-}
-
 static int get_pipe_size(struct fd_desc *d)
 {
 	int lfd, pipe_size;
 
-	lfd = open_local_fd(d);
+	lfd = open_as_lfd(d->pid, d->fd);
 	if (lfd < 0) {
 		pr_perror("Can't create local fd for pipe");
 		return -1;
