@@ -4,6 +4,14 @@
 #include <sys/stat.h>
 #include <stdio.h>
 
+#ifndef SYS_pidfd_open
+#define SYS_pidfd_open 434 /* System call # on most architectures */
+#endif
+
+#ifndef SYS_pidfd_getfd
+#define SYS_pidfd_getfd 438 /* System call # on most architectures */
+#endif
+
 #include "common/scm.h"
 #include "common/list.h"
 #include "compel/cmd.h"
