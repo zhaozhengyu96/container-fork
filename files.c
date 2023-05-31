@@ -51,6 +51,7 @@
 #include "common/xmalloc.h"
 #include "spy.h"
 #include "common/bug.h"
+#include "sockets.h"
 
 #ifndef S_IRWXUGO
 #define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
@@ -404,30 +405,28 @@ err:
 	return -1;
 }
 
-extern int lookup_socket_family(unsigned int ino);
 static int get_socket_type(struct stat *stat)
 {
-	int family;
 	int type;
+	struct socket_desc *sd;
 
-	family = lookup_socket_family(stat->st_ino);
-	if (family < 0)
+	sd = lookup_socket_ino(stat->st_ino);
+	if (!sd)
 		return -1;
 
-	switch (family) {
+	switch (sd->family) {
         case AF_UNIX:
 		type = FD_TYPES__UNIXSK;
                 break;
         case AF_INET:
-		type = FD_TYPES__INETSK;
-                break;
         case AF_INET6:
                 type = FD_TYPES__INETSK;
                 break;
 	default:
-		pr_perror("unsupported socket family=%d\n", family);
+		pr_perror("unsupported socket family=%d\n", sd->family);
 		BUG();
 	}
+
 	return type;
 }
 

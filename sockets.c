@@ -121,33 +121,17 @@ struct sock_diag_req {
 
 static struct socket_desc *sockets[SK_HASH_SIZE];
 
-struct socket_desc *lookup_socket_ino(unsigned int ino, int family)
+struct socket_desc *lookup_socket_ino(unsigned int ino)
 {
 	struct socket_desc *sd;
 
-	pr_debug("Searching for socket %#x family %d\n", ino, family);
-
 	for (sd = sockets[ino % SK_HASH_SIZE]; sd; sd = sd->next) {
 		if (sd->ino == ino) {
-			BUG_ON(sd->family != family);
 			return sd;
 		}
 	}
 
 	return NULL;
-}
-
-int lookup_socket_family(unsigned int ino)
-{
-	struct socket_desc *sd;
-
-	for (sd = sockets[ino % SK_HASH_SIZE]; sd; sd = sd->next) {
-		if (sd->ino == ino) {
-			return sd->family;
-		}
-	}
-
-	return -1;
 }
 
 int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id *ns)

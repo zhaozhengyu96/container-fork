@@ -189,7 +189,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	skopts = &ue->opts;
 	perms = &ue->file_perms;
 
-	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino, PF_UNIX);
+	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino);
 	if (IS_ERR_OR_NULL(sk)) {
 		pr_err("Unix socket %d not found\n", (int)p->stat.st_ino);
 		goto err;
@@ -695,9 +695,10 @@ struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 	struct fd_desc *d;
 	int i;
 
-	sk = (struct unix_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino, AF_UNIX);
+	sk = (struct unix_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino);
 	if (sk == NULL)
 		return NULL;
+
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
 			if (d->fd_type == FD_TYPES__UNIXSK &&
@@ -705,5 +706,6 @@ struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 				return d;
 		}
 	}
+
 	return NULL;
 }

@@ -133,7 +133,7 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
 			if (d->fd_type == FD_TYPES__INETSK) {
-				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino, sk->sd.family);
+				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 				if (p == NULL)
 					continue;
 				if (p->state == TCP_ESTABLISHED &&
@@ -148,17 +148,9 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 
 struct fd_desc *find_inet_peer(struct fd_desc *fd_desc)
 {
-	int family;
 	struct inet_sk_desc *sk;
 
-	/*
-	 * TODO: Like do_dump_one_inet_fd(), we need a better
-	 * way for find inet family.
-	 */
-	family = lookup_socket_family(fd_desc->stat.st_ino);
-	if (family != AF_INET && family != AF_INET6)
-		return NULL;
-	sk = (struct inet_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino, family);
+	sk = (struct inet_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino);
 	if (sk == NULL)
 		return NULL;
 
@@ -304,7 +296,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p, int family)
 	if (!can_dump_ipproto(p->stat.st_ino, proto, type))
 		goto err;
 
-	sk = (struct inet_sk_desc *)lookup_socket_ino(p->stat.st_ino, family);
+	sk = (struct inet_sk_desc *)lookup_socket_ino(p->stat.st_ino);
 	if (IS_ERR(sk) || !sk)
 		goto err;
 
@@ -328,7 +320,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p, int family)
 		goto err;
 
 	ie->ino = sk->sd.ino;
-	ie->family = family;
+	ie->family = sk->sd.family;
 	ie->proto = proto;
 	ie->type = sk->type;
 	ie->src_port = sk->src_port;
@@ -375,7 +367,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p, int family)
 	memcpy(ie->src_addr, sk->src_addr, pb_repeated_size(ie, src_addr));
 	memcpy(ie->dst_addr, sk->dst_addr, pb_repeated_size(ie, dst_addr));
 
-	if (dump_ip_opts(lfd, family, type, proto, ipopts))
+	if (dump_ip_opts(lfd, ie->family, type, proto, ipopts))
 		goto err;
 
 	if (dump_socket_opts(lfd, skopts))
