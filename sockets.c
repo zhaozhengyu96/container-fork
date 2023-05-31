@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <stdio.h>
 #include <fcntl.h>
+#include <limits.h>
 
 #include "int.h"
 #include "libnetlink.h"
@@ -165,7 +166,6 @@ int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id
 	return 0;
 }
 
-extern int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns);
 static int inet_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg)
 {
 	struct inet_diag_req_v2 *i = arg;
@@ -364,6 +364,47 @@ int do_restore_opt(int sk, int level, int name, void *val, int len)
 {
 	if (setsockopt(sk, level, name, val, len) < 0) {
 		pr_perror("Can't set %d:%d (len %d)", level, name, len);
+		return -1;
+	}
+
+	return 0;
+}
+
+static int sk_setbufs(void *arg, int fd, pid_t pid)
+{
+	u32 *buf = (u32 *)arg;
+
+	if (restore_opt(fd, SOL_SOCKET, SO_SNDBUFFORCE, &buf[0]))
+		return -1;
+	if (restore_opt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &buf[1]))
+		return -1;
+
+	return 0;
+}
+
+/*
+ * Set sizes of buffers to maximum and prevent blocking
+ * Caller of this fn should call other socket restoring
+ * routines to drop the non-blocking and set proper send
+ * and receive buffers.
+ */
+int restore_prepare_socket(int sk)
+{
+	int flags;
+	/* In kernel a bufsize has type int and a value is doubled. */
+	u32 maxbuf[2] = { INT_MAX / 2, INT_MAX / 2 };
+
+	if (sk_setbufs, 0, maxbuf, sizeof(maxbuf), sk)
+		return -1;
+
+	/* Prevent blocking on restore */
+	flags = fcntl(sk, F_GETFL, 0);
+	if (flags == -1) {
+		pr_perror("Unable to get flags for %d", sk);
+		return -1;
+	}
+	if (fcntl(sk, F_SETFL, flags | O_NONBLOCK)) {
+		pr_perror("Unable to set O_NONBLOCK for %d", sk);
 		return -1;
 	}
 

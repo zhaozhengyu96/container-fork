@@ -3,6 +3,9 @@
 
 #include "sk-opts.h"
 
+struct nlmsghdr;
+struct ns_id;
+
 struct socket_desc {
 	unsigned int family;
 	unsigned int ino;
@@ -17,11 +20,16 @@ extern int switch_netns(int netns_fd);
 extern int switch_mntns(int netns_fd);
 extern struct socket_desc *lookup_socket_ino(unsigned int ino, int family);
 extern int lookup_socket_family(unsigned int ino);
+extern int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id *ns);
 extern int dump_socket_opts(int sk, struct sk_opts_entry *soe);
+extern int restore_prepare_socket(int sk);
 extern int restore_socket_opts(int sk, struct sk_opts_entry *soe);
 extern int do_dump_opt(int sk, int level, int name, void *val, int len);
 #define dump_opt(s, l, n, f) do_dump_opt(s, l, n, f, sizeof(*f))
 extern int do_restore_opt(int sk, int level, int name, void *val, int len);
 #define restore_opt(s, l, n, f) do_restore_opt(s, l, n, f, sizeof(*f))
+
+extern int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns);
+extern int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg);
 
 #endif /* __CR_SOCKETS_H__ */

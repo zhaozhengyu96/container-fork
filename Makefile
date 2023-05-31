@@ -7,6 +7,7 @@ PKG_CONFIG 	:= pkg-config
 CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
+LDFLAGS 	+= ../../../soccr/libsoccr.a -lnet
 COMPEL		:= ../../../compel/compel-host
 
 OBJS 		:=		\
@@ -15,6 +16,7 @@ OBJS 		:=		\
 		pstree.o 	\
 		sockets.o 	\
 		sk-unix.o 	\
+		sk-tcp.o	\
 		sk-inet.o 	\
 		libnetlink.o	\
 		fdtree.o 	\
