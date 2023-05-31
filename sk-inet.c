@@ -272,7 +272,7 @@ static bool needs_scope_id(uint32_t *src_addr)
 	return false;
 }
 
-static int do_dump_one_inet_fd(int lfd, struct fd_desc *p, int family)
+static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 {
 	struct inet_sk_desc *sk;
 	struct inet_sk_info *ii;
@@ -395,12 +395,7 @@ err:
 
 static int dump_one_inet_fd(int lfd, struct fd_desc *d)
 {
-	return do_dump_one_inet_fd(lfd, d, PF_INET);
-}
-
-static int dump_one_inet6_fd(int lfd, struct fd_desc *d)
-{
-	return do_dump_one_inet_fd(lfd, d, PF_INET6);
+	return do_dump_one_inet_fd(lfd, d);
 }
 
 static inline int tcp_connection(struct inet_sk_entry *ie)
@@ -683,11 +678,5 @@ int inet_connect(int sk, struct inet_sk_info *ii)
 const struct fd_ops inet_fd_ops = {
 	.size = sizeof(struct inet_sk_info),
 	.dump = dump_one_inet_fd,
-	.open = open_inet_sk,
-};
-
-const struct fd_ops inet6_fd_ops = {
-	.size = sizeof(struct inet_sk_info),
-	.dump = dump_one_inet6_fd,
 	.open = open_inet_sk,
 };

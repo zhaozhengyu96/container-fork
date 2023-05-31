@@ -159,6 +159,7 @@ extern const struct fd_ops fifo_fd_ops;
 extern const struct fd_ops eventfd_fd_ops;
 extern const struct fd_ops unix_fd_ops;
 extern const struct fd_ops eventpoll_fd_ops;
+extern const struct fd_ops inet_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);

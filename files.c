@@ -496,6 +496,7 @@ struct fd_desc *alloc_fd_desc(int type)
 			ops = &fifo_fd_ops;
 			break;
 		case FD_TYPES__INETSK:
+			ops = &inet_fd_ops;
 			break;
 		case FD_TYPES__UNIXSK:
 			ops = &unix_fd_ops;
