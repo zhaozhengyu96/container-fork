@@ -32,6 +32,7 @@ TESTS 	:= 			\
 	sockets01		\
 	sockets03		\
 	sk-unix-rel		\
+	sk-unix-unconn		\
 
 
 all: $(TESTS)
