@@ -25,6 +25,9 @@ struct unix_sk_entry {
 
 	bool has_mnt_id;
 	int32_t mnt_id;
+
+	bool has_shutdown;
+	enum sk_shut_down shutdown;
 };
 
 #endif /* __CR_SK_UNIX_H__ */

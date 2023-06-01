@@ -118,6 +118,19 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 #define SIOCUNIXFILE (SIOCPROTOPRIVATE + 0) /* open a socket file with O_PATH */
 #endif
 
+#define sk_encode_shutdown(img, mask)                     \
+	do {                                              \
+		(img)->shutdown = mask;                   \
+		if ((img)->shutdown != SK_SHUTDOWN__NONE) \
+			(img)->has_shutdown = true;       \
+	} while (0)
+
+static inline int sk_decode_shutdown(int val)
+{
+	static const int hows[] = { -1, SHUT_RD, SHUT_WR, SHUT_RDWR };
+	return hows[val];
+}
+
 static inline void close_safe(int *pfd)
 {
 	if (*pfd > -1) {
@@ -196,6 +209,27 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 
 	if (unix_resolve_name(lfd, p->id, sk, ui, p))
 		goto err;
+
+	sk_encode_shutdown(ue, sk->shutdown);
+
+	if (ui->peer) {
+		peer = (struct unix_sk_desc *)lookup_socket_ino(sk->peer_ino);
+		if ((ue->type != SOCK_DGRAM) &&
+		    (((ue->shutdown == SK_SHUTDOWN__READ) && (peer->shutdown != SK_SHUTDOWN__WRITE)) ||
+		     ((ue->shutdown == SK_SHUTDOWN__WRITE) && (peer->shutdown != SK_SHUTDOWN__READ)) ||
+		     ((ue->shutdown == SK_SHUTDOWN__BOTH) && (peer->shutdown != SK_SHUTDOWN__BOTH)))) {
+			/*
+			 * Usually this doesn't happen, however it's possible if
+			 * socket was shut down before connect() (see sockets03.c test).
+			 * On restore we will shutdown both end (iow sockets will be in
+			 * matched state). This shouldn't be a problem, since kernel seems
+			 * to check both ends on read()/write(). Thus mismatched sockets behave
+			 * the same way as matched.
+			 */
+			pr_warn("Shutdown mismatch %u:%d -> %u:%d\n", ui->d.stat.st_ino, ue->shutdown, peer->sd.ino,
+				peer->shutdown);
+		}
+	}
 
 dump:
 	if (dump_socket_opts(lfd, skopts))
@@ -395,6 +429,24 @@ static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
 	return buf;
 }
 
+static int shutdown_unix_sk(int sk, struct unix_sk_info *ui)
+{
+	int how;
+	struct unix_sk_entry *ue =&ui->ue;
+
+	if (!ue->has_shutdown || ue->shutdown == SK_SHUTDOWN__NONE)
+		return 0;
+
+	how = sk_decode_shutdown(ue->shutdown);
+	if (shutdown(sk,how)) {
+		pr_perror("Can't shutdown unix socket");
+		return -1;
+	}
+
+	pr_debug("Socket %u is shut down %d\n", ui->d.stat.st_ino, how);
+	return 0;
+}
+
 static int restore_sk_common(int fd, struct fd_desc *d)
 {
 	struct unix_sk_info *ui;
@@ -402,6 +454,9 @@ static int restore_sk_common(int fd, struct fd_desc *d)
 	ui = container_of(d, struct unix_sk_info, d);
 
 	if (restore_socket_opts(fd, &ui->ue.opts))
+		return -1;
+
+	if (shutdown_unix_sk(fd, ui))
 		return -1;
 
 	return 0;

@@ -46,4 +46,10 @@ struct sk_opts_entry {
 	uint32_t so_linger;
 };
 
+enum sk_shut_down {
+	SK_SHUTDOWN__NONE = 0,
+	SK_SHUTDOWN__READ = 1,
+	SK_SHUTDOWN__WRITE = 2,
+	SK_SHUTDOWN__BOTH = 3
+};
 #endif /* __CR_SK_OPTS_H__ */
