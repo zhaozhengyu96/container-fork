@@ -27,6 +27,7 @@ TESTS 	:= 			\
 	sock_filter01		\
 	socket_udp		\
 	socket_udp-corked	\
+	socket6_udp		\
 
 
 all: $(TESTS)
