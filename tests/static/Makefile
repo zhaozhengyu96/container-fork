@@ -30,6 +30,7 @@ TESTS 	:= 			\
 	socket6_udp		\
 	sk-unix01		\
 	sockets01		\
+	sockets03		\
 
 
 all: $(TESTS)
