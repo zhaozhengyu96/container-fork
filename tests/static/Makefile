@@ -22,6 +22,7 @@ TESTS 	:= 			\
 	fifo-ghost 		\
 	sockets00		\
 	sockets_spair		\
+	sk-freebind		\
 
 
 all: $(TESTS)
