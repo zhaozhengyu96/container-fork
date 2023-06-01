@@ -639,16 +639,11 @@ static int open_unixsk_pair(struct fd_desc *d, int *new_fd)
 	}
 
 	ui = container_of(d, struct unix_sk_info, d);
-	if (switch_netns(udat.tpid_netns_fd))
-		return -1;
 
 	if (socketpair(PF_UNIX, ui->ue.type, 0, sk) < 0) {
 		pr_perror("Can't make socketpair");
 		return -1;
 	}
-
-	if (switch_netns(udat.host_netns_fd))
-		return -1;
 
 	if (bind_unix_sk(sk[0], d))
 		return -1;
@@ -677,17 +672,11 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (switch_netns(udat.tpid_netns_fd))
-		return -1;
-
 	sk = socket(PF_UNIX, ui->ue.type, 0);
 	if (sk < 0) {
 		pr_err("Can't make unix socket");
 		return -1;
 	}
-
-	if (switch_netns(udat.host_netns_fd))
-		return -1;
 
 	if (bind_unix_sk(sk, d)) {
 		close(sk);
@@ -718,10 +707,16 @@ static int open_unix_sk(struct fd_desc *d, int *new_fd)
 {
 	int ret;
 
+	if (switch_netns(udat.netns_fd))
+		return -1;
+
 	if (d->peer && d->peer != d && d->peer->peer == d)
 		ret = open_unixsk_pair(d, new_fd);
 	else
 		ret = open_unixsk_standalone(d, new_fd);
+
+	if (switch_netns(udat.host_netns_fd))
+		return -1;
 
 	return ret;
 }
