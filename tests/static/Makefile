@@ -28,7 +28,8 @@ TESTS 	:= 			\
 	socket_udp		\
 	socket_udp-corked	\
 	socket6_udp		\
-	sk-unix01
+	sk-unix01		\
+	sockets01		\
 
 
 all: $(TESTS)
