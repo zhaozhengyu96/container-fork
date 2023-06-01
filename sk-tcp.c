@@ -19,9 +19,6 @@
 #undef LOG_PREFIX
 #define LOG_PREFIX "tcp: "
 
-static LIST_HEAD(cpt_tcp_repair_sockets);
-static LIST_HEAD(rst_tcp_repair_sockets);
-
 static int tcp_repair_established(int fd, struct inet_sk_desc *sk)
 {
 	int ret;
@@ -41,13 +38,11 @@ static int tcp_repair_established(int fd, struct inet_sk_desc *sk)
 
 	socr = libsoccr_pause(sk->rfd);
 	if (!socr)
-		goto err3;
+		goto err2;
 
 	sk->priv = socr;
-	list_add_tail(&sk->rlist, &cpt_tcp_repair_sockets);
 	return 0;
 
-err3:
 err2:
 	close(sk->rfd);
 err1:
@@ -57,21 +52,21 @@ err1:
 static int dump_tcp_conn_state(struct inet_sk_desc *sk)
 {
 	struct libsoccr_sk *socr = sk->priv;
+	struct libsoccr_sk_data *data = &sk->data;
 	int ret, aux;
 	char *buf;
-	struct libsoccr_sk_data data;
 
-	ret = libsoccr_save(socr, &data, sizeof(data));
+	ret = libsoccr_save(socr, data, sizeof(*data));
 	if (ret < 0) {
 		pr_err("libsoccr_save() failed with %d\n", ret);
 		goto err_r;
 	}
-	if (ret != sizeof(data)) {
-		pr_err("This libsocr is not supported (%d vs %d)\n", ret, (int)sizeof(data));
+	if (ret != sizeof(*data)) {
+		pr_err("This libsocr is not supported (%d vs %d)\n", ret, (int)sizeof(*data));
 		goto err_r;
 	}
 
-	sk->state = data.state;
+	sk->state = data->state;
 
 	/*
 	 * TCP socket options
@@ -141,7 +136,6 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 {
 	int aux;
 	struct cr_img *img;
-	struct libsoccr_sk_data data = {};
 	union libsoccr_addr sa_src, sa_dst;
 	struct inet_sk_desc *isk = ii->isk;
 
@@ -162,9 +156,7 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 	if (restore_prepare_socket(sk))
 		goto err_c;
 
-
-	/* FIXME: pass the right data */
-	if (libsoccr_restore(socr, &data, sizeof(data)))
+	if (libsoccr_restore(socr, &isk->data, sizeof(isk->data)))
 		goto err_c;
 
 	if (isk->has_nodelay && isk->nodelay) {

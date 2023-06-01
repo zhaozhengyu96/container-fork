@@ -50,6 +50,7 @@ struct inet_sk_desc {
 	unsigned short shutdown;
 	struct sk_opts_entry opts;
 	struct ip_opts_entry ip_opts;
+	struct libsoccr_sk_data data;
 	bool has_v6only;
 	bool v6only;
 	bool has_nodelay;
