@@ -247,7 +247,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 
 	fd_type = get_fd_type(s, fd_path, fsbuf.f_type);
 	if (fd_type < 0) {
-		pr_err("invalid fd type %d\n", fd_type);
+		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
 		//return -1;
 	}
 

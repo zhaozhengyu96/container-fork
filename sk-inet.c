@@ -452,7 +452,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	ii = container_of(d, struct inet_sk_info, d);
 	isk = ii->isk;
 
-	if (switch_netns(udat.tpid_netns_fd))
+	if (switch_netns(udat.netns_fd))
 		return -1;
 
 	sk = socket(isk->sd.family, isk->type, isk->proto);
@@ -460,9 +460,6 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		pr_perror("Can't create inet socket");
 		return -1;
 	}
-
-	if (switch_netns(udat.host_netns_fd))
-		return -1;
 
 	if (isk->v6only) {
 		if (restore_opt(sk, SOL_IPV6, IPV6_V6ONLY, &yes) == -1)
@@ -520,11 +517,15 @@ done:
 	if (restore_socket_opts(sk, &isk->opts))
 		goto err;
 
+	if (switch_netns(udat.host_netns_fd))
+		return -1;
+
 	*new_fd = sk;
 	d->rebuild_fd = sk;
 
 	return 1;
 err:
+	switch_netns(udat.host_netns_fd);
 	close(sk);
 	return -1;
 }
