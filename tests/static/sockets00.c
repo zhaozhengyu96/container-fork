@@ -19,7 +19,7 @@ const char *test_author = "Cyrill Gorcunov <gorcunov@openvz.org";
 
 #define SK_DATA "packet"
 
-char *filename="/tmp/zdtm_uds";
+char *filename="zdtm_uds";
 
 #define TEST_MODE 0640
 
@@ -45,7 +45,6 @@ int main(int argc, char *argv[])
 	int ret;
 
 	test_init(argc, argv);
-	mkdir("/tmp/zdtm",0777);
 
 	cwd = get_current_dir_name();
 	if (!cwd) {
