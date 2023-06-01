@@ -280,7 +280,6 @@ int switch_mntns(int netns_fd)
 	return 0;
 }
 
-extern int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg);
 int collect_sockets(void)
 {
 	int err = 0, tmp;
@@ -324,6 +323,15 @@ int collect_sockets(void)
 	if (tmp)
 		err = tmp;
 
+	/* Collect IPv4 UDP sockets */
+	req.r.i.sdiag_family = AF_INET;
+	req.r.i.sdiag_protocol = IPPROTO_UDP;
+	req.r.i.idiag_ext = 0;
+	req.r.i.idiag_states = -1; /* All */
+	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
+	if (tmp)
+		err = tmp;
+
 	/* Collect IPv6 TCP sockets */
 	req.r.i.sdiag_family = AF_INET6;
 	req.r.i.sdiag_protocol = IPPROTO_TCP;
@@ -332,6 +340,15 @@ int collect_sockets(void)
 	req.r.i.idiag_states = (1 << TCP_LISTEN) | (1 << TCP_ESTABLISHED) | (1 << TCP_FIN_WAIT1) |
 			       (1 << TCP_FIN_WAIT2) | (1 << TCP_CLOSE_WAIT) | (1 << TCP_LAST_ACK) | (1 << TCP_CLOSING) |
 			       (1 << TCP_SYN_SENT);
+	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
+	if (tmp)
+		err = tmp;
+
+	/* Collect IPv6 UDP sockets */
+	req.r.i.sdiag_family = AF_INET6;
+	req.r.i.sdiag_protocol = IPPROTO_UDP;
+	req.r.i.idiag_ext = 0;
+	req.r.i.idiag_states = -1; /* All */
 	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
 	if (tmp)
 		err = tmp;
