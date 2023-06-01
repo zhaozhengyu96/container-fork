@@ -255,7 +255,6 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 	char *name = d->name;
 	char path[PATH_MAX];
 	char t[32];
-	struct stat st;
 	int fd, ret;
 	int exit_code = -1;
 
@@ -268,12 +267,7 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 		return -1;
 	}
 
-	if (fstat(fd, &st)) {
-		pr_perror("Unable to fstat socket fd");
-		goto out;
-	}
-
-	snprintf(t, sizeof(t), "/proc/self/fd/%d", lfd);
+	snprintf(t, sizeof(t), "/proc/self/fd/%d", fd);
 	ret = read_fd_link(t, path, sizeof(path));
 	if (ret < 0)
 		goto out;
@@ -444,6 +438,8 @@ static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
 	static struct ns_id *root = NULL, *ns;
 	char t[32];
 	int ret;
+	char path[PATH_MAX];
+	struct stat st;
 
 	*prev_cwd_fd = open(".", O_RDONLY);
 	if (*prev_cwd_fd < 0) {
@@ -470,8 +466,24 @@ static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
 		goto err;
 	}
 
+	//FIXME:use ui->name directly
+	if (ui->name[0] =='.')
+		memcpy(path, ui->name, ui->name_len);
+	else {
+		memcpy(path+1, ui->name, ui->name_len);
+		path[0] = '.';
+	}
+	if (fstatat(udat.ns_root_fd, path, &st, 0)) {
+		if (errno != ENOENT) {
+			pr_perror("Can't stat path ");
+			return -1;
+		}
+
+		pr_info("directory do not exist, creating\n");
+		mkdirs_at(udat.ns_root_fd, path);
+	}
+
 	if (ui->name_dir) {
-		mkdirs_at(udat.ns_root_fd, ui->name_dir);
 		if (chdir(ui->name_dir)) {
 			pr_perror("Can't change working dir %s", ui->name_dir);
 			goto err;
