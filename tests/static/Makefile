@@ -23,6 +23,10 @@ TESTS 	:= 			\
 	sockets00		\
 	sockets_spair		\
 	sk-freebind		\
+	sock_filter00		\
+	sock_filter01		\
+	socket_udp		\
+	socket_udp-corked	\
 
 
 all: $(TESTS)
