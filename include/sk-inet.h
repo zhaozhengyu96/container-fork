@@ -29,19 +29,38 @@
 #define IPV6_HDRINCL 36
 #endif
 
+struct ip_opts_entry {
+	bool has_freebind;
+	bool freebind;
+};
+
 struct inet_sk_desc {
 	struct socket_desc sd;
 	unsigned int type;
+	unsigned int proto;
 	unsigned int src_port;
 	unsigned int dst_port;
 	unsigned int state;
 	unsigned int rqlen;
 	unsigned int wqlen; /* sent + unsent data */
 	unsigned int uwqlen; /* unsent data */
+	unsigned int backlog;
 	unsigned int src_addr[4];
 	unsigned int dst_addr[4];
 	unsigned short shutdown;
+	struct sk_opts_entry opts;
+	struct ip_opts_entry ip_opts;
+	bool has_v6only;
+	bool v6only;
+	bool has_nodelay;
+	bool nodelay;
+	bool has_cork;
 	bool cork;
+	/*
+	 * for ipv6, we need to send the ifindex to bind(); we keep the ifname
+	 * here and convert it on restore
+	 */
+	char *ifname;
 
 	int rfd;
 	struct list_head rlist;
@@ -49,48 +68,9 @@ struct inet_sk_desc {
 	void *priv;
 };
 
-struct ip_opts_entry {
-	bool has_freebind;
-	bool freebind;
-};
-
-struct inet_sk_entry {
-	/*
-	 * We have two IDs here -- id and ino. The first one
-	 * is used when restoring socket behind a file descriprot.
-	 * The fdinfo image's id is it. The second one is used
-	 * in sk-inet.c internally, in particular we identify
-	 * a TCP stream to restore into this socket using the
-	 * ino value.
-	 */
-	uint32_t id;
-	uint32_t ino;
-	uint32_t family;
-	uint32_t type;
-	uint32_t proto;
-	uint32_t state;
-	uint32_t src_port;
-	uint32_t dst_port;
-	uint32_t flags;
-	uint32_t backlog;
-	size_t n_src_addr;
-	uint32_t src_addr[4];
-	size_t n_dst_addr;
-	uint32_t dst_addr[4];
-	struct sk_opts_entry opts;
-	struct ip_opts_entry ip_opts;
-	bool has_v6only;
-	bool v6only;
-	/*
-	 * for ipv6, we need to send the ifindex to bind(); we keep the ifname
-	 * here and convert it on restore
-	 */
-	char *ifname;
-};
-
 struct inet_sk_info {
 	struct fd_desc d;
-	struct inet_sk_entry ie;
+	struct inet_sk_desc *isk;
 	struct list_head port_list;
 	/*
 	 * This is an fd by which the socket is opened.

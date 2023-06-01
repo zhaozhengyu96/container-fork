@@ -181,8 +181,6 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	if (!can_dump_unix_sk(sk))
 		goto err;
 
-	BUG_ON(sk->sd.already_dumped);
-
 	ui->name_len = sk->namelen;
 	ui->name = sk->name;
 	ue->type = sk->type;
@@ -204,8 +202,6 @@ dump:
 		goto err;
 	pr_info("Dumping unix socket at %d\n", p->fd);
 	show_one_unix("Dumping", sk);
-
-	sk->sd.already_dumped = 1;
 
 	return 0;
 

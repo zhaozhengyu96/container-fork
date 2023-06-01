@@ -140,8 +140,6 @@ int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id
 
 	d->ino = ino;
 	d->family = family;
-	d->already_dumped = 0;
-	// d->sk_ns = ns;
 
 	chain = &sockets[ino % SK_HASH_SIZE];
 	d->next = *chain;

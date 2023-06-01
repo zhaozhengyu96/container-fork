@@ -81,16 +81,16 @@ static int dump_tcp_conn_state(struct inet_sk_desc *sk)
 		goto err_opt;
 
 	if (aux) {
-		//tse.has_nodelay = true;
-		//tse.nodelay = true;
+		sk->has_nodelay = true;
+		sk->nodelay = true;
 	}
 
 	if (dump_opt(sk->rfd, SOL_TCP, TCP_CORK, &aux))
 		goto err_opt;
 
 	if (aux) {
-	//	tse.has_cork = true;
-	//	tse.cork = true;
+		sk->has_cork = true;
+		sk->cork = true;
 	}
 
 err_opt:
@@ -141,19 +141,15 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 {
 	int aux;
 	struct cr_img *img;
-//	TcpStreamEntry *tse;
 	struct libsoccr_sk_data data = {};
 	union libsoccr_addr sa_src, sa_dst;
-	struct inet_sk_entry *ie = &ii->ie;
+	struct inet_sk_desc *isk = ii->isk;
 
-	pr_info("Restoring TCP connection id %x ino %x\n", ie->id, ie->ino);
+	pr_info("Restoring TCP connection id %x ino %x\n", ii->d.id, isk->sd.ino);
 
-//	if (pb_read_one(img, &tse, PB_TCP_STREAM) < 0)
-//		goto err_c;
-
-	if (restore_sockaddr(&sa_src, ie->family, ie->src_port, ie->src_addr, 0) < 0)
+	if (restore_sockaddr(&sa_src, isk->sd.family, isk->src_port, isk->src_addr, 0) < 0)
 		goto err_c;
-	if (restore_sockaddr(&sa_dst, ie->family, ie->dst_port, ie->dst_addr, 0) < 0)
+	if (restore_sockaddr(&sa_dst, isk->sd.family, isk->dst_port, isk->dst_addr, 0) < 0)
 		goto err_c;
 
 	libsoccr_set_addr(socr, 1, &sa_src, 0);
@@ -171,17 +167,17 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 	if (libsoccr_restore(socr, &data, sizeof(data)))
 		goto err_c;
 
-//	if (tse->has_nodelay && tse->nodelay) {
-//		aux = 1;
-//		if (restore_opt(sk, SOL_TCP, TCP_NODELAY, &aux))
-//			goto err_c;
-//	}
+	if (isk->has_nodelay && isk->nodelay) {
+		aux = 1;
+		if (restore_opt(sk, SOL_TCP, TCP_NODELAY, &aux))
+			goto err_c;
+	}
 
-//	if (tse->has_cork && tse->cork) {
-//		aux = 1;
-//		if (restore_opt(sk, SOL_TCP, TCP_CORK, &aux))
-//			goto err_c;
-//	}
+	if (isk->has_cork && isk->cork) {
+		aux = 1;
+		if (restore_opt(sk, SOL_TCP, TCP_CORK, &aux))
+			goto err_c;
+	}
 
 	return 0;
 
@@ -193,7 +189,6 @@ err:
 int restore_one_tcp(int fd, struct inet_sk_info *ii)
 {
 	struct libsoccr_sk *sk;
-	struct inet_sk_entry *ie = &ii->ie;
 
 	pr_info("Restoring TCP connection\n");
 

@@ -34,10 +34,6 @@
 
 #define INET_ADDR_LEN 48 /* max of INET_ADDRSTRLEN and INET6_ADDRSTRLEN */
 
-#define PB_ALEN_INET  1
-#define PB_ALEN_INET6 4
-#define pb_repeated_size(__obj, __member) ((size_t)(sizeof(*(__obj)->__member) * (__obj)->n_##__member))
-
 extern const char *tcp_state_name(unsigned int state, char *nm, size_t size);
 extern const char *socket_type_name(unsigned int type, char *nm, size_t size);
 extern const char *socket_family_name(unsigned int family, char *nm, size_t size);
@@ -146,11 +142,11 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 	return NULL;
 }
 
-struct fd_desc *find_inet_peer(struct fd_desc *fd_desc)
+struct fd_desc *find_inet_peer(struct fd_desc *d)
 {
 	struct inet_sk_desc *sk;
 
-	sk = (struct inet_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino);
+	sk = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 	if (sk == NULL)
 		return NULL;
 
@@ -272,21 +268,17 @@ static bool needs_scope_id(uint32_t *src_addr)
 	return false;
 }
 
-static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
+static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 {
 	struct inet_sk_desc *sk;
 	struct inet_sk_info *ii;
-	struct inet_sk_entry *ie;
 	struct ip_opts_entry *ipopts;
 	struct sk_opts_entry *skopts;
 	int ret = -1, err = -1, proto, aux, type;
 
-	ii = container_of(p, struct inet_sk_info, d);
-	ie = &ii->ie;
-	ipopts = &ie->ip_opts;
-	skopts = &ie->opts;
+	ii = container_of(d, struct inet_sk_info, d);
 
-	lfd = open_as_lfd(p->pid, p->fd);
+	lfd = open_as_lfd(d->pid, d->fd);
 	if (lfd < 0) {
 		pr_perror("Can't create local fd for inet socket\n");
 		goto err;
@@ -299,12 +291,16 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 	if (do_dump_opt(lfd, SOL_SOCKET, SO_TYPE, &type, sizeof(type)))
 		goto err;
 
-	if (!can_dump_ipproto(p->stat.st_ino, proto, type))
+	if (!can_dump_ipproto(d->stat.st_ino, proto, type))
 		goto err;
 
-	sk = (struct inet_sk_desc *)lookup_socket_ino(p->stat.st_ino);
+	sk = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 	if (IS_ERR(sk) || !sk)
 		goto err;
+
+	ii->isk = sk;
+	ipopts = &sk->ip_opts;
+	skopts = &sk->opts;
 
 	switch (proto) {
 	case IPPROTO_UDP:
@@ -325,31 +321,20 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 	if (!can_dump_inet_sk(sk))
 		goto err;
 
-	ie->ino = sk->sd.ino;
-	ie->family = sk->sd.family;
-	ie->proto = proto;
-	ie->type = sk->type;
-	ie->src_port = sk->src_port;
-	ie->dst_port = sk->dst_port;
-	ie->backlog = sk->wqlen;
-	ie->flags = p->flags;
+	sk->proto = proto;
+	sk->backlog = sk->wqlen;
 
-	ie->n_src_addr = PB_ALEN_INET;
-	ie->n_dst_addr = PB_ALEN_INET;
-	if (ie->family == AF_INET6) {
+	if (sk->sd.family == AF_INET6) {
 		int val;
 		char device[IFNAMSIZ];
 		socklen_t len = sizeof(device);
-
-		ie->n_src_addr = PB_ALEN_INET6;
-		ie->n_dst_addr = PB_ALEN_INET6;
 
 		ret = dump_opt(lfd, SOL_IPV6, IPV6_V6ONLY, &val);
 		if (ret < 0)
 			goto err;
 
-		ie->v6only = val ? true : false;
-		ie->has_v6only = true;
+		sk->v6only = val ? true : false;
+		sk->has_v6only = true;
 
 		/* ifindex only matters on source ports for bind, so let's
 		 * find only that ifindex. */
@@ -360,26 +345,23 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 			}
 
 			if (len > 0) {
-				ie->ifname = xstrdup(device);
-				if (!ie->ifname)
+				sk->ifname = xstrdup(device);
+				if (!sk->ifname)
 					goto err;
 			} else {
-				pr_err("couldn't find ifname for %d, can't bind\n", p->id);
+				pr_err("couldn't find ifname for %d, can't bind\n", d->id);
 				goto err;
 			}
 		}
 	}
 
-	memcpy(ie->src_addr, sk->src_addr, pb_repeated_size(ie, src_addr));
-	memcpy(ie->dst_addr, sk->dst_addr, pb_repeated_size(ie, dst_addr));
-
-	if (dump_ip_opts(lfd, ie->family, type, proto, ipopts))
+	if (dump_ip_opts(lfd, sk->sd.family, type, proto, ipopts))
 		goto err;
 
 	if (dump_socket_opts(lfd, skopts))
 		goto err;
 
-	pr_info("Dumping inet socket at %d\n", p->fd);
+	pr_info("Dumping inet socket at %d\n", d->fd);
 	show_one_inet("Dumping", sk);
 
 	switch (proto) {
@@ -394,7 +376,6 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *p)
 		break;
 	}
 
-	ie->state = sk->state;
 err:
 	return err;
 }
@@ -404,25 +385,9 @@ static int dump_one_inet_fd(int lfd, struct fd_desc *d)
 	return do_dump_one_inet_fd(lfd, d);
 }
 
-static inline int tcp_connection(struct inet_sk_entry *ie)
+static inline int tcp_connection(struct inet_sk_desc *sk)
 {
-	return (ie->proto == IPPROTO_TCP && ie->dst_port);
-}
-
-static int inet_validate_address(struct inet_sk_entry *ie)
-{
-	if ((ie->family == AF_INET) &&
-	    /* v0.1 had 4 in ipv4 addr len */
-	    (ie->n_src_addr >= PB_ALEN_INET) && (ie->n_dst_addr >= PB_ALEN_INET))
-		return 0;
-
-	if ((ie->family == AF_INET6) && (ie->n_src_addr == PB_ALEN_INET6) && (ie->n_dst_addr == PB_ALEN_INET6))
-		return 0;
-
-	pr_err("Addr len mismatch f %d ss %zu ds %zu\n", ie->family, pb_repeated_size(ie, src_addr),
-	       pb_repeated_size(ie, dst_addr));
-
-	return -1;
+	return (sk->proto == IPPROTO_TCP && sk->dst_port);
 }
 
 static int post_open_inet_sk(struct fd_desc *d, int sk)
@@ -432,13 +397,13 @@ static int post_open_inet_sk(struct fd_desc *d, int sk)
 	int val;
 
 	ii = container_of(d, struct inet_sk_info, d);
-	opts = &ii->ie.opts;
+	opts = &ii->isk->opts;
 
 	/*
 	 * TCP sockets are handled at the last moment
 	 * after unlocking connections.
 	 */
-	if (tcp_connection(&ii->ie)) {
+	if (tcp_connection(ii->isk)) {
 		pr_debug("Schedule %d socket for repair off\n", sk);
 		BUG_ON(ii->sk_fd != -1);
 		ii->sk_fd = sk;
@@ -481,29 +446,16 @@ int restore_ip_opts(int sk, int family, int proto, struct ip_opts_entry *ioe)
 static int open_inet_sk(struct fd_desc *d, int *new_fd)
 {
 	struct inet_sk_info *ii;
-	struct inet_sk_entry *ie;
+	struct inet_sk_desc *isk;
 	int sk, yes = 1;
 
 	ii = container_of(d, struct inet_sk_info, d);
-	ie = &ii->ie;
-
-	if (ie->family != AF_INET && ie->family != AF_INET6) {
-		pr_err("Unsupported socket family: %d\n", ie->family);
-		return -1;
-	}
-
-	if ((ie->type != SOCK_STREAM) && (ie->type != SOCK_DGRAM)) {
-		pr_err("Unsupported socket type: %d\n", ie->type);
-		return -1;
-	}
-
-	if (inet_validate_address(ie))
-		return -1;
+	isk = ii->isk;
 
 	if (switch_netns(udat.tpid_netns_fd))
 		return -1;
 
-	sk = socket(ie->family, ie->type, ie->proto);
+	sk = socket(isk->sd.family, isk->type, isk->proto);
 	if (sk < 0) {
 		pr_perror("Can't create inet socket");
 		return -1;
@@ -512,7 +464,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	if (switch_netns(udat.host_netns_fd))
 		return -1;
 
-	if (ie->v6only) {
+	if (isk->v6only) {
 		if (restore_opt(sk, SOL_IPV6, IPV6_V6ONLY, &yes) == -1)
 			goto err;
 	}
@@ -526,7 +478,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	if (restore_opt(sk, SOL_SOCKET, SO_REUSEPORT, &yes))
 		goto err;
 
-	if (tcp_connection(ie)) {
+	if (tcp_connection(isk)) {
 		/* FIXME: only restore inner tcp connection */
 		if (restore_one_tcp(sk, ii)) {
 			goto err;
@@ -535,7 +487,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		goto done;
 	}
 
-	if (ie->src_port) {
+	if (isk->src_port) {
 		if (inet_bind(sk, ii))
 			goto err;
 	}
@@ -544,28 +496,28 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	 * Listen sockets are easiest ones -- simply
 	 * bind() and listen(), and that's all.
 	 */
-	if (ie->state == TCP_LISTEN) {
-		if (ie->proto != IPPROTO_TCP) {
-			pr_err("Wrong socket in listen state %d\n", ie->proto);
+	if (isk->state == TCP_LISTEN) {
+		if (isk->proto != IPPROTO_TCP) {
+			pr_err("Wrong socket in listen state %d\n", isk->proto);
 			goto err;
 		}
 
-		if (listen(sk, ie->backlog) == -1) {
+		if (listen(sk, isk->backlog) == -1) {
 			pr_perror("Can't listen on a socket");
 			goto err;
 		}
 	}
 
-	if (ie->dst_port && inet_connect(sk, ii))
+	if (isk->dst_port && inet_connect(sk, ii))
 		goto err;
 done:
-	if (set_fd_flags(sk, ie->flags) < 0)
+	if (set_fd_flags(sk, d->flags) < 0)
 		goto err;
 
-	if (&ie->ip_opts && restore_ip_opts(sk, ie->family, ie->proto, &ie->ip_opts))
+	if (&isk->ip_opts && restore_ip_opts(sk, isk->sd.family, isk->proto, &isk->ip_opts))
 		goto err;
 
-	if (restore_socket_opts(sk, &ie->opts))
+	if (restore_socket_opts(sk, &isk->opts))
 		goto err;
 
 	*new_fd = sk;
@@ -579,9 +531,6 @@ err:
 
 int restore_sockaddr(union libsoccr_addr *sa, int family, u32 pb_port, u32 *pb_addr, u32 ifindex)
 {
-	BUILD_BUG_ON(sizeof(sa->v4.sin_addr.s_addr) > PB_ALEN_INET * sizeof(u32));
-	BUILD_BUG_ON(sizeof(sa->v6.sin6_addr.s6_addr) > PB_ALEN_INET6 * sizeof(u32));
-
 	memzero(sa, sizeof(*sa));
 
 	if (family == AF_INET) {
@@ -610,44 +559,44 @@ int restore_sockaddr(union libsoccr_addr *sa, int family, u32 pb_port, u32 *pb_a
 
 int inet_bind(int sk, struct inet_sk_info *ii)
 {
+	struct inet_sk_desc *isk = ii->isk;
 	bool rst_freebind = false;
 	union libsoccr_addr addr;
 	int addr_size, ifindex = 0;
-	struct inet_sk_entry *ie = &ii->ie;
 
-	if (ie->ifname) {
-		ifindex = if_nametoindex(ie->ifname);
+	if (isk->ifname) {
+		ifindex = if_nametoindex(isk->ifname);
 		if (!ifindex) {
-			pr_err("couldn't find ifindex for %s\n", ie->ifname);
+			pr_err("couldn't find ifindex for %s\n", isk->ifname);
 			return -1;
 		}
 	}
 
-	addr_size = restore_sockaddr(&addr, ie->family, ie->src_port, ie->src_addr, ifindex);
+	addr_size = restore_sockaddr(&addr, isk->sd.family, isk->src_port, isk->src_addr, ifindex);
 
 	/*
 	 * ipv6 addresses go through a “tentative” phase and
 	 * sockets could not be bound to them in this moment
 	 * without setting IP_FREEBIND.
 	 */
-	if (ie->family == AF_INET6 && ie->type != SOCK_RAW) {
+	if (isk->sd.family == AF_INET6 && isk->type != SOCK_RAW) {
 		int yes = 1;
 
 		if (restore_opt(sk, SOL_IP, IP_FREEBIND, &yes))
 			return -1;
 
-		if (ie->ip_opts.freebind)
+		if (isk->ip_opts.freebind)
 			/*
 			 * The right value is already set, so
 			 * don't need to restore it in restore_ip_opts()
 			 */
-			ie->ip_opts.has_freebind = false;
+			isk->ip_opts.has_freebind = false;
 		else
 			rst_freebind = true;
 	}
 
 	if (bind(sk, (struct sockaddr *)&addr, addr_size) == -1) {
-		pr_perror("Can't bind inet socket (id %d)", ie->id);
+		pr_perror("Can't bind inet socket (id %d)", ii->d.id);
 		return -1;
 	}
 
@@ -669,9 +618,9 @@ int inet_connect(int sk, struct inet_sk_info *ii)
 {
 	union libsoccr_addr addr;
 	int addr_size;
-	struct inet_sk_entry *ie = &(ii->ie);
+	struct inet_sk_desc *isk = ii->isk;
 
-	addr_size = restore_sockaddr(&addr, ie->family, ie->dst_port, ie->dst_addr, 0);
+	addr_size = restore_sockaddr(&addr, isk->sd.family, isk->dst_port, isk->dst_addr, 0);
 
 	if (connect(sk, (struct sockaddr *)&addr, addr_size) == -1) {
 		pr_perror("Can't connect inet socket back");

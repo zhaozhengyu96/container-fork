@@ -10,7 +10,6 @@ struct socket_desc {
 	unsigned int family;
 	unsigned int ino;
 	struct socket_desc *next;
-	int already_dumped;
 };
 
 extern int collect_sockets();
