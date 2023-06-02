@@ -205,6 +205,11 @@ static int can_dump_inet_sk(const struct inet_sk_desc *sk)
 		}
 	}
 
+	if (sk->shutdown) {
+		pr_err("Don't support shutdown state for inet socket yet\n");
+		return 0;
+	}
+
 	if (sk->type != SOCK_STREAM) {
 		pr_err("Can't dump %d inet socket %x. "
 		       "Only stream, dgram are supported.\n",
@@ -227,15 +232,141 @@ static int can_dump_inet_sk(const struct inet_sk_desc *sk)
 	case TCP_LAST_ACK:
 	case TCP_CLOSING:
 	case TCP_SYN_SENT:
-	case TCP_CLOSE:
 		pr_err("Half connected TCP socket.\n");
 		return 0;
+	case TCP_CLOSE:
+		 /* Trivial case (uncon sk), we just need to create a socket on restore */
+		break;
 	default:
 		pr_err("Unknown inet socket %x state %d\n", sk->sd.ino, sk->state);
 		return 0;
 	}
 
 	return 1;
+}
+
+static int dump_sockaddr(union libsoccr_addr *sa, u32 *pb_port, u32 *pb_addr)
+{
+	if (sa->sa.sa_family == AF_INET) {
+		memcpy(pb_addr, &sa->v4.sin_addr, sizeof(sa->v4.sin_addr));
+		*pb_port = ntohs(sa->v4.sin_port);
+		return 0;
+	}
+	if (sa->sa.sa_family == AF_INET6) {
+		*pb_port = ntohs(sa->v6.sin6_port);
+		memcpy(pb_addr, &sa->v6.sin6_addr, sizeof(sa->v6.sin6_addr));
+		return 0;
+	}
+	return -1;
+}
+
+/*
+ * There is no direct way to get shutdown state for unconnected sockets,
+ * but we can get it indirectly from polling events for a socket.
+ */
+static int dump_tcp_uncon_shutdown(int lfd, struct inet_sk_desc *sk)
+{
+	struct pollfd pfd = { .fd = lfd, .events = POLLRDHUP | POLLHUP };
+
+	if (poll(&pfd, 1, 0) != 1) {
+		pr_perror("Unable to poll the socket");
+		return -1;
+	}
+
+	sk->shutdown = 0;
+
+	if ((pfd.revents & POLLHUP) == 0)
+		return 0;
+
+	if (pfd.revents & POLLRDHUP)
+		sk->shutdown |= SK_SHUTDOWN__READ;
+
+	return 0;
+}
+
+static struct inet_sk_desc *gen_uncon_sk(int lfd, const struct fd_desc *d, int proto, int type)
+{
+	struct inet_sk_desc *sk;
+	union libsoccr_addr address;
+	socklen_t aux;
+	int family;
+	int ret;
+
+	sk = xzalloc(sizeof(*sk));
+	if (!sk)
+		goto err;
+
+	if (dump_opt(lfd, SOL_SOCKET, SO_DOMAIN, &family))
+		goto err;
+
+	sk->sd.family = family;
+	sk->type = type;
+
+	if (sk->sd.family == AF_INET)
+		aux = sizeof(struct sockaddr_in);
+	else if (sk->sd.family == AF_INET6)
+		aux = sizeof(struct sockaddr_in6);
+	else {
+		pr_err("Unsupported socket family: %d\n", sk->sd.family);
+		goto err;
+	}
+
+	ret = getsockopt(lfd, SOL_SOCKET, SO_PEERNAME, &address, &aux);
+	if (ret < 0) {
+		if (errno != ENOTCONN) {
+			pr_perror("Unexpected error returned from unconnected socket");
+			goto err;
+		}
+	} else if (dump_sockaddr(&address, &sk->dst_port, sk->dst_addr))
+		goto err;
+
+	ret = getsockname(lfd, &address.sa, &aux);
+	if (ret < 0) {
+		if (errno != ENOTCONN) {
+			pr_perror("Unexpected error returned from unconnected socket");
+			goto err;
+		}
+	} else if (dump_sockaddr(&address, &sk->src_port, sk->src_addr))
+		goto err;
+
+	sk->sd.ino = d->stat.st_ino;
+
+	if (type != SOCK_RAW && proto == IPPROTO_TCP) {
+		struct {
+			__u8 tcpi_state;
+			__u8 tcpi_ca_state;
+			__u8 tcpi_retransmits;
+			__u8 tcpi_probes;
+			__u8 tcpi_backoff;
+			__u8 tcpi_options;
+		} info;
+
+		aux = sizeof(info);
+		ret = getsockopt(lfd, SOL_TCP, TCP_INFO, &info, &aux);
+		if (ret) {
+			pr_perror("Failed to obtain TCP_INFO");
+			goto err;
+		}
+
+		if (info.tcpi_state != TCP_CLOSE) {
+			pr_err("Socket state %d obtained but expected %d\n", info.tcpi_state, TCP_CLOSE);
+			goto err;
+		}
+
+		sk->wqlen = info.tcpi_backoff;
+
+		if (dump_tcp_uncon_shutdown(lfd, sk))
+			goto err;
+	}
+
+	sk->state = TCP_CLOSE;
+
+	sk_collect_one(sk->sd.ino, sk->sd.family, &sk->sd, NULL);
+
+	return sk;
+err:
+	xfree(sk);
+	return NULL;
 }
 
 static int dump_ip_opts(int sk, int family, int type, int proto, struct ip_opts_entry *ioe)
@@ -295,8 +426,14 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 		goto err;
 
 	sk = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-	if (IS_ERR(sk) || !sk)
+	if (IS_ERR(sk))
 		goto err;
+	if (!sk) {
+		/* sock_diag can't collect unconnected (not listened yet) tcp sockets */
+		sk = gen_uncon_sk(lfd, d, proto, type);
+		if (!sk)
+			goto err;
+	}
 
 	ii->isk = sk;
 	ipopts = &sk->ip_opts;
