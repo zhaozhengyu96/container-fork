@@ -40,7 +40,11 @@ TESTS 	:= 			\
 	socket-tcp-keepalive	\
 
 
-all: $(TESTS)
+all: $(TESTS) .gitignore
+
+.gitignore:
+	@echo .gitignore > .gitignore
+	@echo $(TESTS) | sed -e 's/ /\n/g' >> .gitignore
 
 clean:
-	rm -f $(TESTS)
+	rm -f $(TESTS) .gitignore
