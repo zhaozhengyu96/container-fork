@@ -171,7 +171,7 @@ extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s,
 extern int add_shared_fd(int pid, int fd, int id, int pid_idx);
 extern int rebuild_fds(void);
 extern void close_rebuild_fds(void);
-extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type);
+extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd);
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);
 extern int open_as_lfd(int pid, int fd);

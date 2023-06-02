@@ -245,7 +245,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 		return -1;
 	}
 
-	fd_type = get_fd_type(s, fd_path, fsbuf.f_type);
+	fd_type = get_fd_type(s, fd_path, fsbuf.f_type, pid, fd);
 	if (fd_type < 0) {
 		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
 		//return -1;
@@ -405,16 +405,22 @@ err:
 	return -1;
 }
 
-static int get_socket_type(struct stat *stat)
+static int get_socket_type(int pid, int fd)
 {
+	int family;
+	int lfd;
 	int type;
-	struct socket_desc *sd;
 
-	sd = lookup_socket_ino(stat->st_ino);
-	if (!sd)
+	lfd = open_as_lfd(pid, fd);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd: pid = %d, fd = %d\n", pid, fd);
 		return -1;
+	}
 
-	switch (sd->family) {
+	if (dump_opt(lfd, SOL_SOCKET, SO_DOMAIN, &family))
+		  return -1;
+
+	switch (family) {
         case AF_UNIX:
 		type = FD_TYPES__UNIXSK;
                 break;
@@ -423,21 +429,22 @@ static int get_socket_type(struct stat *stat)
                 type = FD_TYPES__INETSK;
                 break;
 	default:
-		pr_perror("unsupported socket family=%d\n", sd->family);
+		pr_perror("unsupported socket family=%d\n", family);
 		BUG();
 	}
 
+	close(lfd);
 	return type;
 }
 
-int get_fd_type(struct stat *stat, char *fd_path, int fs_type)
+int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 {
 	int type;
 	int ret;
 	char link[32];
 
 	if (S_ISSOCK(stat->st_mode))
-		return get_socket_type(stat);
+		return get_socket_type(pid, fd);
 
 	/* only read 32 bytes */
 	ret = readlink(fd_path, link, sizeof(link));
