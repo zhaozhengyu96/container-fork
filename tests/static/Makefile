@@ -35,6 +35,7 @@ TESTS 	:= 			\
 	sk-unix-unconn		\
 	sock_opts00		\
 	sock_opts01		\
+	unbound_sock		\
 
 
 all: $(TESTS)
