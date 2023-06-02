@@ -38,6 +38,9 @@ TESTS 	:= 			\
 	unbound_sock		\
 	socket-linger		\
 	socket-tcp-keepalive	\
+	socket-tcp-listen	\
+	socket-tcp-unconn	\
+	socket-tcp-closed	\
 
 
 all: $(TESTS) .gitignore
