@@ -53,57 +53,6 @@
 
 #define FAKE_INO 0
 
-//the information collected by collect_sockets
-struct unix_sk_desc {
-	struct socket_desc sd;
-	unsigned int type;
-	unsigned int state;
-	unsigned int peer_ino;
-	unsigned int namelen;
-	unsigned int rqlen;
-	unsigned int wqlen;
-	char *name;
-
-	unsigned int vfs_dev;
-	unsigned int vfs_ino;
-
-	unsigned char shutdown;
-	// bool deleted;
-
-	mode_t mode;
-	uid_t uid;
-	gid_t gid;
-
-	struct list_head list;
-
-	int fd;
-	struct list_head peer_list;
-	struct list_head peer_node;
-};
-
-//the information for restore
-struct unix_sk_info {
-	struct fd_desc d;
-	struct unix_sk_entry ue;
-	struct list_head list;
-	unsigned int name_len;
-	char *name;
-	char *name_dir;
-	struct unix_sk_info *peer;
-	struct hlist_node hash; /* To lookup socket by ino */
-	struct list_head connected; /* List of sockets, connected to me */
-	struct list_head node; /* To link in peer's connected list  */
-
-	/*
-	 * These bits are set by task-owner of this unix_sk_info.
-	 * Another tasks can only read them.
-	 */
-	uint8_t bound : 1;
-	uint8_t listen : 1;
-	uint8_t is_connected : 1;
-};
-
-
 static LIST_HEAD(unix_sockets);
 static LIST_HEAD(unix_ghost_addr);
 
@@ -117,13 +66,6 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 #ifndef SIOCUNIXFILE
 #define SIOCUNIXFILE (SIOCPROTOPRIVATE + 0) /* open a socket file with O_PATH */
 #endif
-
-#define sk_encode_shutdown(img, mask)                     \
-	do {                                              \
-		(img)->shutdown = mask;                   \
-		if ((img)->shutdown != SK_SHUTDOWN__NONE) \
-			(img)->has_shutdown = true;       \
-	} while (0)
 
 static inline int sk_decode_shutdown(int val)
 {
@@ -176,14 +118,9 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 {
 	struct unix_sk_info *ui;
 	struct unix_sk_desc *sk, *peer;
-	struct unix_sk_entry *ue;
 	struct sk_opts_entry *skopts;
-	struct file_perms_entry *perms;
 
 	ui = container_of(p, struct unix_sk_info, d);
-	ue = &ui->ue;
-	skopts = &ue->opts;
-	perms = &ue->file_perms;
 
 	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino);
 	if (IS_ERR_OR_NULL(sk)) {
@@ -194,12 +131,10 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	if (!can_dump_unix_sk(sk))
 		goto err;
 
-	ui->name_len = sk->namelen;
-	ui->name = sk->name;
-	ue->type = sk->type;
-	ue->state = sk->state;
-	ue->backlog = sk->wqlen;
-	ue->uflags = 0;
+	ui->usk = sk;
+	skopts = &sk->opts;
+
+	sk->backlog = sk->wqlen;
 
 	lfd = open_as_lfd(p->pid, p->fd);
 	if (lfd < 0) {
@@ -210,14 +145,12 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	if (unix_resolve_name(lfd, p->id, sk, ui, p))
 		goto err;
 
-	sk_encode_shutdown(ue, sk->shutdown);
-
 	if (ui->peer) {
 		peer = (struct unix_sk_desc *)lookup_socket_ino(sk->peer_ino);
-		if ((ue->type != SOCK_DGRAM) &&
-		    (((ue->shutdown == SK_SHUTDOWN__READ) && (peer->shutdown != SK_SHUTDOWN__WRITE)) ||
-		     ((ue->shutdown == SK_SHUTDOWN__WRITE) && (peer->shutdown != SK_SHUTDOWN__READ)) ||
-		     ((ue->shutdown == SK_SHUTDOWN__BOTH) && (peer->shutdown != SK_SHUTDOWN__BOTH)))) {
+		if ((sk->type != SOCK_DGRAM) &&
+		    (((sk->shutdown == SK_SHUTDOWN__READ) && (peer->shutdown != SK_SHUTDOWN__WRITE)) ||
+		     ((sk->shutdown == SK_SHUTDOWN__WRITE) && (peer->shutdown != SK_SHUTDOWN__READ)) ||
+		     ((sk->shutdown == SK_SHUTDOWN__BOTH) && (peer->shutdown != SK_SHUTDOWN__BOTH)))) {
 			/*
 			 * Usually this doesn't happen, however it's possible if
 			 * socket was shut down before connect() (see sockets03.c test).
@@ -226,7 +159,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 			 * to check both ends on read()/write(). Thus mismatched sockets behave
 			 * the same way as matched.
 			 */
-			pr_warn("Shutdown mismatch %u:%d -> %u:%d\n", ui->d.stat.st_ino, ue->shutdown, peer->sd.ino,
+			pr_warn("Shutdown mismatch %u:%d -> %u:%d\n", ui->d.stat.st_ino, sk->shutdown, peer->sd.ino,
 				peer->shutdown);
 		}
 	}
@@ -432,12 +365,11 @@ static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
 static int shutdown_unix_sk(int sk, struct unix_sk_info *ui)
 {
 	int how;
-	struct unix_sk_entry *ue =&ui->ue;
 
-	if (!ue->has_shutdown || ue->shutdown == SK_SHUTDOWN__NONE)
+	if (ui->usk->shutdown == SK_SHUTDOWN__NONE)
 		return 0;
 
-	how = sk_decode_shutdown(ue->shutdown);
+	how = sk_decode_shutdown(ui->usk->shutdown);
 	if (shutdown(sk,how)) {
 		pr_perror("Can't shutdown unix socket");
 		return -1;
@@ -453,7 +385,7 @@ static int restore_sk_common(int fd, struct fd_desc *d)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (restore_socket_opts(fd, &ui->ue.opts))
+	if (restore_socket_opts(fd, &ui->usk->opts))
 		return -1;
 
 	if (shutdown_unix_sk(fd, ui))
@@ -521,11 +453,11 @@ static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
 		goto err;
 	}
 
-	//FIXME:use ui->name directly
-	if (ui->name[0] =='.')
-		memcpy(path, ui->name, ui->name_len);
+	/* FIXME:use ui->usk->name directly */
+	if (ui->usk->name[0] =='.')
+		memcpy(path, ui->usk->name, ui->usk->namelen);
 	else {
-		memcpy(path+1, ui->name, ui->name_len);
+		memcpy(path+1, ui->usk->name, ui->usk->namelen);
 		path[0] = '.';
 	}
 	if (fstatat(udat.ns_root_fd, path, &st, 0)) {
@@ -573,8 +505,8 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 	if (prep_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd))
 		return -1;
 
-	memcpy(&addr.sun_path, peer->name, peer->name_len);
-	len = peer->name_len;
+	memcpy(&addr.sun_path, peer->usk->name, peer->usk->namelen);
+	len = peer->usk->namelen;
 
 	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr.sun_family) + len) < 0) {
 		pr_perror("Can't connect %d socket", d->stat.st_ino);
@@ -599,25 +531,25 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (ui->name_len == 0)
+	if (ui->usk->namelen== 0)
 		return 0;
-	if ((ui->ue.type != SOCK_DGRAM) && (ui->ue.state == TCP_ESTABLISHED)) {
+	if ((ui->usk->type != SOCK_DGRAM) && (ui->usk->state == TCP_ESTABLISHED)) {
 		return 0;
 	}
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
-	memcpy(&addr.sun_path, ui->name, ui->name_len);
+	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
 
-	if (ui->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd))
+	if (ui->usk->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd))
 		return -1;
 
-	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->name);
-	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->name_len);
+	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
+	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
 	if (ret == 0)
 		goto done;
 
 	if (ret < 0) {
-		pr_perror("Can't bind id %#x ino %u addr %s", d->id, d->stat.st_ino, ui->name);
+		pr_perror("Can't bind id %#x ino %u addr %s", d->id, d->stat.st_ino, ui->usk->name);
 		goto done;
 	}
 done:
@@ -640,7 +572,7 @@ static int open_unixsk_pair(struct fd_desc *d, int *new_fd)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (socketpair(PF_UNIX, ui->ue.type, 0, sk) < 0) {
+	if (socketpair(PF_UNIX, ui->usk->type, 0, sk) < 0) {
 		pr_perror("Can't make socketpair");
 		return -1;
 	}
@@ -672,7 +604,7 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	sk = socket(PF_UNIX, ui->ue.type, 0);
+	sk = socket(PF_UNIX, ui->usk->type, 0);
 	if (sk < 0) {
 		pr_err("Can't make unix socket");
 		return -1;
@@ -683,9 +615,9 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 		return -1;
 	}
 
-	if (ui->ue.state == TCP_LISTEN) {
+	if (ui->usk->state == TCP_LISTEN) {
 		pr_info("\tPutting %u into listen state\n", d->stat.st_ino);
-		if (listen(sk, ui->ue.backlog) < 0) {
+		if (listen(sk, ui->usk->backlog) < 0) {
 			pr_perror("Can't make usk listen");
 			close(sk);
 			return -1;
