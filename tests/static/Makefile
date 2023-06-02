@@ -36,6 +36,8 @@ TESTS 	:= 			\
 	sock_opts00		\
 	sock_opts01		\
 	unbound_sock		\
+	socket-linger		\
+	socket-tcp-keepalive	\
 
 
 all: $(TESTS)
