@@ -28,6 +28,9 @@ struct sk_opts_entry {
 	bool so_dontroute;
 	bool has_so_no_check;
 	bool so_no_check;
+	char *so_bound_dev;
+	size_t n_so_filter;
+	uint64_t *so_filter;
 	bool has_so_reuseport;
 	bool so_reuseport;
 	bool has_so_broadcast;

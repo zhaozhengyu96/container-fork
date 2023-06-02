@@ -24,6 +24,7 @@
 #include "common/bug.h"
 #include "sockets.h"
 #include "spy.h"
+#include "common/xmalloc.h"
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "sockets: "
@@ -118,6 +119,127 @@ struct sock_diag_req {
 		struct sock_diag_greq g;
 	} r;
 };
+
+static int dump_bound_dev(int sk, struct sk_opts_entry *soe)
+{
+	int ret;
+	char dev[IFNAMSIZ];
+	socklen_t len = sizeof(dev);
+
+	ret = getsockopt(sk, SOL_SOCKET, SO_BINDTODEVICE, &dev, &len);
+	if (ret) {
+		pr_perror("Can't get bound dev");
+		return ret;
+	}
+
+	if (len == 0)
+		return 0;
+
+	soe->so_bound_dev = xmalloc(len);
+	if (soe->so_bound_dev == NULL)
+		return -1;
+	strcpy(soe->so_bound_dev, dev);
+	return 0;
+}
+
+static int restore_bound_dev(int sk, struct sk_opts_entry *soe)
+{
+	char *n = soe->so_bound_dev;
+
+	if (!n)
+		return 0;
+
+	return do_restore_opt(sk, SOL_SOCKET, SO_BINDTODEVICE, n, strlen(n));
+}
+
+/*
+ * Protobuf handles le/be himself, but the sock_filter is not just u64,
+ * it's a structure and we have to preserve the fields order to be able
+ * to move socket image across architectures.
+ */
+
+static void encode_filter(struct sock_filter *f, u64 *img, int n)
+{
+	int i;
+
+	BUILD_BUG_ON(sizeof(*f) != sizeof(*img));
+
+	for (i = 0; i < n; i++)
+		img[i] = ((u64)f[i].code << 48) | ((u64)f[i].jt << 40) | ((u64)f[i].jf << 32) | ((u64)f[i].k << 0);
+}
+
+static void decode_filter(u64 *img, struct sock_filter *f, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++) {
+		f[i].code = img[i] >> 48;
+		f[i].jt = img[i] >> 40;
+		f[i].jf = img[i] >> 32;
+		f[i].k = img[i] >> 0;
+	}
+}
+
+static int dump_socket_filter(int sk, struct sk_opts_entry *soe)
+{
+	socklen_t len = 0;
+	int ret;
+	struct sock_filter *flt;
+
+	ret = getsockopt(sk, SOL_SOCKET, SO_GET_FILTER, NULL, &len);
+	if (ret) {
+		pr_perror("Can't get socket filter len");
+		return ret;
+	}
+
+	if (!len)
+		return 0;
+
+	flt = xmalloc(len * sizeof(*flt));
+	if (!flt)
+		return -1;
+
+	ret = getsockopt(sk, SOL_SOCKET, SO_GET_FILTER, flt, &len);
+	if (ret) {
+		pr_perror("Can't get socket filter");
+		xfree(flt);
+		return ret;
+	}
+
+	soe->so_filter = xmalloc(len * sizeof(*soe->so_filter));
+	if (!soe->so_filter) {
+		xfree(flt);
+		return -1;
+	}
+
+	encode_filter(flt, soe->so_filter, len);
+	soe->n_so_filter = len;
+	xfree(flt);
+	return 0;
+}
+
+static int restore_socket_filter(int sk, struct sk_opts_entry *soe)
+{
+	int ret;
+	struct sock_fprog sfp;
+
+	if (!soe->n_so_filter)
+		return 0;
+
+	sfp.len = soe->n_so_filter;
+	sfp.filter = xmalloc(sfp.len * sizeof(struct sock_filter));
+	if (!sfp.filter)
+		return -1;
+
+	decode_filter(soe->so_filter, sfp.filter, sfp.len);
+	ret = restore_opt(sk, SOL_SOCKET, SO_ATTACH_FILTER, &sfp);
+	if (ret)
+		pr_err("Can't restore filter\n");
+
+	xfree(sfp.filter);
+
+	return ret;
+}
 
 static struct socket_desc *sockets[SK_HASH_SIZE];
 
@@ -492,6 +614,9 @@ int restore_socket_opts(int sk, struct sk_opts_entry *soe)
 	tv.tv_usec = soe->so_rcv_tmo_usec;
 	ret |= restore_opt(sk, SOL_SOCKET, SO_RCVTIMEO, &tv);
 
+	ret |= restore_bound_dev(sk, soe);
+	ret |= restore_socket_filter(sk, soe);
+
 	/* The restore of SO_REUSEADDR depends on type of socket */
 
 	return ret;
@@ -579,6 +704,8 @@ int dump_socket_opts(int sk, struct sk_opts_entry *soe)
 		soe->so_linger = so_linger.l_linger;
 	}
 
+	ret |= dump_bound_dev(sk, soe);
+	ret |= dump_socket_filter(sk, soe);
 
 	return ret;
 }
