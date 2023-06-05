@@ -16,6 +16,7 @@
 #include "files.h"
 #include "spy.h"
 #include "common/bug.h"
+#include "../../../soccr/soccr.h"
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
@@ -333,6 +334,16 @@ static int eventpoll_retore_tfd(void)
 	}
 }
 
+static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
+{
+	va_list args;
+
+	va_start(args, fmt);
+	printf("\tSOCCR%u: ", lvl);
+	vprintf(fmt, args);
+	va_end(args);
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
@@ -340,6 +351,9 @@ int do_fork(int tpid, int dst_ppid)
 
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
+
+	/* setup log for libsoccr */
+	libsoccr_set_log(10, print_soccr_vmsg);
 	rebuild_fds();
 
 	for_each_pid(p) {
