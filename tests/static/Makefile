@@ -42,6 +42,7 @@ TESTS 	:= 			\
 	socket-tcp-unconn	\
 	socket-tcp-closed	\
 	socket-tcp		\
+	socket-tcp01		\
 	socket_listen		\
 
 
