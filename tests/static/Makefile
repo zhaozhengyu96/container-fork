@@ -41,6 +41,7 @@ TESTS 	:= 			\
 	socket-tcp-listen	\
 	socket-tcp-unconn	\
 	socket-tcp-closed	\
+	socket-tcp		\
 
 
 all: $(TESTS) .gitignore
