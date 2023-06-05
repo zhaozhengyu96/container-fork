@@ -154,6 +154,17 @@ int main(int argc, char **argv)
 	unlink(addr.sun_path);
 	test_msg("sk-dt: alloc/connect/unlink %d %s\n", sk_dgram[1], addr.sun_path);
 
+	sk_dgram[2] = sk_alloc_bind(SOCK_DGRAM, &addr);
+	if (sk_dgram[2] < 0)
+		return 1;
+	test_msg("sk-dt: alloc/bind %d %s\n", sk_dgram[2], addr.sun_path);
+
+	sk_dgram[3] = sk_alloc_connect(SOCK_DGRAM, &addr);
+	if (sk_dgram[3] < 0)
+		return 1;
+	unlink(addr.sun_path);
+	test_msg("sk-dt: alloc/connect/unlink %d %s\n", sk_dgram[3], addr.sun_path);
+
 	ssprintf(filename, "%s/%s", dirname, "sole");
 	if (unix_fill_sock_name(&addr, filename))
 		return 1;
@@ -170,6 +181,31 @@ int main(int argc, char **argv)
 		return 1;
 	unlink(addr.sun_path);
 	test_msg("sk-dt: alloc/connect/unlink %d %s\n", sk_dgram[5], addr.sun_path);
+
+	sk_dgram[6] = sk_alloc_bind(SOCK_DGRAM, &addr);
+	if (sk_dgram[6] < 0)
+		return 1;
+	test_msg("sk-dt: alloc/bind %d %s\n", sk_dgram[6], addr.sun_path);
+
+	sk_dgram[7] = sk_alloc_connect(SOCK_DGRAM, &addr);
+	if (sk_dgram[7] < 0)
+		return 1;
+	unlink(addr.sun_path);
+	test_msg("sk-dt: alloc/connect/unlink %d %s\n", sk_dgram[7], addr.sun_path);
+
+	sk_dgram[8] = sk_alloc_bind(SOCK_DGRAM, &addr);
+	if (sk_dgram[8] < 0)
+		return 1;
+	test_msg("sk-dt: alloc/bind %d %s\n", sk_dgram[8], addr.sun_path);
+
+	if (dup2(sk_dgram[4], 110) < 0 || dup2(sk_dgram[6], 100) < 0) {
+		pr_perror("Can't move socket");
+		return 1;
+	}
+	close(sk_dgram[4]);
+	sk_dgram[4] = 110;
+	close(sk_dgram[6]);
+	sk_dgram[6] = 100;
 
 	/*
 	 * DGRAM paired sockets. Just bind both to the same name.
@@ -190,6 +226,12 @@ int main(int argc, char **argv)
 		pr_perror("bind %d to %s", sk_dgram_pair[0], addr.sun_path);
 		return -1;
 	}
+	unlink(addr.sun_path);
+	if (bind(sk_dgram_pair[1], (const struct sockaddr *)&addr, sizeof(addr))) {
+		pr_perror("bind %d to %s", sk_dgram_pair[1], addr.sun_path);
+		return -1;
+	}
+	unlink(addr.sun_path);
 
 	/*
 	 * Drop subdirectory.
@@ -258,12 +300,13 @@ int main(int argc, char **argv)
 
 	test_waitsig();
 
-	if (write_int(sk_dgram[1], &c1) || read_int(sk_dgram[0], &c2) ) {
+	if (write_int(sk_dgram[1], &c1) || read_int(sk_dgram[0], &c2) || write_int(sk_dgram[3], &c3) ||
+	    read_int(sk_dgram[2], &c4)) {
 		fail("Unable to send/receive a message on dgram");
 		return 1;
 	}
 
-	if (c1 != c2 ) {
+	if (c1 != c2 || c3 != c4) {
 		fail("Vals mismatch on dgram: c1 %d c2 %d c3 %d c4 %d", c1, c2, c3, c4);
 		return 1;
 	}
@@ -286,6 +329,18 @@ int main(int argc, char **argv)
 
 	if (c5 != c6 || c7 != c8) {
 		fail("Vals mismatch on stream: c5 %d c6 %d c7 %d c8 %d", c5, c6, c7, c8);
+		return 1;
+	}
+
+	dir = opendir(subdir_dg);
+	if (dir != NULL || errno != ENOENT) {
+		fail("Directory %s is not deteled", subdir_dg);
+		return 1;
+	}
+
+	dir = opendir(subdir_st);
+	if (dir != NULL || errno != ENOENT) {
+		fail("Directory %s is not deteled", subdir_st);
 		return 1;
 	}
 
