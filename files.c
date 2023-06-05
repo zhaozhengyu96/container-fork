@@ -329,6 +329,7 @@ int rebuild_fds(void)
 	}
 
 	post_open_inet_sk();
+	apply_memfd_seals();
 	return 0;
 }
 
@@ -528,6 +529,7 @@ struct fd_desc *alloc_fd_desc(int type)
 			ops = &eventpoll_fd_ops;
 			break;
 		case FD_TYPES__MEMFD:
+			ops = &memfd_fd_ops;
 			break;
 		default:
 			break;

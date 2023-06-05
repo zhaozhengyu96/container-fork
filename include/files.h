@@ -160,6 +160,7 @@ extern const struct fd_ops eventfd_fd_ops;
 extern const struct fd_ops unix_fd_ops;
 extern const struct fd_ops eventpoll_fd_ops;
 extern const struct fd_ops inet_fd_ops;
+extern const struct fd_ops memfd_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
@@ -182,6 +183,7 @@ extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 extern int flush_eventpoll_dinfo_queue(void);
 extern int post_open_inet_sk(void);
+extern int apply_memfd_seals(void);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
@@ -203,6 +205,10 @@ static inline int is_eventpoll_link(char *link)
 
 static inline int is_memfd(dev_t dev)
 {
+	/*
+	 * TODO: memfd_create() with MFD_HUGETLB create anonymous
+	 * file will in the hugetlbfs, the file device is not shmem_dev.
+	 */
         return dev == kdat.shmem_dev;
 }
 
