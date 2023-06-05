@@ -546,6 +546,11 @@ int open_as_lfd(int pid, int fd)
 {
 	int pidfd;
 
+	/*
+	 * Don't open fd in other process by path "/proc/<pid>/fd/<fd>",
+	 * because we will get a "No such file or device" error if the
+	 * path is a socket.
+	 */
 	pidfd = syscall(SYS_pidfd_open, pid, 0);
 	if (pidfd == -1) {
 		pr_err("Can't get pidfd %d\n", pid);
@@ -557,4 +562,30 @@ int open_as_lfd(int pid, int fd)
 	}
 
 	return syscall(SYS_pidfd_getfd, pidfd, fd, 0);
+}
+
+/**
+ * open_proc() - open "/proc/self/fd/<fd>"
+ *
+ * If template process open multiple fds for the same file,
+ * different "struct file" structures will be created within
+ * kernel. These structures may contain different settings
+ * like flags, offset, etc. So when rebuilding fds for forked
+ * process, we need to create a set of corresponding fds with
+ * this function.
+ *
+ * On the contrary, if the fd is created through dup(), its has
+ * the same "struct file" within kernel. We rebuild shared fds
+ * with the same new fd.
+ *
+ * This function is used for open files from "/proc/self/fd/".
+ * For opening files in other process, we should use open_as_lfd()
+ * instead.
+ */
+int open_proc(int fd, int flags)
+{
+	char path[32];
+
+	sprintf(path, "/proc/self/fd/%d", fd);
+	return open(path, flags);
 }

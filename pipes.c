@@ -31,19 +31,6 @@ static char *pipe_d_name(struct fd_desc *d, char *buf, size_t s)
 	return buf;
 }
 
-static int clone_one_pipe(int fd, int flags)
-{
-	char path[32];
-	int ret;
-
-	sprintf(path, "/proc/self/fd/%d", fd);
-	ret = open(path, flags);
-	if (ret < 0)
-		pr_perror("Unable to reopen the pipe %s", path);
-
-	return ret;
-}
-
 static int open_pipe(struct fd_desc *d, int *new_fd)
 {
 	struct pipe_info *peer;
@@ -73,9 +60,11 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 
 	/* rebuild peer fd */
 	list_for_each_entry(peer, &pi->pipe_list, pipe_list) {
-		peer_fd = clone_one_pipe(tmp, peer->d.flags);
-		if (peer_fd < 0)
+		peer_fd = open_proc(tmp, peer->d.flags);
+		if (peer_fd < 0) {
+			pr_perror("Unable to reopen pipe");
 			goto err_out;
+		}
 
 		peer->d.rebuild_fd = peer_fd;
 		/* All pipe peers should share the same inode */

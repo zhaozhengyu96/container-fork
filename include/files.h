@@ -176,6 +176,7 @@ extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, i
 extern int set_fd_flags(int fd, int flags);
 extern struct fd_desc *alloc_fd_desc(int type);
 extern int open_as_lfd(int pid, int fd);
+extern int open_proc(int fd, int flags);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
