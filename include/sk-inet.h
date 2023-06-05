@@ -62,10 +62,7 @@ struct inet_sk_desc {
 	 * here and convert it on restore
 	 */
 	char *ifname;
-
-	int rfd;
 	struct list_head rlist;
-
 	void *priv;
 };
 

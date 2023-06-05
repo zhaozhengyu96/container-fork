@@ -21,35 +21,18 @@
 
 static int tcp_repair_established(int fd, struct inet_sk_desc *sk)
 {
-	int ret;
 	struct libsoccr_sk *socr;
 
 	pr_info("\tTurning repair on for socket %x\n", sk->sd.ino);
-	/*
-	 * Keep the socket open in criu till the very end. In
-	 * case we close this fd after one task fd dumping and
-	 * fail we'll have to turn repair mode off
-	 */
-	sk->rfd = dup(fd);
-	if (sk->rfd < 0) {
-		pr_perror("Can't save socket fd for repair");
-		goto err1;
-	}
-
-	socr = libsoccr_pause(sk->rfd);
+	socr = libsoccr_pause(fd);
 	if (!socr)
-		goto err2;
+		return -1;
 
 	sk->priv = socr;
 	return 0;
-
-err2:
-	close(sk->rfd);
-err1:
-	return -1;
 }
 
-static int dump_tcp_conn_state(struct inet_sk_desc *sk)
+static int dump_tcp_conn_state(int fd, struct inet_sk_desc *sk)
 {
 	struct libsoccr_sk *socr = sk->priv;
 	struct libsoccr_sk_data *data = &sk->data;
@@ -66,13 +49,14 @@ static int dump_tcp_conn_state(struct inet_sk_desc *sk)
 		goto err_r;
 	}
 
+	ret = 0;
 	sk->state = data->state;
 
 	/*
 	 * TCP socket options
 	 */
 
-	if (dump_opt(sk->rfd, SOL_TCP, TCP_NODELAY, &aux))
+	if (dump_opt(fd, SOL_TCP, TCP_NODELAY, &aux))
 		goto err_opt;
 
 	if (aux) {
@@ -80,7 +64,7 @@ static int dump_tcp_conn_state(struct inet_sk_desc *sk)
 		sk->nodelay = true;
 	}
 
-	if (dump_opt(sk->rfd, SOL_TCP, TCP_CORK, &aux))
+	if (dump_opt(fd, SOL_TCP, TCP_CORK, &aux))
 		goto err_opt;
 
 	if (aux) {
@@ -122,13 +106,11 @@ int dump_one_tcp(int fd, struct inet_sk_desc *sk, struct sk_opts_entry *soe)
 	if (tcp_repair_established(fd, sk))
 		return -1;
 
-	if (dump_tcp_conn_state(sk))
+	if (dump_tcp_conn_state(fd, sk))
 		return -1;
 
-	/*
-	 * Socket is left in repair mode, so that at the end it's just
-	 * closed and the connection is silently terminated
-	 */
+	libsoccr_resume(sk->priv);
+
 	return 0;
 }
 
@@ -193,5 +175,6 @@ int restore_one_tcp(int fd, struct inet_sk_info *ii)
 		return -1;
 	}
 
+	ii->isk->priv = sk;
 	return 0;
 }

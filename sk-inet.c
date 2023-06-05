@@ -618,6 +618,15 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 			goto err;
 		}
 
+		/* if both client & server fd are restored, resume them */
+		if (d->peer->rebuild_fd >= 0) {
+			struct inet_sk_info *peer;
+
+			peer = container_of(d->peer, struct inet_sk_info, d);
+			libsoccr_resume(peer->isk->priv);
+			libsoccr_resume(isk->priv);
+		}
+
 		goto done;
 	}
 
