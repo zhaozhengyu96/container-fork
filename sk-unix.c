@@ -602,6 +602,19 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 	int sk;
 	struct unix_sk_info *ui;
 
+	/* Already rebuild by the end who wants to connect() */
+	if (d->rebuild_fd >= 0)
+		return 0;
+
+	/*
+	 * If d->peer is not prepared, we open d->peer firstly.
+	 * Also there is a weird case where a uds connect to itself,
+	 * see the bound-conn case in sockets_dgram.c, so we should
+	 * see whether `d->peer != d` to avoid infinite loop.
+	 */
+	if (d->peer && d->peer != d)
+		open_unixsk_standalone(d->peer, new_fd);
+
 	ui = container_of(d, struct unix_sk_info, d);
 
 	sk = socket(PF_UNIX, ui->usk->type, 0);
