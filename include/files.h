@@ -163,6 +163,7 @@ extern const struct fd_ops inet_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
+extern int dump_fdlink(struct fd_desc *d);
 extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int get_root_fd(int pid);
 extern int mkdirs_at(int fd, char *path);

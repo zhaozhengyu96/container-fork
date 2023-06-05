@@ -96,7 +96,6 @@ int fill_fdlink(const struct fd_desc *d, struct fd_link *link)
 	/* force covert to relative path */
 	link->name[0] = '.';
 
-
 	snprintf(t, sizeof(t), "/proc/%d/fd/%d", d->pid, d->fd);
 	len = read_fd_link(t, &link->name[1], sizeof(link->name) - 1);
 	if (len < 0) {
@@ -105,6 +104,25 @@ int fill_fdlink(const struct fd_desc *d, struct fd_link *link)
 	}
 
 	link->len = len + 1;
+
+	return 0;
+}
+
+int dump_fdlink(struct fd_desc *d)
+{
+	struct fd_link *link;
+
+	link = malloc(sizeof(*link));
+	if (!link) {
+		return -1;
+	}
+
+	if (fill_fdlink(d, link)) {
+		free(link);
+		return -1;
+	}
+
+	d->link = link;
 
 	return 0;
 }

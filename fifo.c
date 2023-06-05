@@ -14,20 +14,8 @@ struct fifo_info {
 
 static int dump_one_fifo(int lfd, struct fd_desc *d)
 {
-	struct fd_link *link;
-
-	link = malloc(sizeof(*link));
-	if (!link) {
-		return -ENOMEM;
-	}
-
 	/* get fifo path */
-	if (fill_fdlink(d, link))
-		return -1;
-
-	d->link = link;
-
-	return 0;
+	return dump_fdlink(d);
 }
 
 static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
