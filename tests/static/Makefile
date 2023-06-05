@@ -45,6 +45,7 @@ TESTS 	:= 			\
 	socket-tcp01		\
 	socket_listen		\
 	sockets_dgram		\
+	sk-unix-dgram-ghost	\
 
 
 all: $(TESTS) .gitignore
