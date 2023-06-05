@@ -44,6 +44,7 @@ TESTS 	:= 			\
 	socket-tcp		\
 	socket-tcp01		\
 	socket_listen		\
+	sockets_dgram		\
 
 
 all: $(TESTS) .gitignore
