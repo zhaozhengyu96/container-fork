@@ -628,7 +628,7 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 		return -1;
 
 	if (d->peer)
-		post_open_standalone(d, d->fd);
+		post_open_standalone(d, sk);
 
 	*new_fd = sk;
 	d->rebuild_fd = sk;
