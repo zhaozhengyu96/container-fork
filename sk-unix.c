@@ -145,7 +145,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	if (unix_resolve_name(lfd, p->id, sk, ui, p))
 		goto err;
 
-	if (ui->peer) {
+	if (sk->peer_ino) {
 		peer = (struct unix_sk_desc *)lookup_socket_ino(sk->peer_ino);
 		if ((sk->type != SOCK_DGRAM) &&
 		    (((sk->shutdown == SK_SHUTDOWN__READ) && (peer->shutdown != SK_SHUTDOWN__WRITE)) ||
