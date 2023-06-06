@@ -179,6 +179,7 @@ extern int open_as_lfd(int pid, int fd);
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 extern int flush_eventpoll_dinfo_queue(void);
+extern int post_open_inet_sk(void);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

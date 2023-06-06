@@ -34,6 +34,8 @@
 
 #define INET_ADDR_LEN 48 /* max of INET_ADDRSTRLEN and INET6_ADDRSTRLEN */
 
+static HLIST_HEAD(inet_sk_list);
+
 extern const char *tcp_state_name(unsigned int state, char *nm, size_t size);
 extern const char *socket_type_name(unsigned int type, char *nm, size_t size);
 extern const char *socket_family_name(unsigned int family, char *nm, size_t size);
@@ -460,6 +462,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 
 	sk->proto = proto;
 	sk->backlog = sk->wqlen;
+	hlist_add_head(&d->node, &inet_sk_list);
 
 	if (sk->sd.family == AF_INET6) {
 		int val;
@@ -527,45 +530,32 @@ static inline int tcp_connection(struct inet_sk_desc *sk)
 	return (sk->proto == IPPROTO_TCP && sk->dst_port);
 }
 
-static int post_open_inet_sk(struct fd_desc *d, int sk)
+/*
+ * Restore SO_REUSEADDR and SO_REUSEPORT
+ */
+int post_open_inet_sk(void)
 {
+	struct fd_desc *d;
 	struct inet_sk_info *ii;
 	struct sk_opts_entry *opts;
 	int val;
 
-	ii = container_of(d, struct inet_sk_info, d);
-	opts = &ii->isk->opts;
+	hlist_for_each_entry(d, &inet_sk_list, node) {
+		ii = container_of(d, struct inet_sk_info, d);
+		opts = &ii->isk->opts;
 
-	/*
-	 * TCP sockets are handled at the last moment
-	 * after unlocking connections.
-	 */
-	if (tcp_connection(ii->isk)) {
-		pr_debug("Schedule %d socket for repair off\n", sk);
-		BUG_ON(ii->sk_fd != -1);
-		ii->sk_fd = sk;
-		return 0;
+		/*
+		 * Kernel disables sk_reuse when exiting tcp repair mode. So,
+		 * restore the original val forcely.
+		 */
+		val = opts->reuseaddr;
+		if (restore_opt(d->rebuild_fd, SOL_SOCKET, SO_REUSEADDR, &val))
+			return -1;
+
+		val = opts->so_reuseport;
+		if (restore_opt(d->rebuild_fd, SOL_SOCKET, SO_REUSEPORT, &val))
+			return -1;
 	}
-
-	/* SO_REUSEADDR is set for all sockets */
-	if (opts->reuseaddr && opts->so_reuseport)
-		return 0;
-
-	val = opts->reuseaddr;
-	if (!val && restore_opt(sk, SOL_SOCKET, SO_REUSEADDR, &val))
-		return -1;
-
-	val = opts->so_reuseport;
-	if (!val && restore_opt(sk, SOL_SOCKET, SO_REUSEPORT, &val))
-		return -1;
-
-	val = opts->so_broadcast;
-	if (!val && restore_opt(sk, SOL_SOCKET, SO_BROADCAST, &val))
-		return -1;
-
-	val = opts->so_keepalive;
-	if (!val && restore_opt(sk, SOL_SOCKET, SO_KEEPALIVE, &val))
-		return -1;
 
 	return 0;
 }

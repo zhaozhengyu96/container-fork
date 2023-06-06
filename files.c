@@ -316,6 +316,7 @@ int rebuild_fds(void)
 			d->ops->open(d, &new_fd);
 	}
 
+	post_open_inet_sk();
 	return 0;
 }
 
