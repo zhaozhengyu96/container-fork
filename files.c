@@ -269,13 +269,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 	d->peer = NULL;
 	d->rebuild_fd = -1;
 
-	if (fd_type == FD_TYPES__UNIXSK) {
-		struct fd_desc *p = find_unix_peer(d);
-		if (p) {
-			p->peer = d;
-			d->peer = p;
-		}
-	} else if (fd_type == FD_TYPES__INETSK) {
+	if (fd_type == FD_TYPES__INETSK) {
 		struct fd_desc *p = find_inet_peer(d);
 		if (p) {
 			p->peer = d;

@@ -651,6 +651,19 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 static int open_unix_sk(struct fd_desc *d, int *new_fd)
 {
 	int ret;
+	struct unix_sk_info *ui;
+
+	/* FXIME: It’s better to find unix peer at pre-fork stage. */
+	d->peer = find_unix_peer(d);
+	if (d->peer) {
+		ui = container_of(d->peer, struct unix_sk_info, d);
+		/*
+		 * For SOCK_DGRAM type uds, only the one calling connect() has peer,
+		 * in other words, it's asymmetrical.
+		 */
+		if (ui->usk->peer_ino)
+			d->peer->peer = d;
+	}
 
 	if (switch_netns(udat.netns_fd))
 		return -1;
