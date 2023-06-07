@@ -543,6 +543,16 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 	if (ui->usk->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd))
 		return -1;
 
+	/*
+	 * In case if there exist any file with same name
+	 * just remove it.
+	 */
+	ret = access(ui->usk->name, F_OK);
+	if (!ret) {
+		if (unlinkat(AT_FDCWD, ui->usk->name, 0))
+			return -1;
+	}
+
 	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
 	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
 	if (ret == 0)
