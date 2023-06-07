@@ -8,35 +8,9 @@
 #include <compel/plugins/plugin-fds.h>
 #include <compel/cmd.h>
 
-/*
- * cloning flags: (copy from linux kernel)
- */
-#define CSIGNAL         0x000000ff      /* signal mask to be sent at exit */
-#define CLONE_VM        0x00000100      /* set if VM shared between processes */
-#define CLONE_FS        0x00000200      /* set if fs info shared between processes */
-#define CLONE_FILES     0x00000400      /* set if open files shared between processes */
-#define CLONE_SIGHAND   0x00000800      /* set if signal handlers and blocked signals shared */
-#define CLONE_PIDFD     0x00001000      /* set if a pidfd should be placed in parent */
-#define CLONE_PTRACE    0x00002000      /* set if we want to let tracing continue on the child too */
-#define CLONE_VFORK     0x00004000      /* set if the parent wants the child to wake it up on mm_release */
-#define CLONE_PARENT    0x00008000      /* set if we want to have the same parent as the cloner */
-#define CLONE_THREAD    0x00010000      /* Same thread group? */
-#define CLONE_NEWNS     0x00020000      /* New mount namespace group */
-#define CLONE_SYSVSEM   0x00040000      /* share system V SEM_UNDO semantics */
-#define CLONE_SETTLS    0x00080000      /* create a new TLS for the child */
-#define CLONE_PARENT_SETTID     0x00100000      /* set the TID in the parent */
-#define CLONE_CHILD_CLEARTID    0x00200000      /* clear the TID in the child */
-#define CLONE_DETACHED          0x00400000      /* Unused, ignored */
-#define CLONE_UNTRACED          0x00800000      /* set if the tracing process can't force CLONE_PTRACE on this clone */
-#define CLONE_CHILD_SETTID      0x01000000      /* set the TID in the child */
-#define CLONE_NEWCGROUP         0x02000000      /* New cgroup namespace */
-#define CLONE_NEWUTS            0x04000000      /* New utsname namespace */
-#define CLONE_NEWIPC            0x08000000      /* New ipc namespace */
-#define CLONE_NEWUSER           0x10000000      /* New user namespace */
-#define CLONE_NEWPID            0x20000000      /* New pid namespace */
-#define CLONE_NEWNET            0x40000000      /* New network namespace */
-#define CLONE_IO                0x80000000      /* Clone io context */
-
+#define pr_err(fmt, ...)   print_on_level(1, fmt, ##__VA_ARGS__)
+#define pr_info(fmt, ...)  print_on_level(3, fmt, ##__VA_ARGS__)
+#define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
 /* Clone and personalize thread */
 #define PR_PERSONALIZED_CLONE           1000
@@ -44,7 +18,6 @@
 #define PR_ISOLATE_FD                   1001
 /* Change parent for process */
 #define PR_REPARENT                     1002
-
 
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
@@ -85,7 +58,6 @@ struct linux_dirent {
 /*
  * Global data
  */
-
 int initialized = 0;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
@@ -130,11 +102,10 @@ static int replace_fd_handle(struct replace_args *args)
 
 	tsock = parasite_get_rpc_sock();
 	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
-	print_on_level(COMPEL_LOG_DEBUG, "nr_fds = %d, tsock = %d\n", args->nr_fds, tsock);
+	pr_debug("nr_fds = %d, tsock = %d\n", args->nr_fds, tsock);
 
 	for(i = 0; i < args->nr_fds; i++) {
-		print_on_level(COMPEL_LOG_DEBUG, "new_fd = %d, old_fd = %d\n",
-				new_fd[i], args->dst_fds[i]);
+		pr_debug("new_fd = %d, old_fd = %d\n", new_fd[i], args->dst_fds[i]);
 		replace_one_fd(new_fd[i], args->dst_fds[i]);
 	}
 
@@ -157,8 +128,23 @@ static int fix_epoll_handle(struct epoll_args *args)
 	return 0;
 }
 
+static int attach_cgroups(int pid)
+{
+	int fd;
+	char buf[32], *s;
+	int size;
+
+	/* TODO: attach to the cgroup of target pid */
+	size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
+	fd = sys_open("/sys/fs/cgroup/cpu/default/busybox/cgroup.procs", O_RDWR, 0);
+	sys_write(fd, s, size);
+	sys_close(fd);
+
+	return 0;
+}
+
 /* copy code from libcrun_join_process() of crun */
-static __used int join_namespaces(int pid)
+static int join_namespaces(int pid)
 {
 	int i, ret;
 	char path[256];
@@ -169,7 +155,7 @@ static __used int join_namespaces(int pid)
 		std_sprintf(path, "/proc/%d/ns/%s", pid, namespaces[i].ns_file);
 		fds[i] = sys_open(path, O_RDONLY, 0);
 		if (fds[i] < 0) {
-			print_on_level(COMPEL_LOG_ERROR, "open %s fail\n", path);
+			pr_err("open %s fail\n", path);
 			return -1;
 		}
 	}
@@ -188,19 +174,17 @@ static __used int join_namespaces(int pid)
 		if (ret == 0)
 			fds_joined[i] = 1;
 		sys_close(fds[i]);
-		print_on_level(COMPEL_LOG_DEBUG, "fds_joned[%d] = %d\n", i, fds_joined[i]);
+		pr_debug("fds_joned[%d] = %d\n", i, fds_joined[i]);
 	}
 
+	/* TODO: sys_setsid() */
 
-	// sys_setsid()
-
-	/* We need to fork once again to join the PID namespace.  */
+	/* fork once again to join the PID namespace */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 	if (pid) {
-		/* Just return the PID to the parent helper and exit.  */
 		sys_exit(0);
 	} else {
-		/* Inside the grandchild process. The real process used for the container. */
+		/* Inside the grandchild process. The real process used for container. */
 	}
 
 	return 0;
@@ -224,14 +208,14 @@ static int get_threads(int pid)
 	std_sprintf(path, "/proc/%d/task", pid);
 	fd = sys_open(path, O_RDONLY, 0);
 	if (fd < 0) {
-		print_on_level(COMPEL_LOG_ERROR, "open %s fail, err = %d\n", path, fd);
+		pr_err("open %s fail, err = %d\n", path, fd);
 		return -1;
 	}
 
 	for (;;) {
 		nread = sys_getdents(fd, (struct linux_dirent *)buf, BUF_SIZE);
 		if (nread == -1) {
-			print_on_level(COMPEL_LOG_ERROR, "getdents of %s fail\n", path);
+			pr_err("getdents of %s fail\n", path);
 			sys_close(fd);
 			return -1;
 		}
@@ -259,21 +243,17 @@ static int get_threads(int pid)
 	return 0;
 }
 
-
-static int __used clone_threads(void)
+static int clone_threads(void)
 {
 	int i;
 	long tid = 0;
 	long err;
 
-	/* pidfd is inherited from parent */
+	/* pidfd is inherited from parent, can across different pidns */
 	for (i = 0; i < nr; i++) {
-		/*
-		 * The grandchild process and the template process in different
-		 * pidns, using pidfd to cross pidns
-		 */
 		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), pidfd, 0);
-		print_on_level(COMPEL_LOG_DEBUG, "personalized clone: input tid = %d, return tid = %ld, err = %ld\n", threads[i], tid, err);
+		pr_debug("personalized clone: input tid = %d, new tid = %ld, err = %ld\n",
+				threads[i], tid, err);
 	}
 
 	sys_close(pidfd);
@@ -289,7 +269,6 @@ static int fork_handle(struct fork_args *args)
 	futex_set(&args->notify, 0);
 	dst_ppid = args->dst_ppid;
 	dst_nspid = args->dst_nspid;
-	print_on_level(COMPEL_LOG_DEBUG, "dst_ppid = %d\n", dst_ppid);
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -298,27 +277,12 @@ static int fork_handle(struct fork_args *args)
 	 * is too small, will slow down self.
 	 */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
-
 	if (!pid) {
-		// TODO:
-		// fix named fd
-		// call post fork handle (call by runtime-agent???)
-
-		int fd;
-		char buf[32], *s;
-		int size;
-
-		// attach cgroup
-		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
-		fd = sys_open("/sys/fs/cgroup/cpu/default/busybox/cgroup.procs", O_RDWR, 0);
-		sys_write(fd, s, size);
-		sys_close(fd);
-
+		attach_cgroups(dst_nspid);
 		join_namespaces(dst_nspid);
 		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 
 		/* only grandchild reach here */
-		print_on_level(COMPEL_LOG_DEBUG, "grandchild pid = %ld\n", sys_getpid());
 		clone_threads();
 
 		/* set childgrand pid */
@@ -328,13 +292,15 @@ static int fork_handle(struct fork_args *args)
 		return RETURN_FROM_CHILD;
 	} else {
 		int status;
+
+		/* wait for child exit */
 		if (sys_wait4(pid, &status, 0, NULL) == -ECHILD) {
-			print_on_level(COMPEL_LOG_DEBUG, "sys_wait4 error in waiting process:  %d\n", pid);
+			pr_err("sys_wait4 error in waiting process:  %d\n", pid);
 		}
 
-		/* wait for grandchild */
+		/* wait for grandchild ready */
 		futex_wait_while(&args->notify, 0);
-		print_on_level(COMPEL_LOG_DEBUG, "get grandchild pid = %d\n", args->child_pid);
+		pr_debug("get grandchild pid = %d\n", args->child_pid);
 	}
 
 	return 0;
@@ -355,10 +321,10 @@ int parasite_daemon_cmd(int cmd, void *args)
 		get_threads(pid);
 		pidfd = sys_pidfd_open(pid, 0);
 		if (pidfd < 0) {
-			print_on_level(COMPEL_LOG_ERROR, "open pidfd %d fail, err = %d\n",
-					pid, pidfd);
+			pr_err("open pidfd %d fail, err = %d\n", pid, pidfd);
 			return -1;
 		}
+
 		initialized = 1;
 	}
 
