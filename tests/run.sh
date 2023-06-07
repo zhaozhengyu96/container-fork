@@ -62,10 +62,10 @@ create_container() {
 	cd $testdir
 	mkdir forked_container
 	cd forked_container
-	mkdir upper work rootfs
+	mkdir work rootfs
+	cp -r $testdir/template_container/upper $testdir/forked_container/
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/forked_config.json config.json
-	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d forked
 
 	# show containers
