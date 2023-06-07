@@ -1,10 +1,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
-
 #include <linux/limits.h>
 #include <linux/major.h>
-
 #include <sys/types.h>
 #include <sys/prctl.h>
 #include <sys/mman.h>
@@ -14,39 +12,9 @@
 #include <stdlib.h>
 #include <sys/vfs.h>
 
-//#include "types.h"
 #include "files.h"
-//#include "file-ids.h"
-//#include "files-reg.h"
-//#include "file-lock.h"
 #include "common/list.h"
-//#include "rst-malloc.h"
-//#include "util-pie.h"
 #include "common/lock.h"
-//#include "sockets.h"
-//#include "pstree.h"
-//#include "tty.h"
-//#include "pipes.h"
-//#include "fifo.h"
-//#include "eventfd.h"
-//#include "eventpoll.h"
-//#include "fsnotify.h"
-//#include "sk-packet.h"
-//#include "mount.h"
-//#include "signalfd.h"
-//#include "memfd.h"
-//#include "namespaces.h"
-//#include "tun.h"
-//#include "timerfd.h"
-//#include "fs-magic.h"
-//#include "fdinfo.h"
-//#include "parasite.h"
-//#include "parasite-syscall.h"
-//#include "string.h"
-//#include "kerndat.h"
-//#include "bpfmap.h"
-
-//#include "util.h"
 #include "pr.h"
 #include "common/xmalloc.h"
 #include "spy.h"
@@ -341,49 +309,6 @@ void close_rebuild_fds(void)
 		close(d->rebuild_fd);
 		d->rebuild_fd = -1;
 	}
-}
-
-static int dump_one_file(int lfd, struct fd_desc *d)
-{
-	if (d)
-		d->ops->dump(lfd, d);
-	return 0;
-}
-
-int dump_task_files_seized(struct parasite_ctl *ctl, struct drain_args *dfds)
-{
-	int *lfds = NULL;
-	int i, ret = -1;
-	int off, nr_fds = min((int)PARASITE_MAX_FDS, dfds->nr_fds);
-	int pid;
-
-	lfds = xmalloc(nr_fds * sizeof(int));
-	if (!lfds)
-		goto err;
-
-	ret = 0; /* Don't fail if nr_fds == 0 */
-	for (off = 0; ret == 0 && off < dfds->nr_fds; off += nr_fds) {
-		if (nr_fds + off > dfds->nr_fds)
-			nr_fds = dfds->nr_fds - off;
-
-		ret = drain_fds_seized(ctl, dfds, nr_fds, off, lfds);
-		if (ret)
-			goto err;
-
-		for (i = 0; i < nr_fds; i++) {
-			/* FIXME: fill the right fd_desc arg */
-			ret = dump_one_file(lfds[i], NULL);
-			if (ret)
-				break;
-		}
-
-		for (i = 0; i < nr_fds; i++)
-			close(lfds[i]);
-	}
-
-err:
-	xfree(lfds);
-	return ret;
 }
 
 #define SETFL_MASK (O_APPEND | O_ASYNC | O_NONBLOCK | O_NDELAY | O_DIRECT | O_NOATIME)

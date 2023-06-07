@@ -103,16 +103,6 @@ void parasite_cleanup(void)
 {
 }
 
-static int drain_fds_handle(struct drain_args *args)
-{
-	int ret, tsock;
-
-	tsock = parasite_get_rpc_sock();
-	ret = send_fds(tsock, NULL, 0, args->fds, args->nr_fds, NULL, 0);
-
-	return ret;
-}
-
 /* replace dst_fd with src_fd */
 static int replace_one_fd(int src_fd, int dst_fd)
 {
@@ -373,9 +363,6 @@ int parasite_daemon_cmd(int cmd, void *args)
 	}
 
 	switch (cmd) {
-		case PARASITE_CMD_DRAIN_FDS:
-			ret = drain_fds_handle(args);
-			break;
 		case PARASITE_CMD_FORK:
 			ret = fork_handle(args);
 			break;
