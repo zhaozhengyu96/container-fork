@@ -13,11 +13,14 @@
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
 /* Clone and personalize thread */
-#define PR_PERSONALIZED_CLONE           1000
+#define PR_PERSONALIZED_CLONE		1000
 /* Isolation eventfd & epollfd during fork */
-#define PR_ISOLATE_FD                   1001
+#define PR_ISOLATE_FD			1001
 /* Change parent for process */
-#define PR_REPARENT                     1002
+#define PR_REPARENT			1002
+/* Post fork callback info */
+#define PR_SET_POST_FORK_CB		1003
+#define PR_GET_POST_FORK_CB		1004
 
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
@@ -126,6 +129,25 @@ static int fix_epoll_handle(struct epoll_args *args)
 	}
 
 	return 0;
+}
+
+static int post_fork_callback(void)
+{
+	int (*cb)(void *);
+	void *arg;
+	int err;
+
+	err = sys_prctl(PR_GET_POST_FORK_CB, (unsigned long)&cb,
+			(unsigned long)&arg, 0, 0);
+	if (err) {
+		pr_err("get post fork call back fail\n");
+		return -1;
+	}
+
+	if (cb)
+		err = cb(arg);
+
+	return err;
 }
 
 static int attach_cgroups(int pid)
@@ -339,6 +361,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 			ret = fix_epoll_handle(args);
 			break;
 		case PARASITE_CMD_DONE:
+			post_fork_callback();
 			ret = RETURN_FROM_CHILD;
 			break;
 		default:

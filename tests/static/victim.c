@@ -2,19 +2,24 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdlib.h>
 #include <errno.h>
-
 #include <netdb.h>
 #include <netinet/in.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <sys/socket.h>
 #include <sys/types.h>
-#include <unistd.h> // read(), write(), close()
+
 #define MAX 80
 #define PORT 11111
 #define INNER_PORT 11112
 #define SA struct sockaddr
+
+/* Post fork callback info */
+#define PR_SET_POST_FORK_CB		1003
+#define PR_GET_POST_FORK_CB		1004
 
 static void *udp_server(void *args)
 {
@@ -184,9 +189,10 @@ static void *tcp_client(void *args)
 	printf("TCP client exit\n");
 }
 
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <unistd.h>
+static int post_fork_cb(void *arg)
+{
+	printf("Hi, I'm post_fork_cb of pid %d\n", getpid());
+}
 
 int main(int argc, char **argv)
 {
@@ -194,6 +200,9 @@ int main(int argc, char **argv)
 	pid_t pid;
 	int fd[2];
 	int sv[2];
+
+	/* register post fork callback */
+	prctl(PR_SET_POST_FORK_CB, &post_fork_cb, 0, 0, 0);
 
 	pthread_create(&tid, NULL, udp_server, NULL);
 	usleep(100000);
