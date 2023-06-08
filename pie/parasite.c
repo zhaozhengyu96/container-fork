@@ -27,11 +27,33 @@
 #define BUF_SIZE			1024
 
 
+struct cgroup_v1_subsys {
+	const char *subsys;
+};
+
+static struct cgroup_v1_subsys cgroup_v1[] = {
+	{ "memory" },
+	{ "cpuset" },
+	{ "pids" },
+	{ "freezer" },
+	{ "devices" },
+	{ "net_cls" },
+	{ "net_prio" },
+	{ "cpu" },
+	{ "cpuacct" },
+	{ "perf_event" },
+	{ "hugetlb" },
+	{ "blkio" },
+	{ "systemd" },
+	{ NULL },
+};
+
+
 /* copy from crun */
 struct linux_namespace_s {
-  const char *name;
-  const char *ns_file;
-  int value;
+	const char *name;
+	const char *ns_file;
+	int value;
 };
 
 static struct linux_namespace_s namespaces[] = {
@@ -150,17 +172,52 @@ static int post_fork_callback(void)
 	return err;
 }
 
+/* TODO: add support for cgroup v2 */
 static int attach_cgroups(int pid)
 {
-	int fd;
-	char buf[32], *s;
-	int size;
+	char content[256];
+	char buf[256 + 32];
+	char *name = NULL;
+	char *s;
+	int i, fd, size;
 
-	/* TODO: attach to the cgroup of target pid */
-	size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
-	fd = sys_open("/sys/fs/cgroup/cpu/default/busybox/cgroup.procs", O_RDWR, 0);
-	sys_write(fd, s, size);
-	sys_close(fd);
+	std_sprintf(buf, "/proc/%d/cgroup", pid);
+	fd = sys_open(buf, O_RDONLY, 0);
+	sys_read(fd, content, sizeof(content));
+
+	/*
+	 * Typical output (':' is a separator here)
+	 * 4:cpu,cpuacct:/
+	 * 2:name=systemd:/user.slice/user-1000.slice/session-1.scope
+	 */
+	for (i = 0; i < sizeof(content); i++) {
+		if (content[i] == '/') {
+			name = content + i;
+			break;
+		}
+	}
+
+	/* find the first endline */
+	while (i < sizeof(content)) {
+		if (content[++i] == '\n') {
+			content[i] = '\0';
+			break;
+		}
+	}
+
+	if (i >= sizeof(content)) {
+		pr_err("cgroup path is too long!\n");
+		return -1;
+	}
+
+	for (i = 0; cgroup_v1[i].subsys; i++) {
+		std_sprintf(buf, "/sys/fs/cgroup/%s/%s/cgroup.procs",
+			    cgroup_v1[i].subsys, name);
+		fd = sys_open(buf, O_RDWR, 0);
+		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
+		sys_write(fd, s, size);
+		sys_close(fd);
+	}
 
 	return 0;
 }
