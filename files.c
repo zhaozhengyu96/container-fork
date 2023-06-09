@@ -20,6 +20,7 @@
 #include "spy.h"
 #include "common/bug.h"
 #include "sockets.h"
+#include "compel/cmd.h"
 
 #ifndef S_IRWXUGO
 #define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
@@ -160,6 +161,70 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 
 	fclose(f);
 	return 0;
+}
+
+static int cap_parse(char *str, unsigned int *res)
+{
+	int i, ret;
+
+	for (i = 0; i < PROC_CAP_SIZE; i++) {
+		ret = sscanf(str, "%08x", &res[PROC_CAP_SIZE - 1 - i]);
+		if (ret != 1)
+			return -1;
+		str += 8;
+	}
+
+	return 0;
+}
+
+int parse_capability(int pid, capability_t *c)
+{
+	FILE *f;
+	int ret = -1;
+	char buf[256];
+
+	sprintf(buf, "/proc/%d/status", pid);
+	f = fopen(buf, "r");
+	if (!f) {
+		pr_err("Unable to open proc status file\n");
+		return -1;
+	}
+
+	while (fgets(buf, sizeof(buf), f)) {
+		if (!strncmp(buf, "CapInh:", 7)) {
+			if (cap_parse(buf + 8, c->cap_inh))
+				goto err_parse;
+			continue;
+		}
+
+		if (!strncmp(buf, "CapEff:", 7)) {
+			if (cap_parse(buf + 8, c->cap_eff))
+				goto err_parse;
+			continue;
+		}
+
+		if (!strncmp(buf, "CapPrm:", 7)) {
+			if (cap_parse(buf + 8, c->cap_prm))
+				goto err_parse;
+			continue;
+		}
+
+		if (!strncmp(buf, "CapBnd:", 7)) {
+			if (cap_parse(buf + 8, c->cap_bnd))
+				goto err_parse;
+			/* the last one */
+			break;
+		}
+	}
+
+	ret = 0;
+
+ err_parse:
+	if (ret)
+		pr_err("Error parsing proc status file\n");
+
+	fclose(f);
+	return ret;
 }
 
 int get_root_fd(int pid)

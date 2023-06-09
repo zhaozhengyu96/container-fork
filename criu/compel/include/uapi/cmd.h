@@ -9,10 +9,19 @@
 #define PARASITE_CMD_FIX_EPOLL		PARASITE_USER_CMDS + 3
 #define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 4
 
+#define PROC_CAP_SIZE			2
+
 typedef struct {
 	futex_t kick_parent;
 	futex_t kick_child;
 } common_t;
+
+typedef struct {
+	uint32_t cap_inh[PROC_CAP_SIZE];
+	uint32_t cap_prm[PROC_CAP_SIZE];
+	uint32_t cap_eff[PROC_CAP_SIZE];
+	uint32_t cap_bnd[PROC_CAP_SIZE];
+} capability_t;
 
 struct fork_args {
 	common_t common;
