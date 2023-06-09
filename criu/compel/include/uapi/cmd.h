@@ -28,6 +28,7 @@ struct fork_args {
 	int dst_ppid;
 	int dst_nspid;
 	futex_t notify;
+	capability_t c;
 	int child_pid;
 };
 

@@ -2,6 +2,8 @@
 #include <sys/types.h>
 #include <fcntl.h>
 #include <sys/epoll.h>
+#include <sys/prctl.h>
+#include <linux/capability.h>
 
 #include <compel/plugins/std.h>
 #include <compel/infect-rpc.h>
@@ -322,6 +324,54 @@ static int get_threads(int pid)
 	return 0;
 }
 
+static int drop_capability(capability_t *c)
+{
+	int b, i, ret;
+	struct cap_header hdr;
+	struct cap_data data[PROC_CAP_SIZE];
+
+	/*
+	 * Fourth -- trim bset. This can only be done while
+	 * having the CAP_SETPCAP capability.
+	 */
+	for (b = 0; b < PROC_CAP_SIZE; b++) {
+		for (i = 0; i < 32; i++) {
+			if (b * 32 + i > CAP_LAST_CAP)
+				break;
+			if (c->cap_bnd[b] & (1 << i))
+				/* already set */
+				continue;
+			ret = sys_prctl(PR_CAPBSET_DROP, i + b * 32, 0, 0, 0);
+			if (ret) {
+				pr_err("Unable to drop capability %d: %d\n", i + b * 32, ret);
+				return -1;
+			}
+		}
+	}
+
+	/*
+	 * Fifth -- restore caps. Nothing but cap bits are changed
+	 * at this stage, so just do it.
+	 */
+
+	hdr.version = _LINUX_CAPABILITY_VERSION_3;
+	hdr.pid = 0;
+
+	for (i = 0; i < PROC_CAP_SIZE; i++) {
+		data[i].eff = c->cap_eff[i];
+		data[i].prm = c->cap_prm[i];
+		data[i].inh = c->cap_inh[i];
+	}
+
+	ret = sys_capset(&hdr, data);
+	if (ret) {
+		pr_err("Unable to restore capabilities: %d\n", ret);
+		return -1;
+	}
+
+	return 0;
+}
+
 static int clone_threads(void)
 {
 	int i;
@@ -359,9 +409,12 @@ static int fork_handle(struct fork_args *args)
 	if (!pid) {
 		attach_cgroups(dst_nspid);
 		join_namespaces(dst_nspid);
-		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 
 		/* only grandchild reach here */
+		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
+
+		/* Capability is per-thread feature, drop it before clone threads */
+		drop_capability(&args->c);
 		clone_threads();
 
 		/* set childgrand pid */

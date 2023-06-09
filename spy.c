@@ -125,13 +125,15 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_nspid)
+static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid,
+			    int dst_nspid, capability_t *c)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
 	args->dst_ppid = dst_ppid;
 	args->dst_nspid = dst_nspid;
+	memcpy(&args->c, c, sizeof(*c));
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
@@ -319,12 +321,14 @@ int do_fork(int tpid, int dst_ppid)
 {
 	int p;
 	int i = -1;
+	capability_t c;
 
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
 
 	/* setup log for libsoccr */
 	libsoccr_set_log(10, print_soccr_vmsg);
+	parse_capability(dst_ppid, &c);
 	rebuild_fds();
 
 	for_each_pid(p) {
@@ -337,7 +341,7 @@ int do_fork(int tpid, int dst_ppid)
 			continue;
 
 		parent = get_peer_pid(get_ppid(p));
-		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid);
+		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid, &c);
 		add_pid_pair_hash(p, child_pid);
 	}
 
