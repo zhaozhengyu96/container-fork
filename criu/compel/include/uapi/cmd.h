@@ -57,4 +57,14 @@ struct epoll_args {
 	tfd_entry_t e[0];
 };
 
+typedef struct {
+	uint64_t start;
+	uint64_t end;
+	uint64_t pgoff;
+	int prot;
+	int flags;
+	int fd;
+	uint32_t status;
+} vma_entry_t;
+
 #endif /* __CMD_H__ */

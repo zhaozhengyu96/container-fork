@@ -27,6 +27,7 @@ OBJS 		:=		\
 		eventfd.o 	\
 		eventpoll.o	\
 		memfd.o 	\
+		memory.o 	\
 		kerndat.o
 
 

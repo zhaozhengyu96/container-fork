@@ -10,6 +10,7 @@
 #include "kerndat.h"
 #include "sockets.h"
 #include "pstree.h"
+#include "memory.h"
 #include "spy.h"
 
 extern void fdtree_init(void);
@@ -49,6 +50,7 @@ static void pre_fork(int tpid)
 	init_pstree(tpid);
 	collect_sockets();
 	fdtree_init();
+	collect_mappings();
 	infect_pstree();
 }
 

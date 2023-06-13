@@ -1,0 +1,469 @@
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/mman.h>
+#include <stdbool.h>
+#include <dirent.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+
+#include "pr.h"
+#include "common/list.h"
+#include "common/bug.h"
+#include "compel/cmd.h"
+#include "kerndat.h"
+#include "memory.h"
+#include "pstree.h"
+#include "int.h"
+
+struct vm_area_list {
+	struct list_head h;
+	unsigned int nr;
+};
+
+struct vm_area_list *vml_array;
+
+struct vma_area {
+	vma_entry_t e;
+	struct list_head list;
+	int (*vm_open)(int pid, struct vma_area *vma);
+	struct stat *vmst;
+	uint64_t madv; /* madvise flags bitmap */
+	uint32_t fdflags; /* file status flags */
+	int vm_socket_id;
+	int shmid;
+};
+
+struct vma_file_info {
+	int dev_maj;
+	int dev_min;
+	unsigned long ino;
+	struct vma_area *vma;
+};
+
+#define DEVZERO (makedev(1, 5))
+
+static inline int is_anon_shmem_map(dev_t dev)
+{
+	return kdat.shmem_dev == dev;
+}
+
+static struct vma_area *alloc_vma_area(void)
+{
+	struct vma_area *p;
+
+	p = calloc(1, sizeof(*p));
+	if (p)
+		p->e.fd = -1;
+
+	return p;
+}
+
+static void __parse_vmflags(char *buf, u32 *flags, u64 *madv, int *io_pf)
+{
+	char *tok;
+
+	if (!buf[0])
+		return;
+
+	tok = strtok(buf, " \n");
+	if (!tok)
+		return;
+
+#define _vmflag_match(_t, _s) (_t[0] == _s[0] && _t[1] == _s[1])
+
+	do {
+		/* mmap() block */
+		if (_vmflag_match(tok, "gd"))
+			*flags |= MAP_GROWSDOWN;
+		else if (_vmflag_match(tok, "lo"))
+			*flags |= MAP_LOCKED;
+		else if (_vmflag_match(tok, "nr"))
+			*flags |= MAP_NORESERVE;
+		else if (_vmflag_match(tok, "ht"))
+			*flags |= MAP_HUGETLB;
+
+		/* madvise() block */
+		if (_vmflag_match(tok, "sr"))
+			*madv |= (1ul << MADV_SEQUENTIAL);
+		else if (_vmflag_match(tok, "rr"))
+			*madv |= (1ul << MADV_RANDOM);
+		else if (_vmflag_match(tok, "dc"))
+			*madv |= (1ul << MADV_DONTFORK);
+		else if (_vmflag_match(tok, "dd"))
+			*madv |= (1ul << MADV_DONTDUMP);
+		else if (_vmflag_match(tok, "mg"))
+			*madv |= (1ul << MADV_MERGEABLE);
+		else if (_vmflag_match(tok, "hg"))
+			*madv |= (1ul << MADV_HUGEPAGE);
+		else if (_vmflag_match(tok, "nh"))
+			*madv |= (1ul << MADV_NOHUGEPAGE);
+
+		/* vmsplice doesn't work for VM_IO and VM_PFNMAP mappings. */
+		if (_vmflag_match(tok, "io") || _vmflag_match(tok, "pf"))
+			*io_pf = 1;
+
+		/*
+		 * Anything else is just ignored.
+		 */
+	} while ((tok = strtok(NULL, " \n")));
+
+#undef _vmflag_match
+}
+
+static void parse_vma_vmflags(char *buf, struct vma_area *vma_area)
+{
+	int io_pf = 0;
+
+	__parse_vmflags(buf, &vma_area->e.flags, &vma_area->madv, &io_pf);
+
+	/*
+	 * vmsplice doesn't work for VM_IO and VM_PFNMAP mappings, the
+	 * only exception is VVAR area that mapped by the kernel as
+	 * VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP
+	 */
+	if (io_pf && !(vma_area->e.status & VMA_AREA_VVAR) &&
+	    !(vma_area->e.status & VMA_FILE_SHARED))
+		vma_area->e.status |= VMA_UNSUPP;
+}
+
+static int vma_get_mapfile_flags(struct vma_area *vma, DIR *mfd, char *path)
+{
+	struct stat stat;
+
+	if (fstatat(dirfd(mfd), path, &stat, AT_SYMLINK_NOFOLLOW) < 0) {
+		if (errno == ENOENT) {
+			/* Just mapping w/o map_files link */
+			return 0;
+		}
+		pr_perror("Failed fstatat on map 0x%llx", vma->e.start);
+		return -1;
+	}
+
+	switch (stat.st_mode & 0600) {
+	case 0200:
+		vma->fdflags = O_WRONLY;
+		break;
+	case 0400:
+		vma->fdflags = O_RDONLY;
+		break;
+	case 0600:
+		vma->fdflags = O_RDWR;
+		break;
+	}
+	return 0;
+
+}
+
+static int vma_stat(struct vma_area *vma, int fd)
+{
+	vma->vmst = malloc(sizeof(struct stat));
+	if (!vma->vmst)
+		return -1;
+
+	if (fstat(fd, vma->vmst) < 0) {
+		pr_perror("Failed fstat on map 0x%lx", vma->e.start);
+		return -1;
+	}
+
+	return 0;
+}
+
+static int vma_get_mapfile(const char *fname, struct vma_area *vma, DIR *mfd,
+			   struct vma_file_info *vfi, int *vm_file_fd)
+{
+	char path[32];
+	int flags;
+
+	snprintf(path, sizeof(path), "%lx-%lx", vma->e.start, vma->e.end);
+	if (vma_get_mapfile_flags(vma, mfd, path))
+		return -1;
+
+	/*
+	 * Note that we "open" it in dumper process space
+	 * so later we might refer to it via /proc/self/fd/vm_file_fd
+	 * if needed.
+	 */
+	flags = O_PATH;
+	if (vfi->dev_maj == 0)
+		/*
+		 * Opening with O_PATH omits calling kernel ->open
+		 * method, thus for some special files their type
+		 * detection might be broken. Thus we open those with
+		 * the O_RDONLY to potentially get ENXIO and check
+		 * it below.
+		 */
+		flags = O_RDONLY;
+
+	*vm_file_fd = openat(dirfd(mfd), path, flags);
+	if (*vm_file_fd < 0) {
+		if (errno == ENOENT)
+			/* Just mapping w/o map_files link */
+			return 0;
+
+		if (errno == ENXIO) {
+			struct stat buf;
+
+			if (fstatat(dirfd(mfd), path, &buf, 0))
+				return -1;
+
+			if (S_ISSOCK(buf.st_mode)) {
+				pr_info("Found socket mapping 0x%lx\n", vma->e.start);
+				vma->vm_socket_id = buf.st_ino;
+				vma->e.status |= VMA_AREA_SOCKET | VMA_AREA_REGULAR;
+				return 0;
+			}
+
+			pr_err("Unknown shit %o (%s)\n", buf.st_mode, fname);
+			return -1;
+		}
+
+		pr_perror("Can't open map_files");
+		return -1;
+	}
+
+	return vma_stat(vma, *vm_file_fd);
+}
+
+static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_path,
+		      DIR *map_files_dir, struct vma_file_info *vfi)
+{
+	int vm_file_fd = -1;
+	int ret = -1;
+
+	if (vma_get_mapfile(file_path, vma_area, map_files_dir, vfi, &vm_file_fd)) {
+		pr_perror("Can't open %d's mapfile link 0x%lx", pid, vma_area->e.start);
+		return -1;
+	}
+
+	/* TODO: support no-file-based memory mappings */
+
+	if (vm_file_fd >= 0) {
+		struct stat *st_buf = vma_area->vmst;
+
+		if (S_ISREG(st_buf->st_mode))
+			/* regular file mapping -- supported */;
+		else if (S_ISCHR(st_buf->st_mode) && (st_buf->st_rdev == DEVZERO))
+			/* devzero mapping -- also makes sense */;
+		else {
+			pr_err("Can't handle non-regular mapping on %d's map 0x%lx\n", pid, vma_area->e.start);
+			goto err;
+		}
+
+		if (is_anon_shmem_map(st_buf->st_dev) && !strncmp(file_path, "/SYSV", 5)) {
+			pr_err("SYSVIPC is not supported, path: %s\n", file_path);
+			goto err;
+		} else {
+			if (is_anon_shmem_map(st_buf->st_dev))
+				vma_area->e.status |= VMA_AREA_MEMFD;
+
+			if (vma_area->e.flags & MAP_PRIVATE)
+				vma_area->e.status |= VMA_FILE_PRIVATE;
+			else
+				vma_area->e.status |= VMA_FILE_SHARED;
+		}
+	}
+
+	ret = 0;
+err:
+	if (vm_file_fd > -1)
+		close(vm_file_fd);
+	return ret;
+}
+
+/* check the @line starts with "%lx-%lx" format */
+static bool __is_vma_range_fmt(char *line)
+{
+#define ____is_vma_addr_char(__c) (((__c) <= '9' && (__c) >= '0') || ((__c) <= 'f' && (__c) >= 'a'))
+
+	while (*line && ____is_vma_addr_char(*line))
+		line++;
+
+	if (*line++ != '-')
+		return false;
+
+	while (*line && ____is_vma_addr_char(*line))
+		line++;
+
+	if (*line++ != ' ')
+		return false;
+
+	return true;
+#undef ____is_vma_addr_char
+}
+
+int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
+{
+#define STR_SIZE 256
+	struct vma_area *vma_area = NULL;
+	unsigned long start, end, pgoff;
+	DIR *map_files_dir = NULL;
+	struct vma_file_info vfi;
+	char str[STR_SIZE];
+	char r, w, x, s;
+	char path[32];
+	int ret = -1;
+	FILE *f;
+	int dfd;
+
+	sprintf(path, "/proc/%d/smaps", pid);
+	f = fopen(path, "r");
+	if (!f) {
+		pr_perror("Failed to open smaps");
+		return -1;
+	}
+
+	sprintf(path, "/proc/%d/map_files", pid);
+	dfd = open(path, O_RDONLY);
+	if (dfd < 0) {
+		pr_perror("Failed to open path %s", path);
+		goto err;
+	}
+
+	map_files_dir = fdopendir(dfd);
+	if (!map_files_dir) {
+		pr_perror("Failed to open dir %s, fd=%d", path, dfd);
+		close(dfd);
+		goto err;
+	}
+
+	while (1) {
+		int num, path_off;
+		bool eof = false;
+
+		if (fgets(str, STR_SIZE, f) == NULL) {
+			if (!feof(f))
+				goto err;
+
+			eof = true;
+		} else
+			str[strcspn(str, "\n")] = '\0';
+
+		if (!eof && !__is_vma_range_fmt(str)) {
+			if (!strncmp(str, "Nonlinear", 9)) {
+				BUG_ON(!vma_area);
+				pr_err("Nonlinear mapping found\n");
+				/*
+				 * VMA is already on list and will be
+				 * freed later as list get destroyed.
+				 */
+				vma_area = NULL;
+				goto err;
+			} else if (!strncmp(str, "VmFlags: ", 9)) {
+				/* VmFlags: rd wr sh mr mw me ms sd */
+				BUG_ON(!vma_area);
+				parse_vma_vmflags(&str[9], vma_area);
+				continue;
+			} else
+				continue;
+		}
+
+		if (vma_area) {
+			if (vma_area->e.status & VMA_AREA_MEMFD) {
+				list_add_tail(&vma_area->list, &vm_area_list->h);
+				vm_area_list->nr++;
+			} else
+				free(vma_area);
+		}
+
+		if (eof)
+			break;
+
+		vma_area = alloc_vma_area();
+		if (!vma_area)
+			goto err;
+
+		num = sscanf(str, "%lx-%lx %c%c%c%c %lx %x:%x %lu %n",
+			     &start, &end, &r, &w, &x, &s, &pgoff,
+			     &vfi.dev_maj, &vfi.dev_min, &vfi.ino,
+			     &path_off);
+
+		if (num < 10) {
+			pr_err("Can't parse: %s\n", str);
+			goto err;
+		}
+
+		vma_area->e.start = start;
+		vma_area->e.end = end;
+		vma_area->e.pgoff = pgoff;
+		vma_area->e.prot = PROT_NONE;
+
+		if (r == 'r')
+			vma_area->e.prot |= PROT_READ;
+		if (w == 'w')
+			vma_area->e.prot |= PROT_WRITE;
+		if (x == 'x')
+			vma_area->e.prot |= PROT_EXEC;
+
+		if (s == 's')
+			vma_area->e.flags = MAP_SHARED;
+		else if (s == 'p')
+			vma_area->e.flags = MAP_PRIVATE;
+		else {
+			pr_err("Unexpected VMA met (%c)\n", s);
+			goto err;
+		}
+
+		if (handle_vma(pid, vma_area, str + path_off, map_files_dir, &vfi))
+			goto err;
+	}
+
+	ret = 0;
+
+err:
+	fclose(f);
+
+	if (map_files_dir)
+		closedir(map_files_dir);
+
+	return ret;
+}
+
+static int dump_mappings(void)
+{
+	struct vma_area *vma;
+	int i = -1;
+	int p;
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		pr_info("process %d has %d vmas to rebuild\n", p, vml_array[i].nr);
+		list_for_each_entry(vma, &vml_array[i].h, list) {
+			pr_info("start=0x%llx, end=0x%llx, prot=%d, fd=%d, status=0x%x\n",
+				vma->e.start, vma->e.end, vma->e.prot, vma->e.fd, vma->e.status);
+		}
+	}
+
+	return 0;
+}
+
+int collect_mappings(void)
+{
+	int ret = 0;
+	int i = -1;
+	int p;
+
+	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		INIT_LIST_HEAD(&vml_array[i].h);
+		vml_array[i].nr = 0;
+
+		ret |= parse_smaps(p, &vml_array[i]);
+	}
+
+	dump_mappings();
+
+	return ret;
+}

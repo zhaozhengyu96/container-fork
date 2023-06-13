@@ -1,6 +1,8 @@
 #ifndef __CR_KERNDAT_H__
 #define __CR_KERNDAT_H__
 
+#include <sys/types.h>
+
 /*
  * kerndat stands for "kernel data" and is a collection
  * of run-time information about current kernel
