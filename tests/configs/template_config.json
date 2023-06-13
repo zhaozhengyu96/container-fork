@@ -254,6 +254,17 @@
 			]
 		},
 		{
+			"destination": "/run",
+			"type": "tmpfs",
+			"source": "tmpfs",
+			"options": [
+				"nosuid",
+				"strictatime",
+				"mode=755",
+				"size=65536k"
+			]
+		},
+		{
 			"destination": "/sys/fs/cgroup",
 			"type": "cgroup",
 			"source": "cgroup",
