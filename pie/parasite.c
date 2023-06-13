@@ -23,6 +23,8 @@
 /* Post fork callback info */
 #define PR_SET_POST_FORK_CB		1003
 #define PR_GET_POST_FORK_CB		1004
+/* Drop child task's caps during clone */
+#define PR_CLONE_DROPCAPS		1005
 
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
@@ -372,11 +374,14 @@ static int drop_capability(capability_t *c)
 	return 0;
 }
 
-static int clone_threads(void)
+static int clone_threads(capability_t *c)
 {
 	int i;
 	long tid = 0;
 	long err;
+
+	/* drop child thread capability duiring clone */
+	sys_prctl(PR_CLONE_DROPCAPS, ~(c->cap_eff[0]), ~(c->cap_eff[1]), 0, 0);
 
 	/* pidfd is inherited from parent, can across different pidns */
 	for (i = 0; i < nr; i++) {
@@ -385,6 +390,8 @@ static int clone_threads(void)
 				threads[i], tid, err);
 	}
 
+	/* clear drop capability */
+	sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
 	sys_close(pidfd);
 	return 0;
 }
@@ -412,10 +419,8 @@ static int fork_handle(struct fork_args *args)
 
 		/* only grandchild reach here */
 		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
-
-		/* Capability is per-thread feature, drop it before clone threads */
+		clone_threads(&args->c);
 		drop_capability(&args->c);
-		clone_threads();
 
 		/* set childgrand pid */
 		args->child_pid = sys_getpid();
