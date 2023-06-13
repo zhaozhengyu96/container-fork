@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <sys/epoll.h>
 #include <sys/prctl.h>
+#include <sys/mman.h>
 #include <linux/capability.h>
 
 #include <compel/plugins/std.h>
@@ -168,6 +169,61 @@ static int fix_epoll_handle(struct epoll_args *args)
 		event.events = e->events;
 		event.data.u64 = e->data;
 		sys_epoll_ctl(args->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+	}
+
+	return 0;
+}
+
+static int restore_mapping(vma_entry_t *vma_entry)
+{
+	unsigned long len = vma_entry->end - vma_entry->start;
+	unsigned long addr = vma_entry->start;
+	int flags = vma_entry->flags | MAP_FIXED;
+	int ret = 0;
+	int fd;
+
+	fd = sys_open(vma_entry->path, vma_entry->fdflags, 0);
+	if (fd < 0) {
+		pr_err("Open %s for mmap failed\n", vma_entry->path);
+		return -1;
+	}
+
+	addr = sys_mmap((void *)addr, len, vma_entry->prot, flags, fd,
+			vma_entry->pgoff);
+	if (addr != vma_entry->start) {
+		pr_err("Can't restore 0x%lx mapping with %lx\n",
+		       vma_entry->start, addr);
+		ret = -1;
+	}
+
+	sys_close(fd);
+
+	return ret;
+}
+
+static int replace_vma_handle(struct vma_args *args)
+{
+	vma_entry_t *vma_entry;
+	int i;
+
+	for (i = 0; i < args->nr_vmas; i++) {
+		vma_entry = args->e + i;
+
+		/*
+		 * TODO: Support private mapping.
+		 *
+		 * The reasons for not supporting private mappings is as follows:
+		 * If a file is mapped with MAP_PRIVATE, it is unlikely that
+		 * a process will open the file in write mode, because there
+		 * will be a conflict if mutiple processes write this file,
+		 * and the written content may not be seen by the reader with
+		 * private mapping.
+		 */
+		if (!(vma_entry->flags & MAP_SHARED))
+			continue;
+
+		if (restore_mapping(vma_entry))
+			return -1;
 	}
 
 	return 0;
@@ -499,6 +555,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 		case PARASITE_CMD_DONE:
 			post_fork_callback();
 			ret = RETURN_FROM_CHILD;
+			break;
+		case PARASITE_CMD_REPLACE_VMAS:
+			ret = replace_vma_handle(args);
 			break;
 		default:
 			return -2;

@@ -7,7 +7,8 @@
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS + 1
 #define PARASITE_CMD_REPLACE_FDS	PARASITE_USER_CMDS + 2
 #define PARASITE_CMD_FIX_EPOLL		PARASITE_USER_CMDS + 3
-#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 4
+#define PARASITE_CMD_REPLACE_VMAS	PARASITE_USER_CMDS + 4
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 5
 
 #define PROC_CAP_SIZE			2
 
@@ -65,6 +66,14 @@ typedef struct {
 	int flags;
 	int fd;
 	uint32_t status;
+	uint32_t fdflags; /* file status flags */
+	char path[1024];
 } vma_entry_t;
+
+struct vma_args {
+	common_t common;
+	int nr_vmas;
+	vma_entry_t e[0];
+};
 
 #endif /* __CMD_H__ */

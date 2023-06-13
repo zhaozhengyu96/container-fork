@@ -33,7 +33,6 @@ struct vma_area {
 	int (*vm_open)(int pid, struct vma_area *vma);
 	struct stat *vmst;
 	uint64_t madv; /* madvise flags bitmap */
-	uint32_t fdflags; /* file status flags */
 	int vm_socket_id;
 	int shmid;
 };
@@ -146,13 +145,13 @@ static int vma_get_mapfile_flags(struct vma_area *vma, DIR *mfd, char *path)
 
 	switch (stat.st_mode & 0600) {
 	case 0200:
-		vma->fdflags = O_WRONLY;
+		vma->e.fdflags = O_WRONLY;
 		break;
 	case 0400:
-		vma->fdflags = O_RDONLY;
+		vma->e.fdflags = O_RDONLY;
 		break;
 	case 0600:
-		vma->fdflags = O_RDWR;
+		vma->e.fdflags = O_RDWR;
 		break;
 	}
 	return 0;
