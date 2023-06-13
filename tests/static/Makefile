@@ -50,6 +50,7 @@ TESTS 	:= 			\
 	memfd01 		\
 	memfd02 		\
 	memfd03 		\
+	tempfs			\
 
 
 all: $(TESTS) .gitignore
