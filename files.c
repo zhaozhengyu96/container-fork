@@ -475,7 +475,7 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		/* TODO: fix memfd dev_id */
 		if (is_memfd(stat->st_dev)) {
 			type = FD_TYPES__MEMFD;
-		} else if (link[1] == '/') {
+		} else if (link[0] == '/') {
 			type = FD_TYPES__REG;
 		} else {
 			pr_err("Unknow named fd type!\n");
@@ -502,6 +502,7 @@ struct fd_desc *alloc_fd_desc(int type)
 
 	switch(type) {
 		case FD_TYPES__REG:
+			ops = &reg_fd_ops;
 			break;
 		case FD_TYPES__PIPE:
 			ops = &pipe_fd_ops;
