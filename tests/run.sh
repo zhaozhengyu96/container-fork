@@ -58,6 +58,9 @@ create_container() {
 	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d template
 
+	# wait for template containers complete creating files in upper
+	sleep 1
+
 	# prepare rootfs for forked-container
 	cd $testdir
 	mkdir forked_container
@@ -67,6 +70,9 @@ create_container() {
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/forked_config.json config.json
 	runc run -d forked
+
+	# wait util container are fully started
+	sleep 0.5
 
 	# show containers
 	runc list
@@ -136,9 +142,6 @@ fi
 
 kill_container
 create_container $LOWDIR $TEST_DIR
-
-# wait util template processes are fully started
-sleep 1
 
 template_cpid=`sudo runc list | grep -v BUNDLE | grep template | awk '{print $2}'`
 forked_cpid=`sudo runc list | grep -v BUNDLE | grep forked | awk '{print $2}'`
