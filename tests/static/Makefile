@@ -51,6 +51,10 @@ TESTS 	:= 			\
 	memfd02 		\
 	memfd03 		\
 	tempfs			\
+	write_read00		\
+	write_read01		\
+	write_read02		\
+	write_read10		\
 
 
 all: $(TESTS) .gitignore
