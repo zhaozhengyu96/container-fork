@@ -7,6 +7,7 @@ struct udata {
 	int tpid_netns_fd;
 	int host_netns_fd;
 	int tpid_mntns_fd;
+	int tpid_ns_root_fd;
 	int *nr_fds;
 };
 

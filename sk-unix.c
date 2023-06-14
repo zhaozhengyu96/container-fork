@@ -370,7 +370,7 @@ static int shutdown_unix_sk(int sk, struct unix_sk_info *ui)
 		return 0;
 
 	how = sk_decode_shutdown(ui->usk->shutdown);
-	if (shutdown(sk,how)) {
+	if (shutdown(sk, how)) {
 		pr_perror("Can't shutdown unix socket");
 		return -1;
 	}
@@ -394,12 +394,10 @@ static int restore_sk_common(int fd, struct fd_desc *d)
 	return 0;
 }
 
-static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *root_fd, int *ns_fd)
+static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *root_fd)
 {
 	int ret = 0;
 
-	if (*ns_fd >= 0 && setns(*ns_fd, CLONE_NEWNS))
-		ret = -1;
 	if (*root_fd >= 0) {
 		if (fchdir(*root_fd) || chroot("."))
 			pr_perror("Can't revert root directory");
@@ -419,8 +417,7 @@ static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *ro
 	return ret;
 }
 
-static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
-			    int *prev_root_fd, int *prev_mntns_fd)
+static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *prev_root_fd)
 {
 	static struct ns_id *root = NULL, *ns;
 	char t[32];
@@ -440,24 +437,16 @@ static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd,
 		goto err;
 	}
 
-	*prev_mntns_fd = open("/proc/self/ns/mnt", O_RDONLY);
-	if (*prev_mntns_fd < 0) {
-		pr_perror("Can't open mnt namespace");
-		goto err;
-	}
-
-	switch_mntns(udat.tpid_mntns_fd);
-
 	if (fchdir(udat.ns_root_fd) || chroot(".")) {
 		pr_perror("Unable to change root dir");
 		goto err;
 	}
 
 	/* FIXME:use ui->usk->name directly */
-	if (ui->usk->name[0] =='.')
+	if (ui->usk->name[0] == '.')
 		memcpy(path, ui->usk->name, ui->usk->namelen);
 	else {
-		memcpy(path+1, ui->usk->name, ui->usk->namelen);
+		memcpy(path + 1, ui->usk->name, ui->usk->namelen);
 		path[0] = '.';
 	}
 	if (fstatat(udat.ns_root_fd, path, &st, 0)) {
@@ -492,7 +481,7 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 	struct unix_sk_info *ui;
 	struct unix_sk_info *peer;
 	struct sockaddr_un addr;
-	int cwd_fd = -1, root_fd = -1, ns_fd = -1;
+	int cwd_fd = -1, root_fd = -1;
 
 	ui = container_of(d, struct unix_sk_info, d);
 
@@ -502,7 +491,7 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 
 	pr_info("\tConnect %d to %d\n", d->stat.st_ino, d->peer->stat.st_ino);
 
-	if (prep_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd))
+	if (prep_unix_sk_cwd(peer, &cwd_fd, &root_fd))
 		return -1;
 
 	memcpy(&addr.sun_path, peer->usk->name, peer->usk->namelen);
@@ -513,12 +502,11 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 		goto err_revert_and_exit;
 	}
 
-	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd);
+	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
 	return 0;
 
-
 err_revert_and_exit:
-	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd, &ns_fd);
+	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
 	return -1;
 }
 
@@ -531,7 +519,7 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (ui->usk->namelen== 0)
+	if (ui->usk->namelen == 0)
 		return 0;
 	if ((ui->usk->type != SOCK_DGRAM) && (ui->usk->state == TCP_ESTABLISHED)) {
 		return 0;
@@ -540,7 +528,7 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 	addr.sun_family = AF_UNIX;
 	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
 
-	if (ui->usk->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd))
+	if (ui->usk->name[0] && prep_unix_sk_cwd(ui, &cwd_fd, &root_fd))
 		return -1;
 
 	/*
@@ -563,14 +551,14 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 		goto done;
 	}
 done:
-	revert_unix_sk_cwd(ui, &cwd_fd, &root_fd, &ns_fd);
+	revert_unix_sk_cwd(ui, &cwd_fd, &root_fd);
 	return ret;
 }
 
 static int open_unixsk_pair(struct fd_desc *d, int *new_fd)
 {
 	struct unix_sk_info *ui;
-	struct fd_desc* peer;
+	struct fd_desc *peer;
 	int sk[2];
 
 	peer = d->peer;

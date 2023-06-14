@@ -40,6 +40,7 @@ void init_tpid_data(int tpid)
 {
 	udat.tpid_netns_fd = get_netns_fd(tpid);
 	udat.tpid_mntns_fd = get_mntns_fd(tpid);
+	udat.tpid_ns_root_fd = get_root_fd(tpid);
 	udat.host_netns_fd = get_netns_fd(getpid());
 }
 
