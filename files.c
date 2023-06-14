@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 500
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -11,6 +12,8 @@
 #include <sys/un.h>
 #include <stdlib.h>
 #include <sys/vfs.h>
+#include <ftw.h>
+#include <sys/sendfile.h>
 
 #include "files.h"
 #include "common/list.h"
@@ -580,4 +583,85 @@ int open_proc(int fd, int flags)
 
 	sprintf(path, "/proc/self/fd/%d", fd);
 	return open(path, flags);
+}
+
+static int copyto(const char *fpath, const struct stat *sb, int flag,
+		  struct FTW *w)
+{
+	int rfd, wfd;
+	size_t offset = 0;
+
+	if (flag == FTW_F) {
+		rfd = open(fpath, O_RDONLY);
+		wfd = openat(udat.ns_root_fd, fpath, O_CREAT | O_WRONLY, sb->st_mode);
+		if (wfd < 0) {
+			pr_err("Fail to create file %s in target container\n", fpath);
+			return -1;
+		}
+
+		if (sendfile(wfd, rfd, &offset, sb->st_size) == -1) {
+			pr_err("Fail to copy file %s, errno = %d\n", fpath, errno);
+			return -1;
+		}
+
+		close(rfd);
+		close(wfd);
+	} else if (flag == FTW_D) {
+		mkdirat(udat.ns_root_fd, (char *)fpath, sb->st_mode);
+	}
+
+	return 0;
+}
+
+/*
+ * copy tmpfs from template container to target container.
+ */
+int copy_tmpfs(void)
+{
+	int prev_cwd_fd;
+	int prev_root_fd;
+	int ret = -1;
+
+	prev_cwd_fd = open(".", O_RDONLY);
+	if (prev_cwd_fd < 0) {
+		pr_perror("Can't open current dir");
+		return -1;
+	}
+
+	prev_root_fd = open("/", O_RDONLY);
+	if (prev_root_fd < 0) {
+		pr_perror("Can't open current root");
+		goto err;
+	}
+
+	if (fchdir(udat.tpid_ns_root_fd) || chroot(".")) {
+		pr_perror("Unable to change root dir");
+		goto err;
+	}
+
+	if (nftw("./run", copyto, 500, 0)) {
+		pr_err("Fail to copy tmpfs /run\n");
+		goto err;
+	}
+
+	if (nftw("./dev/shm", copyto, 500, 0)) {
+		pr_err("Fail to copy tmpfs /dev/shm\n");
+		goto err;
+	}
+
+	if (fchdir(prev_root_fd) || chroot(".")) {
+		pr_perror("Unable to revert root dir");
+		goto err;
+	}
+
+	if (fchdir(prev_cwd_fd)) {
+		pr_perror("Can't revert working dir");
+		goto err;
+	}
+
+	ret = 0;
+err:
+	close(prev_cwd_fd);
+	close(prev_root_fd);
+	return ret;
 }

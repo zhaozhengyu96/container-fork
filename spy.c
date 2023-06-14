@@ -330,6 +330,7 @@ int do_fork(int tpid, int dst_ppid)
 	/* setup log for libsoccr */
 	libsoccr_set_log(10, print_soccr_vmsg);
 	parse_capability(dst_ppid, &c);
+	copy_tmpfs();
 	rebuild_fds();
 
 	for_each_pid(p) {
