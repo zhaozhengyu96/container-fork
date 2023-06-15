@@ -23,12 +23,12 @@ prepare_lowdir() {
 	rm $lowdir -rf
 	mkdir -p $lowdir
 
-	busybox_id=$(docker ps -a | grep busybox | head -1 | awk '{print $1}')
-	if [ -z $busybox_id ]; then
-		busybox_id = $(docker create busybox)
+	debian_id=$(docker ps -a | grep debian | head -1 | awk '{print $1}')
+	if [ -z $debian_id ]; then
+		debian_id = $(docker create debian)
 	fi
 
-	docker export $busybox_id | tar -C $lowdir -xvf - >/dev/null 2>&1
+	docker export $debian_id | tar -C $lowdir -xvf - >/dev/null 2>&1
 }
 
 create_container() {
@@ -122,7 +122,7 @@ TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
 CRIU_SRC=$PSTREE_HOME/../../../
 
-LOWDIR="/tmp/busybox-rootfs"
+LOWDIR="/tmp/debian-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
 
