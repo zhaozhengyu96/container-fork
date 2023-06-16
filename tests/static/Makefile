@@ -58,6 +58,8 @@ TESTS 	:= 			\
 	maps_file_prot		\
 	cow00			\
 	cow01			\
+	shmemfd			\
+	shmemfd-priv		\
 
 
 all: $(TESTS) .gitignore
