@@ -56,6 +56,8 @@ TESTS 	:= 			\
 	write_read02		\
 	write_read10		\
 	maps_file_prot		\
+	cow00			\
+	cow01			\
 
 
 all: $(TESTS) .gitignore
