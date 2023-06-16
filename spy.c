@@ -12,6 +12,7 @@
 #include "pie/parasite.h"
 #include "sockets.h"
 #include "pstree.h"
+#include "memory.h"
 #include "pr.h"
 #include "files.h"
 #include "spy.h"
@@ -318,6 +319,38 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
+static void fix_mappings(void)
+{
+	struct vma_args *args;
+	struct vma_area *vma;
+	unsigned long size;
+	int i = -1;
+	int j;
+	int p;
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		if (vml_array[i].nr == 0)
+			continue;
+
+		size = sizeof(struct vma_args) + vml_array[i].nr * sizeof(vma_entry_t);
+		BUG_ON(size > PARASITE_ARG_SIZE);
+
+		args = compel_parasite_args(ctl_arr[i], struct vma_args);
+		args->nr_vmas = vml_array[i].nr;
+
+		j = 0;
+		list_for_each_entry(vma, &vml_array[i].h, list)
+			args->e[j++] = vma->e;
+
+		if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i]))
+			pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
@@ -348,6 +381,7 @@ int do_fork(int tpid, int dst_ppid)
 	}
 
 	replace_fds();
+	fix_mappings();
 	close_rebuild_fds();
 
 	return 0;

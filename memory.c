@@ -14,29 +14,13 @@
 #include "pr.h"
 #include "common/list.h"
 #include "common/bug.h"
-#include "compel/cmd.h"
 #include "kerndat.h"
 #include "memory.h"
 #include "pstree.h"
 #include "files.h"
 #include "int.h"
 
-struct vm_area_list {
-	struct list_head h;
-	unsigned int nr;
-};
-
 struct vm_area_list *vml_array;
-
-struct vma_area {
-	vma_entry_t e;
-	struct list_head list;
-	struct fd_desc *fd_desc;
-	struct stat *vmst;
-	uint64_t madv; /* madvise flags bitmap */
-	int vm_socket_id;
-	int shmid;
-};
 
 struct vma_file_info {
 	int dev_maj;

@@ -1,6 +1,8 @@
 #ifndef __CR_MEMORY_H__
 #define __CR_MEMORY_H__
 
+#include "compel/cmd.h"
+
 /*
  * VMA_AREA status:
  *
@@ -69,6 +71,23 @@
 #define VMA_NO_PROT_WRITE (1 << 29)
 #define VMA_PREMMAPED	  (1 << 30)
 #define VMA_UNSUPP	  (1 << 31)
+
+struct vm_area_list {
+	struct list_head h;
+	unsigned int nr;
+};
+
+struct vma_area {
+	vma_entry_t e;
+	struct list_head list;
+	struct fd_desc *fd_desc;
+	struct stat *vmst;
+	uint64_t madv; /* madvise flags bitmap */
+	int vm_socket_id;
+	int shmid;
+};
+
+extern struct vm_area_list *vml_array;
 
 extern int collect_mappings(void);
 
