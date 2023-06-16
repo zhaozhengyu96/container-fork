@@ -57,6 +57,9 @@ TESTS 	:= 			\
 	write_read10		\
 	maps_file_prot		\
 	maps00			\
+	maps01			\
+	maps04			\
+	maps06			\
 	cow00			\
 	cow01			\
 	shmemfd			\
