@@ -187,6 +187,7 @@ extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 extern int flush_eventpoll_dinfo_queue(void);
 extern int post_open_inet_sk(void);
 extern int apply_memfd_seals(void);
+extern struct fd_desc *find_memfd(int pid, int dev, int ino);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

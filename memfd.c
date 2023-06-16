@@ -29,6 +29,22 @@ struct memfd_info {
 
 static LIST_HEAD(memfds);
 
+struct fd_desc *find_memfd(int pid, int dev, int ino)
+{
+	struct memfd_info *tmp;
+	struct fd_desc *d;
+
+	list_for_each_entry(tmp, &memfds, list) {
+		d = &tmp->d;
+
+		if (d->pid == pid && d->stat.st_dev == dev &&
+		    d->stat.st_ino == ino)
+			return d;
+	}
+
+	return NULL;
+}
+
 static int strip_deleted(char *name, int len)
 {
 	const char *deleted_str = " (deleted)";
