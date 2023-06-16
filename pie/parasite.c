@@ -83,6 +83,19 @@ struct linux_dirent {
 	char           d_name[];
 };
 
+/* clone3 args, copy from kernel */
+struct clone_args {
+	__aligned_u64 flags;
+	__aligned_u64 pidfd;
+	__aligned_u64 child_tid;
+	__aligned_u64 parent_tid;
+	__aligned_u64 exit_signal;
+	__aligned_u64 stack;
+	__aligned_u64 stack_size;
+	__aligned_u64 tls;
+	__aligned_u64 set_tid;
+	__aligned_u64 set_tid_size;
+};
 
 /*
  * Global data
@@ -90,7 +103,10 @@ struct linux_dirent {
 int initialized = 0;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
-int pidfd = -1;
+
+/* tempalte pid */
+int tpid = -1;
+int tpidfd = -1;
 
 
 /*
@@ -233,6 +249,7 @@ static int join_namespaces(int pid)
 	char path[256];
 	int fds[MAX_NAMESPACES] = { -1 };
 	int fds_joined[MAX_NAMESPACES] = { 0 };
+	struct clone_args c_args;
 
 	for (i = 0; namespaces[i].ns_file; i++) {
 		std_sprintf(path, "/proc/%d/ns/%s", pid, namespaces[i].ns_file);
@@ -263,7 +280,12 @@ static int join_namespaces(int pid)
 	/* TODO: sys_setsid() */
 
 	/* fork once again to join the PID namespace */
-	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
+	memset(&c_args, 0, sizeof(c_args));
+	c_args.exit_signal = SIGCHLD;
+	c_args.set_tid = (__u64)&tpid;
+	c_args.set_tid_size = 1;
+
+	pid = sys_clone3(&c_args, sizeof(c_args));
 	if (pid) {
 		sys_exit(0);
 	} else {
@@ -385,14 +407,14 @@ static int clone_threads(capability_t *c)
 
 	/* pidfd is inherited from parent, can across different pidns */
 	for (i = 0; i < nr; i++) {
-		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), pidfd, 0);
+		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpidfd, 0);
 		pr_debug("personalized clone: input tid = %d, new tid = %ld, err = %ld\n",
 				threads[i], tid, err);
 	}
 
 	/* clear drop capability */
 	sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
-	sys_close(pidfd);
+	sys_close(tpidfd);
 	return 0;
 }
 
@@ -445,7 +467,6 @@ static int fork_handle(struct fork_args *args)
 
 int parasite_daemon_cmd(int cmd, void *args)
 {
-	int pid;
 	int ret = 0;
 	common_t *c = args;
 
@@ -454,11 +475,11 @@ int parasite_daemon_cmd(int cmd, void *args)
 		futex_set(&c->kick_parent, 0);
 		futex_set(&c->kick_child, 0);
 
-		pid = sys_getpid();
-		get_threads(pid);
-		pidfd = sys_pidfd_open(pid, 0);
-		if (pidfd < 0) {
-			pr_err("open pidfd %d fail, err = %d\n", pid, pidfd);
+		tpid = sys_getpid();
+		get_threads(tpid);
+		tpidfd = sys_pidfd_open(tpid, 0);
+		if (tpidfd < 0) {
+			pr_err("open pidfd %d fail, err = %d\n", tpid, tpidfd);
 			return -1;
 		}
 
