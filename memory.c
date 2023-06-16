@@ -18,6 +18,7 @@
 #include "kerndat.h"
 #include "memory.h"
 #include "pstree.h"
+#include "files.h"
 #include "int.h"
 
 struct vm_area_list {
@@ -30,7 +31,7 @@ struct vm_area_list *vml_array;
 struct vma_area {
 	vma_entry_t e;
 	struct list_head list;
-	int (*vm_open)(int pid, struct vma_area *vma);
+	struct fd_desc *fd_desc;
 	struct stat *vmst;
 	uint64_t madv; /* madvise flags bitmap */
 	int vm_socket_id;
@@ -231,6 +232,7 @@ static int vma_get_mapfile(const char *fname, struct vma_area *vma, DIR *mfd,
 static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_path,
 		      DIR *map_files_dir, struct vma_file_info *vfi)
 {
+	struct stat *st_buf;
 	int vm_file_fd = -1;
 	int ret = -1;
 
@@ -239,32 +241,54 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 		return -1;
 	}
 
-	/* TODO: support no-file-based memory mappings */
+	if (vm_file_fd < 0)
+		return 0;
 
-	if (vm_file_fd >= 0) {
-		struct stat *st_buf = vma_area->vmst;
+	st_buf = vma_area->vmst;
 
-		if (S_ISREG(st_buf->st_mode))
-			/* regular file mapping -- supported */;
-		else if (S_ISCHR(st_buf->st_mode) && (st_buf->st_rdev == DEVZERO))
-			/* devzero mapping -- also makes sense */;
-		else {
-			pr_err("Can't handle non-regular mapping on %d's map 0x%lx\n", pid, vma_area->e.start);
-			goto err;
-		}
+	if (S_ISREG(st_buf->st_mode))
+		/* regular file mapping -- supported */;
+	else if (S_ISCHR(st_buf->st_mode) && (st_buf->st_rdev == DEVZERO))
+		/* devzero mapping -- also makes sense */;
+	else {
+		pr_err("Can't handle non-regular mapping on %d's map 0x%lx\n",
+		       pid, vma_area->e.start);
+		goto err;
+	}
 
-		if (is_anon_shmem_map(st_buf->st_dev) && !strncmp(file_path, "/SYSV", 5)) {
+	if (is_anon_shmem_map(st_buf->st_dev)) {
+		if (!strncmp(file_path, "/SYSV", 5)) {
 			pr_err("SYSVIPC is not supported, path: %s\n", file_path);
 			goto err;
-		} else {
-			if (is_anon_shmem_map(st_buf->st_dev))
-				vma_area->e.status |= VMA_AREA_MEMFD;
+		} else if (!strncmp(file_path, "/dev/zero", 9)) {
+			/* TODO support shared anonymous mapping */
+			pr_warn("find shared anonymous mapping\n");
+		} else if (!strncmp(file_path, "/memfd:", 7)) {
+			vma_area->fd_desc = find_memfd(pid, st_buf->st_dev, st_buf->st_ino);
+			if (vma_area->fd_desc == NULL) {
+				pr_err("Can't find memfd for pid %d map 0x%lx\n",
+				       pid, vma_area->e.start);
+				goto err;
+			}
 
-			if (vma_area->e.flags & MAP_PRIVATE)
-				vma_area->e.status |= VMA_FILE_PRIVATE;
-			else
-				vma_area->e.status |= VMA_FILE_SHARED;
+			vma_area->e.status |= VMA_AREA_MEMFD;
+
+			/*
+			 * Th parasite will use this path to open a new
+			 * fd with fdflags, so "self" is forked process.
+			 */
+			sprintf(vma_area->e.path, "/proc/self/fd/%d", vma_area->fd_desc->fd);
+		} else {
+			pr_err("unsupported anon shmem path =%s\n", file_path);
+			goto err;
 		}
+	} else {
+		if (vma_area->e.flags & MAP_PRIVATE) {
+			pr_info("pid %d find private file %s map 0x%lx\n",
+				pid, file_path, vma_area->e.start);
+			vma_area->e.status |= VMA_FILE_PRIVATE;
+		} else
+			vma_area->e.status |= VMA_FILE_SHARED;
 	}
 
 	ret = 0;
