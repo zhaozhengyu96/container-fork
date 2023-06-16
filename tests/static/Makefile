@@ -58,7 +58,10 @@ TESTS 	:= 			\
 	maps_file_prot		\
 	maps00			\
 	maps01			\
+	maps02			\
+	maps03			\
 	maps04			\
+	maps05			\
 	maps06			\
 	cow00			\
 	cow01			\
