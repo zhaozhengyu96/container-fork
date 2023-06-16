@@ -67,6 +67,9 @@ TESTS 	:= 			\
 	cow01			\
 	shmemfd			\
 	shmemfd-priv		\
+	unlink_mmap00		\
+	unlink_mmap01		\
+	unlink_mmap02		\
 
 
 all: $(TESTS) .gitignore
