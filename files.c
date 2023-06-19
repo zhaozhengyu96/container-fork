@@ -238,7 +238,7 @@ int get_root_fd(int pid)
 	snprintf(t, sizeof(t), "/proc/%d/root", pid);
 	fd = open(t, O_DIRECTORY | O_PATH);
 	if (fd < 0) {
-		pr_perror("Can't open the task root %s\n", t);
+		pr_perror("Can't open the task root %s", t);
 		return -1;
 	}
 
@@ -420,7 +420,7 @@ static int get_socket_type(int pid, int fd)
 
 	lfd = open_as_lfd(pid, fd);
 	if (lfd < 0) {
-		pr_perror("Can't create local fd: pid = %d, fd = %d\n", pid, fd);
+		pr_perror("Can't create local fd: pid = %d, fd = %d", pid, fd);
 		return -1;
 	}
 
@@ -436,7 +436,7 @@ static int get_socket_type(int pid, int fd)
                 type = FD_TYPES__INETSK;
                 break;
 	default:
-		pr_perror("unsupported socket family=%d\n", family);
+		pr_perror("unsupported socket family=%d", family);
 		BUG();
 	}
 

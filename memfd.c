@@ -88,7 +88,7 @@ static int dump_memfd_inode(struct memfd_info *info)
 
 	fd = open_as_lfd(d->pid, d->fd);
 	if (fd < 0) {
-		pr_perror("failed for open local memfd\n");
+		pr_perror("failed for open local memfd");
 		return -1;
 	}
 

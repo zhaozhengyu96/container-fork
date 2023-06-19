@@ -138,7 +138,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 
 	lfd = open_as_lfd(p->pid, p->fd);
 	if (lfd < 0) {
-		pr_perror("can't create local fd for socket\n");
+		pr_perror("can't create local fd for socket");
 		goto err;
 	}
 
@@ -617,7 +617,7 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 
 	sk = socket(PF_UNIX, ui->usk->type, 0);
 	if (sk < 0) {
-		pr_err("Can't make unix socket");
+		pr_err("Can't make unix socket\n");
 		return -1;
 	}
 

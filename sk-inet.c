@@ -413,7 +413,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 
 	lfd = open_as_lfd(d->pid, d->fd);
 	if (lfd < 0) {
-		pr_perror("Can't create local fd for inet socket\n");
+		pr_perror("Can't create local fd for inet socket");
 		goto err;
 	}
 

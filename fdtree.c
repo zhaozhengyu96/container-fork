@@ -120,7 +120,7 @@ static uint32_t kid_generate_sub(struct kid_tree *tree, struct kid_entry *e, str
 		else if (ret == 0) {
 			return this->subid;
 		} else {
-			pr_perror("kcmp failed: pid (%d %d) type %u idx (%u %u) err=%s\n", this->elem.pid, elem->pid,
+			pr_perror("kcmp failed: pid (%d %d) type %u idx (%u %u) err=%s", this->elem.pid, elem->pid,
 				  tree->kcmp_type, this->elem.idx, elem->idx, strerror(errno));
 			return 0;
 		}
