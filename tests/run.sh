@@ -25,7 +25,8 @@ prepare_lowdir() {
 
 	debian_id=$(docker ps -a | grep debian | head -1 | awk '{print $1}')
 	if [ -z $debian_id ]; then
-		debian_id = $(docker create debian)
+		docker build -t debian-cntr ./configs
+		debian_id=$(docker create debian-cntr)
 	fi
 
 	docker export $debian_id | tar -C $lowdir -xvf - >/dev/null 2>&1
@@ -42,12 +43,6 @@ create_container() {
 	mkdir -p $testdir
 	cd $testdir
 
-	# install dumb-init
-	download=`which dumb-init`
-	if [ -z $download ]; then
-		apt install dumb-init -y
-	fi
-
 	# prepare rootfs for template-container
 	mkdir template_container
 	cd template_container
@@ -55,7 +50,6 @@ create_container() {
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/template_config.json config.json
 	cp $TEST_SRC/static/$TEST_CASE rootfs/usr/bin/victim
-	cp /usr/bin/dumb-init rootfs/usr/bin/
 	runc run -d template
 
 	# wait for template containers complete creating files in upper
