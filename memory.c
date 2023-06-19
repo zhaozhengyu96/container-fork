@@ -271,8 +271,10 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 			pr_info("pid %d find private file %s map 0x%lx\n",
 				pid, file_path, vma_area->e.start);
 			vma_area->e.status |= VMA_FILE_PRIVATE;
-		} else
+		} else {
 			vma_area->e.status |= VMA_FILE_SHARED;
+			strcpy(vma_area->e.path, file_path);
+		}
 	}
 
 	ret = 0;
@@ -370,7 +372,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		}
 
 		if (vma_area) {
-			if (vma_area->e.status & VMA_AREA_MEMFD) {
+			if (vma_area->e.status & (VMA_AREA_MEMFD | VMA_FILE_SHARED)) {
 				list_add_tail(&vma_area->list, &vm_area_list->h);
 				vm_area_list->nr++;
 			} else
