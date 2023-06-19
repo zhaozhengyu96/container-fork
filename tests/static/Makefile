@@ -72,6 +72,16 @@ TESTS 	:= 			\
 	unlink_mmap02		\
 	shm_open		\
 	mmap_file_shared	\
+	chroot			\
+	chroot-file		\
+	cwd00			\
+	cwd01			\
+	cwd02			\
+	env00			\
+	fpu00			\
+	fpu03			\
+	futex			\
+	mem-touch		\
 
 
 all: $(TESTS) .gitignore
