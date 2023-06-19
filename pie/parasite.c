@@ -107,7 +107,7 @@ int nr = 0;
 
 /* tempalte pid */
 int tpid = -1;
-int tpidfd = -1;
+int tpid_ns = -1;
 
 
 /*
@@ -463,14 +463,14 @@ static int clone_threads(capability_t *c)
 
 	/* pidfd is inherited from parent, can across different pidns */
 	for (i = 0; i < nr; i++) {
-		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpidfd, 0);
+		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpid_ns, 0);
 		pr_debug("personalized clone: input tid = %d, new tid = %ld, err = %ld\n",
 				threads[i], tid, err);
 	}
 
 	/* clear drop capability */
 	sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
-	sys_close(tpidfd);
+	sys_close(tpid_ns);
 	return 0;
 }
 
@@ -524,6 +524,7 @@ static int fork_handle(struct fork_args *args)
 int parasite_daemon_cmd(int cmd, void *args)
 {
 	int ret = 0;
+	char path[32];
 	common_t *c = args;
 
 	if (!initialized) {
@@ -533,9 +534,11 @@ int parasite_daemon_cmd(int cmd, void *args)
 
 		tpid = sys_getpid();
 		get_threads(tpid);
-		tpidfd = sys_pidfd_open(tpid, 0);
-		if (tpidfd < 0) {
-			pr_err("open pidfd %d fail, err = %d\n", tpid, tpidfd);
+
+		std_sprintf(path, "/proc/%d/ns/pid", tpid);
+		tpid_ns = sys_open(path, O_RDONLY, 0);
+		if (tpid_ns < 0) {
+			pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
 			return -1;
 		}
 
