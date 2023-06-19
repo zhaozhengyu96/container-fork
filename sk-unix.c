@@ -239,6 +239,8 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 	if (ret < 0)
 		goto out;
 
+	d->deleted = strip_deleted(path, ret);
+
 	if (name[0] != '/') {
 		if (cut_path_ending(path, name)) {
 			pr_err("Unable too cut %s from %s\n", name, path);
@@ -540,6 +542,9 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 		if (unlinkat(AT_FDCWD, ui->usk->name, 0))
 			return -1;
 	}
+
+	if (ui->usk->deleted)
+		pr_warn("WARN: id %#x ino %u addr %s is deleted\n", d->id, d->stat.st_ino, ui->usk->name);
 
 	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
 	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);

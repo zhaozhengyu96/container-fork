@@ -45,23 +45,6 @@ struct fd_desc *find_memfd(int pid, int dev, int ino)
 	return NULL;
 }
 
-static int strip_deleted(char *name, int len)
-{
-	const char *deleted_str = " (deleted)";
-	const size_t deleted_len = 10;
-	size_t at;
-
-	if (len <= deleted_len)
-		return 0;
-
-	at = len - deleted_len;
-	if (!strcmp(&name[at], deleted_str)) {
-		name[at] = '\0';
-		return 1;
-	}
-	return 0;
-}
-
 int dump_one_memfd_shmem(struct memfd_info *info, int fd, unsigned long shmid,
 			 unsigned long size)
 {

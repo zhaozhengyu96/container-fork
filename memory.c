@@ -268,8 +268,6 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 		}
 	} else {
 		if (vma_area->e.flags & MAP_PRIVATE) {
-			pr_info("pid %d find private file %s map 0x%lx\n",
-				pid, file_path, vma_area->e.start);
 			vma_area->e.status |= VMA_FILE_PRIVATE;
 		} else {
 			vma_area->e.status |= VMA_FILE_SHARED;

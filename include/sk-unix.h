@@ -22,7 +22,7 @@ struct unix_sk_desc {
 	unsigned int vfs_ino;
 
 	unsigned char shutdown;
-	/* bool deleted; */
+	bool deleted;
 
 	mode_t mode;
 	uid_t uid;

@@ -28,6 +28,7 @@ struct reg_file_info {
 	char *name;
 	bool has_mode;
 	bool has_size;
+	bool deleted;
 };
 
 static bool should_check_size(int flags)
@@ -54,6 +55,7 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 		link = d->link;
 
 	pr_info("Dumping path for %d fd via self %d [%s]\n", d->fd, lfd, &link->name[1]);
+	rfi->deleted = strip_deleted(link->name, link->len);
 
 	/*
 	 * The regular path we can handle should start with slash.
@@ -86,6 +88,11 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 
 	mntns_root = udat.ns_root_fd;
 	rfi = container_of(d, struct reg_file_info, d);
+
+	if (rfi->deleted) {
+		pr_warn("WARN: Invisible file %s not supported now\n", rfi->path);
+		return -1;
+	}
 
 	tmp = open_cb(mntns_root, d, arg);
 	if (tmp < 0) {
@@ -168,6 +175,11 @@ static int do_open_reg(int ns_root_fd, struct fd_desc *d, void *arg)
 static int open_reg_file(struct fd_desc *d, int *new_fd)
 {
 	int tmp;
+
+	if (S_ISCHR(d->stat.st_mode)) {
+		pr_warn("WARN: chrdev is not supported now\n");
+		return -1;
+	}
 
 	tmp = open_path(d, do_open_reg, NULL);
 	if (tmp < 0)

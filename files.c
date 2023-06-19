@@ -666,3 +666,20 @@ err:
 	close(prev_root_fd);
 	return ret;
 }
+
+int strip_deleted(char *name, int len)
+{
+	const char *deleted_str = " (deleted)";
+	const size_t deleted_len = 10;
+	size_t at;
+
+	if (len <= deleted_len)
+		return 0;
+
+	at = len - deleted_len;
+	if (!strcmp(&name[at], deleted_str)) {
+		name[at] = '\0';
+		return 1;
+	}
+	return 0;
+}
