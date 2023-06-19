@@ -3,7 +3,7 @@ LIBDIR  := ../lib
 LIB     := $(LIBDIR)/libzdtmtst.a
 LDLIBS  += $(LIB)
 CPPFLAGS += -I$(LIBDIR)
-CFLAGS	?= -O2 -g -lpthread -I$(LIBDIR) -D_GNU_SOURCE
+CFLAGS	?= -O2 -g -lpthread -lrt -I$(LIBDIR) -D_GNU_SOURCE
 
 TESTS 	:= 			\
 	victim			\
@@ -70,6 +70,8 @@ TESTS 	:= 			\
 	unlink_mmap00		\
 	unlink_mmap01		\
 	unlink_mmap02		\
+	shm_open		\
+	mmap_file_shared	\
 
 
 all: $(TESTS) .gitignore
