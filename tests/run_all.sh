@@ -10,33 +10,73 @@ build() {
 }
 
 clean() {
-	rm test.log
-	rm test.result
+	rm -rf $OUTPATH
+	mkdir -p $OUTPATH
+
+	# delete all running containers
+	runnings=`runc list | grep -v BUNDLE | awk '{print $1}'`
+	for running in $runnings; do
+		echo "deleting container $running ..."
+		runc delete -f $running > /dev/null 2>&1
+	done
+
+	# umount all container's rootfs
+	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
+		umount $m
+	done
 }
 
 test_one() {
-	retry=100
-	result=INVALID
-	./run.sh -s $case > test.log 2>&1
+	local case=$1
+	local job=$2
+
+	local log=$OUTPATH/$case.log
+	local result=$OUTPATH/test$job.result
+	local retry=100
+	local state=INVALID
+	local i
+
+	./run.sh -s -j $job $case > $log 2>&1
 
 	for i in `seq $retry`; do
-		grep PASS test.log > /dev/null 2>&1
+		grep PASS $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
-			result=PASS
+			state=PASS
 			break
 		fi
 
-		grep -e FAIL -e ERR test.log > /dev/null 2>&1
+		grep -e FAIL -e ERR $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
-			result=FAIL
+			state=FAIL
 			break;
 		fi
 
 		sleep 0.1;
 	done
 
-	printf "%-30s %s\n" $case $result | tee -a test.result
-	rm test.log
+	printf "%-40s %s\n" $case $state | tee -a $result
+}
+
+run_one_job() {
+	local job_id=$1
+
+	local size=`echo $TEST_CASES | wc -w`
+	local group=`echo "($size + $jobs - 1) / $jobs" | bc`
+	local start=`echo "$group * ($job_id - 1) + 1" | bc`
+	local end=`echo "$group * $job_id" | bc`
+	local cases=`echo $TEST_CASES | cut -d ' ' -f$start-$end`
+	local c
+
+	echo "$job_id : size=$size, start=$start, end=$end, $cases"
+	for c in $cases; do
+		test_one $c $job_id
+	done
+}
+
+usage() {
+	echo "Usage: $0 [-j nr_jobs]";
+	echo "       -j nr_jobs: run test in multiple process mode"
+	exit 1;
 }
 
 # should run test as root
@@ -47,15 +87,37 @@ else
 	exit
 fi
 
+while getopts "j:" o; do
+	case "${o}" in
+	j)
+		jobs=$OPTARG
+		;;
+	*)
+		usage
+		exit
+		;;
+	esac
+done
+shift $((OPTIND-1))
+
 TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
 CRIU_SRC=$PSTREE_HOME/../../../
 TEST_CASES=`cd $TEST_SRC/static/; ls *.c | sed 's/\.c//g'; cd $TEST_SRC`
+OUTPATH="output"
 
 clean
 build
 
+if [ -z $jobs ]; then
+	jobs=1
+fi
+
 # run all test cases
-for case in $TEST_CASES; do
-	test_one
+for j in `seq $jobs`; do
+	run_one_job $j &
 done
+
+wait
+sort -k1 $OUTPATH/test*.result > result
+rm -rf $OUTPATH/test*.result

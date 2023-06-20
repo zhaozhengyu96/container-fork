@@ -11,10 +11,10 @@ build() {
 
 kill_container() {
 	# kill running container
-	runnings=`runc list | grep -v BUNDLE | awk '{print $1}'`
-	echo "$runnings"
+	runnings=`runc list | grep -e $TMPL -e $FORK | awk '{print $1}'`
 	for running in $runnings; do
-		runc delete -f $running
+		echo "deleteing container $running ..."
+		runc delete -f $running > /dev/null 2>&1
 	done
 }
 
@@ -37,56 +37,59 @@ create_container() {
 	testdir=$2
 	oldpath=`pwd`
 
-	umount $testdir/template_container/rootfs
-	umount $testdir/forked_container/rootfs
-	rm $testdir -rf
+	umount $testdir/$TMPL_CPATH/rootfs
+	umount $testdir/$FORK_CPATH/rootfs
 	mkdir -p $testdir
 	cd $testdir
+	rm $TMPL_CPATH $FORK_CPATH -rf
 
 	# prepare rootfs for template-container
-	mkdir template_container
-	cd template_container
+	mkdir $TMPL_CPATH
+	cd $TMPL_CPATH
 	mkdir upper work rootfs
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/template_config.json config.json
+	sed -i -e "s/template/${TMPL}/g" config.json
 	cp $TEST_SRC/static/$TEST_CASE rootfs/usr/bin/victim
-	runc run -d template
+	runc run -d $TMPL
 
 	# wait for template containers complete creating files in upper
 	sleep 1
 
 	# prepare rootfs for forked-container
 	cd $testdir
-	mkdir forked_container
-	cd forked_container
+	mkdir $FORK_CPATH
+	cd $FORK_CPATH
 	mkdir work rootfs
-	cp -r $testdir/template_container/upper $testdir/forked_container/
+	cp -r $testdir/$TMPL_CPATH/upper $testdir/$FORK_CPATH/
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/forked_config.json config.json
-	runc run -d forked
+	sed -i -e "s/forked/${FORK}/g" config.json
+	runc run -d $FORK
 
 	# wait util container are fully started
 	sleep 0.5
 
 	# show containers
-	runc list
+	runc list | grep -e $TMPL -e $FORK
 	cd $oldpath
 }
 
 show_pstree() {
 	echo -e "\n"
-	if [ $template_cpid -ne 0 ]; then
-		pstree -p $template_cpid
+	if [ $tmpl_cpid -ne 0 ]; then
+		pstree -p $tmpl_cpid
 	fi
 
-	if [ $forked_cpid -ne 0 ]; then
-		pstree -p $forked_cpid
+	if [ $fork_cpid -ne 0 ]; then
+		pstree -p $fork_cpid
 	fi
 }
 
 usage() {
-	echo "Usage: $0 [-s] [test_case]";
+	echo "Usage: $0 [-s] [-j job_id] [test_case]";
 	echo "       -s: skip build and prepare stage"
+	echo "       -j: specific job id"
 	exit 1;
 }
 
@@ -99,8 +102,11 @@ else
 	exit
 fi
 
-while getopts ":s" o; do
+while getopts "j:s" o; do
     case "${o}" in
+        j)
+            job=$OPTARG
+            ;;
         s)
             skip=true
             ;;
@@ -119,6 +125,11 @@ CRIU_SRC=$PSTREE_HOME/../../../
 LOWDIR="/tmp/debian-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
+TMPL=tmpl_${TEST_CASE}.cntr
+FORK=fork_${TEST_CASE}.cntr
+TMPL_CPATH=tmpl_cntr_${TEST_CASE}
+FORK_CPATH=fork_cntr_${TEST_CASE}
+
 
 if [ -z $TEST_CASE ]; then
 	TEST_CASE="victim"
@@ -137,13 +148,13 @@ fi
 kill_container
 create_container $LOWDIR $TEST_DIR
 
-template_cpid=`sudo runc list | grep -v BUNDLE | grep template | awk '{print $2}'`
-forked_cpid=`sudo runc list | grep -v BUNDLE | grep forked | awk '{print $2}'`
+tmpl_cpid=`sudo runc list | grep $TMPL | awk '{print $2}'`
+fork_cpid=`sudo runc list | grep $FORK | awk '{print $2}'`
 
-$PSTREE_HOME/pstree-fork -t $template_cpid -d $forked_cpid
+$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid
 show_pstree
 
 # kick victim to let test go
-forked_victim=`ps -ef | grep $forked_cpid | grep victim | awk '{print $2}'`
+forked_victim=`ps -ef | grep -w $fork_cpid | grep victim | awk '{print $2}'`
 echo -e "\nSending SIGUSR1 to newly forked process $forked_victim"
 kill -SIGUSR1 $forked_victim
