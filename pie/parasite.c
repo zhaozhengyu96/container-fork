@@ -108,7 +108,7 @@ int nr = 0;
 /* tempalte pid */
 int tpid = -1;
 int tpid_ns = -1;
-
+char cwd[256] = { 0 };
 
 /*
  * Stubs for std compel plugin.
@@ -452,6 +452,15 @@ static int drop_capability(capability_t *c)
 	return 0;
 }
 
+static inline int update_fs(void)
+{
+	/*
+	 * Both fs root and cwd are changed to new '/' when joining mount ns.
+	 * So, just need to set cwd to the original path.
+	 */
+	return sys_chdir(cwd);
+}
+
 static int clone_threads(capability_t *c)
 {
 	int i;
@@ -496,6 +505,7 @@ static int fork_handle(struct fork_args *args)
 		join_namespaces(dst_nspid);
 
 		/* only grandchild reach here */
+		update_fs();
 		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 		clone_threads(&args->c);
 		drop_capability(&args->c);
@@ -539,6 +549,13 @@ int parasite_daemon_cmd(int cmd, void *args)
 		tpid_ns = sys_open(path, O_RDONLY, 0);
 		if (tpid_ns < 0) {
 			pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
+			return -1;
+		}
+
+		/* store fs cwd */
+		ret = sys_readlinkat(AT_FDCWD, "/proc/self/cwd", cwd, sizeof(cwd));
+		if (ret < 0) {
+			pr_err("Fail to get cwd\n");
 			return -1;
 		}
 
