@@ -17,8 +17,9 @@ clean() {
 	runnings=`runc list | grep -v BUNDLE | awk '{print $1}'`
 	for running in $runnings; do
 		echo "deleting container $running ..."
-		runc delete -f $running > /dev/null 2>&1
+		runc delete -f $running > /dev/null 2>&1 &
 	done
+	wait
 
 	# umount all container's rootfs
 	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
