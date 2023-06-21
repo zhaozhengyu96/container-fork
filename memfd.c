@@ -25,6 +25,7 @@ struct memfd_info {
 	struct list_head memfd_list; /* memfd with the same inode */
 	uint32_t seals;
 	void *addr; /* shmem content */
+	char *name;
 };
 
 static LIST_HEAD(memfds);
@@ -99,12 +100,14 @@ static int dump_one_memfd(int lfd, struct fd_desc *d)
 		return -1;
 	}
 
+	info = container_of(d, struct memfd_info, d);
+
 	if (strncmp(d->link->name + 1, MFD_NAME_PREFIX, MFD_NAME_PREFIX_LEN))
-		return -1;
+		info->name = d->link->name + 1;
+	else
+		info->name = d->link->name + 1 + MFD_NAME_PREFIX_LEN;
 
 	strip_deleted(d->link->name, d->link->len);
-
-	info = container_of(d, struct memfd_info, d);
 
 	INIT_LIST_HEAD(&info->memfd_list);
 	list_for_each_entry(tmp, &memfds, list) {
@@ -159,9 +162,7 @@ static int memfd_open_inode(struct memfd_info *info)
 	struct fd_desc *d = &info->d;
 	int fd;
 
-	/* link->name is always started with "." which has to be skipped. */
-	fd = memfd_create(d->link->name + 1 + MFD_NAME_PREFIX_LEN,
-			  MFD_ALLOW_SEALING);
+	fd = memfd_create(info->name, MFD_ALLOW_SEALING);
 	if (fd < 0) {
 		pr_perror("Can't create mem fd");
 		return -1;
@@ -234,9 +235,12 @@ err_out:
 
 static char *memfd_d_name(struct fd_desc *d, char *buf, size_t s)
 {
-	if (snprintf(buf, s, "%s (deleted)", d->link->name + 1) >= s) {
-		pr_err("Buffer too small for memfd name %s\n",
-		       d->link->name + 1);
+	struct memfd_info *info;
+
+	info = container_of(d, struct memfd_info, d);
+
+	if (snprintf(buf, s, "%s%s", MFD_NAME_PREFIX, info->name) >= s) {
+		pr_err("Buffer too small for memfd name %s\n", info->name);
 		return NULL;
 	}
 
