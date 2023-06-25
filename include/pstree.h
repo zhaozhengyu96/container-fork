@@ -17,10 +17,10 @@ extern int nr_pids;
 
 #define for_each_child(p, c)		\
 	struct pid_info *(__##p) = get_pid_info(p);		\
-	for (int i = 0; i < (__##p)->used && (c = (__##p)->children[i]); i++)
+	for (int __i = 0; __i < (__##p)->used && (c = (__##p)->children[__i]); __i++)
 
 #define for_each_pid(p) 		\
-	for (int j = 0; j < nr_pids && (p = pid_array[j]); j++)
+	for (int __j = 0; __j < nr_pids && (p = pid_array[__j]); __j++)
 
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
