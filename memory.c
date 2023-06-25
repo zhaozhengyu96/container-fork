@@ -1,4 +1,5 @@
 #include <sys/sysmacros.h>
+#include <sys/sendfile.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
@@ -18,6 +19,7 @@
 #include "memory.h"
 #include "pstree.h"
 #include "files.h"
+#include "spy.h"
 #include "int.h"
 
 struct vm_area_list *vml_array;
@@ -28,6 +30,19 @@ struct vma_file_info {
 	unsigned long ino;
 	struct vma_area *vma;
 };
+
+struct shmem_vma {
+	struct list_head list;
+	unsigned int dev;
+	unsigned int ino;
+	struct vma_area *vma_unlink; /* last vma to unlink shmem file */
+};
+
+static LIST_HEAD(shmems);
+
+#define VMA_DUMP_MASK (VMA_AREA_MEMFD | VMA_FILE_SHARED | VMA_AREA_SHM)
+
+#define SHM_FLAGS (O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
 
 #define DEVZERO (makedev(1, 5))
 
@@ -213,6 +228,31 @@ static int vma_get_mapfile(const char *fname, struct vma_area *vma, DIR *mfd,
 	return vma_stat(vma, *vm_file_fd);
 }
 
+int dump_shmem_map(struct vma_area *vma_area, DIR *mfd)
+{
+	struct stat *st_buf = vma_area->vmst;
+	struct shmem_vma *tmp;
+
+	list_for_each_entry(tmp, &shmems, list) {
+		if (tmp->dev == st_buf->st_dev && tmp->ino == st_buf->st_ino)
+			goto out;
+	}
+
+	tmp = malloc(sizeof(*tmp));
+	if (!tmp)
+		return -1;
+
+	tmp->dev = st_buf->st_dev;
+	tmp->ino = st_buf->st_ino;
+	list_add(&tmp->list, &shmems);
+
+out:
+	sprintf(vma_area->e.path, "/dev/shm/shared_anonymous_%d+%d",
+		st_buf->st_dev, st_buf->st_ino);
+	tmp->vma_unlink = vma_area;
+	return 0;
+}
+
 static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_path,
 		      DIR *map_files_dir, struct vma_file_info *vfi)
 {
@@ -244,17 +284,10 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 		if (!strncmp(file_path, "/SYSV", 5)) {
 			pr_err("SYSVIPC is not supported, path: %s\n", file_path);
 			goto err;
-		} else if (!strncmp(file_path, "/dev/zero", 9)) {
-			/* TODO support shared anonymous mapping */
-			pr_warn("find shared anonymous mapping\n");
-		} else if (!strncmp(file_path, "/memfd:", 7)) {
-			vma_area->fd_desc = find_memfd(pid, st_buf->st_dev, st_buf->st_ino);
-			if (vma_area->fd_desc == NULL) {
-				pr_err("Can't find memfd for pid %d map 0x%lx\n",
-				       pid, vma_area->e.start);
-				goto err;
-			}
+		}
 
+		vma_area->fd_desc = find_memfd(pid, st_buf->st_dev, st_buf->st_ino);
+		if (vma_area->fd_desc != NULL) {
 			vma_area->e.status |= VMA_AREA_MEMFD;
 
 			/*
@@ -262,6 +295,10 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 			 * fd with fdflags, so "self" is forked process.
 			 */
 			sprintf(vma_area->e.path, "/proc/self/fd/%d", vma_area->fd_desc->fd);
+		} else if ((vma_area->e.flags & MAP_SHARED) &&
+			  !dump_shmem_map(vma_area, map_files_dir)) {
+			vma_area->e.fdflags |= SHM_FLAGS;
+			vma_area->e.status |= VMA_AREA_SHM;
 		} else {
 			pr_err("unsupported anon shmem path =%s\n", file_path);
 			goto err;
@@ -370,7 +407,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		}
 
 		if (vma_area) {
-			if (vma_area->e.status & (VMA_AREA_MEMFD | VMA_FILE_SHARED)) {
+			if (vma_area->e.status & VMA_DUMP_MASK) {
 				list_add_tail(&vma_area->list, &vm_area_list->h);
 				vm_area_list->nr++;
 			} else
@@ -383,6 +420,8 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		vma_area = alloc_vma_area();
 		if (!vma_area)
 			goto err;
+
+		vma_area->pid = pid;
 
 		num = sscanf(str, "%lx-%lx %c%c%c%c %lx %x:%x %lu %n",
 			     &start, &end, &r, &w, &x, &s, &pgoff,
@@ -451,8 +490,70 @@ static int dump_mappings(void)
 	return 0;
 }
 
+static int open_shmem(struct shmem_vma *shmem)
+{
+	struct vma_area *vma_area = shmem->vma_unlink;
+	struct stat *st_buf = vma_area->vmst;
+	int shmem_fd, map_fd;
+	char shmem_path[64];
+	char map_path[64];
+
+	snprintf(map_path, sizeof(map_path), "/proc/%d/map_files/%lx-%lx",
+		 vma_area->pid, vma_area->e.start, vma_area->e.end);
+
+	map_fd = open(map_path, O_RDONLY);
+	if (map_fd < 0) {
+		pr_perror("Can't open map file %s\n", map_path);
+		return -1;
+	}
+
+	sprintf(shmem_path, "./dev/shm/shared_anonymous_%d+%d",
+		st_buf->st_dev, st_buf->st_ino);
+
+	shmem_fd = openat(udat.ns_root_fd, shmem_path,
+			  SHM_FLAGS | O_CREAT | O_EXCL | O_RDWR, 0777);
+	if (shmem_fd < 0) {
+		pr_perror("Can't create shmem file %s\n", vma_area->e.path);
+		goto errout;
+	}
+
+	if (ftruncate(shmem_fd, st_buf->st_size)) {
+		pr_perror("Can't truncate shmem file %s\n", vma_area->e.path);
+		goto errout;
+	}
+
+	if (sendfile(shmem_fd, map_fd, NULL, st_buf->st_size) < 0) {
+		pr_perror("Can't transfer shmem data to file %s\n", vma_area->e.path);
+		goto errout;
+	}
+
+	close(map_fd);
+	close(shmem_fd);
+	return 0;
+errout:
+	close(map_fd);
+	if (shmem_fd >= 0) {
+		close(shmem_fd);
+		unlinkat(udat.ns_root_fd, vma_area->e.path, 0);
+	}
+	return -1;
+}
+
+int open_mappings(void)
+{
+	struct shmem_vma *tmp;
+	int ret = 0;
+
+	list_for_each_entry(tmp, &shmems, list) {
+		ret |= open_shmem(tmp);
+	}
+
+	return ret;
+}
+
 int collect_mappings(void)
 {
+	struct shmem_vma *tmp;
 	int ret = 0;
 	int i = -1;
 	int p;
@@ -468,6 +569,10 @@ int collect_mappings(void)
 		vml_array[i].nr = 0;
 
 		ret |= parse_smaps(p, &vml_array[i]);
+	}
+
+	list_for_each_entry(tmp, &shmems, list) {
+		tmp->vma_unlink->e.status |= VMA_UNLINK;
 	}
 
 	dump_mappings();

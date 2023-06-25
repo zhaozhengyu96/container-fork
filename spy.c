@@ -365,6 +365,7 @@ int do_fork(int tpid, int dst_ppid)
 	parse_capability(dst_ppid, &c);
 	copy_tmpfs();
 	rebuild_fds();
+	open_mappings();
 
 	for_each_pid(p) {
 		int parent;

@@ -31,6 +31,8 @@
 #define MAX_NUM_THREADS 		1024
 #define BUF_SIZE			1024
 
+/* keep consitent with memory.h */
+#define VMA_UNLINK			(1 << 27)
 
 struct cgroup_v1_subsys {
 	const char *subsys;
@@ -197,6 +199,9 @@ static int restore_mapping(vma_entry_t *vma_entry)
 	}
 
 	sys_close(fd);
+
+	if (vma_entry->status & VMA_UNLINK)
+		sys_unlink(vma_entry->path);
 
 	return ret;
 }

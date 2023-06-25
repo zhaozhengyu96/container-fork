@@ -66,7 +66,9 @@
 #define VMA_AREA_VVAR	 (1 << 12)
 #define VMA_AREA_AIORING (1 << 13)
 #define VMA_AREA_MEMFD	 (1 << 14)
+#define VMA_AREA_SHM	 (1 << 15)
 
+#define VMA_UNLINK	  (1 << 27)
 #define VMA_CLOSE	  (1 << 28)
 #define VMA_NO_PROT_WRITE (1 << 29)
 #define VMA_PREMMAPED	  (1 << 30)
@@ -85,10 +87,12 @@ struct vma_area {
 	uint64_t madv; /* madvise flags bitmap */
 	int vm_socket_id;
 	int shmid;
+	int pid;
 };
 
 extern struct vm_area_list *vml_array;
 
 extern int collect_mappings(void);
+extern int open_mappings(void);
 
 #endif /* __CR_SHMEM_H__ */
