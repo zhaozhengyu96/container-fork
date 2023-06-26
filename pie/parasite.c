@@ -265,6 +265,7 @@ static int attach_cgroups(int pid)
 	std_sprintf(buf, "/proc/%d/cgroup", pid);
 	fd = sys_open(buf, O_RDONLY, 0);
 	sys_read(fd, content, sizeof(content));
+	sys_close(fd);
 
 	/*
 	 * Typical output (':' is a separator here)
