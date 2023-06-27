@@ -513,8 +513,6 @@ static int fork_handle(struct fork_args *args)
 		/* only grandchild reach here */
 		update_fs();
 		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
-		clone_threads(&args->c);
-		drop_capability(&args->c);
 
 		/* set childgrand pid */
 		args->child_pid = sys_getpid();
@@ -533,6 +531,20 @@ static int fork_handle(struct fork_args *args)
 		futex_wait_while(&args->notify, 0);
 		pr_debug("get grandchild pid = %d\n", args->child_pid);
 	}
+
+	return 0;
+}
+
+static int done_handle(struct done_args *args)
+{
+	clone_threads(&args->c);
+	drop_capability(&args->c);
+
+	/*
+	 * Post fork cb is provided by user, may include malicious code,
+	 * so must invoke it without privilege.
+	 */
+	post_fork_callback();
 
 	return 0;
 }
@@ -578,12 +590,12 @@ int parasite_daemon_cmd(int cmd, void *args)
 		case PARASITE_CMD_FIX_EPOLL:
 			ret = fix_epoll_handle(args);
 			break;
-		case PARASITE_CMD_DONE:
-			post_fork_callback();
-			ret = RETURN_FROM_CHILD;
-			break;
 		case PARASITE_CMD_REPLACE_VMAS:
 			ret = replace_vma_handle(args);
+			break;
+		case PARASITE_CMD_DONE:
+			done_handle(args);
+			ret = RETURN_FROM_CHILD;
 			break;
 		default:
 			return -2;

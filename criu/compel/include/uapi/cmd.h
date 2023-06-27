@@ -29,7 +29,6 @@ struct fork_args {
 	int dst_ppid;
 	int dst_nspid;
 	futex_t notify;
-	capability_t c;
 	int child_pid;
 };
 
@@ -74,6 +73,11 @@ struct vma_args {
 	common_t common;
 	int nr_vmas;
 	vma_entry_t e[0];
+};
+
+struct done_args {
+	common_t common;
+	capability_t c;
 };
 
 #endif /* __CMD_H__ */

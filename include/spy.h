@@ -13,9 +13,9 @@ struct udata {
 
 extern struct udata udat;
 
-void init_tpid_data(int tpid);
-void infect_pstree(void);
-int do_fork(int tpid, int dst_ppid);
-void post_fork(void);
+extern void init_tpid_data(int tpid);
+extern void infect_pstree(void);
+extern int do_fork(int tpid, int dst_ppid);
+extern void post_fork(int dst_ppid);
 
 #endif

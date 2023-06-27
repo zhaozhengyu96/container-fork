@@ -127,15 +127,13 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid,
-			    int dst_nspid, capability_t *c)
+static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_nspid)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
 	args->dst_ppid = dst_ppid;
 	args->dst_nspid = dst_nspid;
-	memcpy(&args->c, c, sizeof(*c));
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
@@ -163,15 +161,22 @@ static void resume_task(struct parasite_ctl *ctl)
  * Noitfy template process that child process has finished post_fork
  * stage.
  */
-static void finish_fork(void)
+static void finish_fork(int dst_ppid)
 {
 	int p;
 	int i = -1;
+	capability_t c;
+	struct done_args *args;
+
+	parse_capability(dst_ppid, &c);
 
 	for_each_pid(p) {
 		/* skip init process of template container */
 		if (++i == 0)
 			continue;
+
+		args = compel_parasite_args(ctl_arr[i], *args);
+		memcpy(&args->c, &c, sizeof(c));
 
 		if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[i])) {
 			pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
@@ -355,14 +360,12 @@ int do_fork(int tpid, int dst_ppid)
 {
 	int p;
 	int i = -1;
-	capability_t c;
 
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
 
 	/* setup log for libsoccr */
 	libsoccr_set_log(10, print_soccr_vmsg);
-	parse_capability(dst_ppid, &c);
 	copy_tmpfs();
 	rebuild_fds();
 	open_mappings();
@@ -377,7 +380,7 @@ int do_fork(int tpid, int dst_ppid)
 			continue;
 
 		parent = get_peer_pid(get_ppid(p));
-		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid, &c);
+		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid);
 		add_pid_pair_hash(p, child_pid);
 	}
 
@@ -388,17 +391,8 @@ int do_fork(int tpid, int dst_ppid)
 	return 0;
 }
 
-void post_fork(void)
+void post_fork(int dst_ppid)
 {
-	/*
-	 * TOOD:
-	 * 	fix shared fd
-	 * 	fix peer fd
-	 * 	fix named fd
-	 * 	reconnect socket
-	 * 	call post_fork_handle provided by user
-	 */
-
 	eventpoll_retore_tfd();
-	finish_fork();
+	finish_fork(dst_ppid);
 }

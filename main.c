@@ -115,7 +115,7 @@ int main (int argc, char **argv)
 
 	pre_fork(tpid);
 	do_fork(tpid, dst_ppid);
-	post_fork();
+	post_fork(dst_ppid);
 
 	return 0;
 
