@@ -115,6 +115,43 @@ static struct fd_desc *find_udp_peer(struct inet_sk_desc *sk)
 	return NULL;
 }
 
+#define IPV4_2_V6_PREFIX "::ffff:"
+#define IPV4_2_V6_PREFIX_LEN 7
+
+static bool is_same_inet_addr(unsigned int family1, unsigned int *addr1,
+			      unsigned int family2, unsigned int *addr2)
+{
+	char ip1[INET_ADDR_LEN] = "<unknown>";
+	char ip2[INET_ADDR_LEN] = "<unknown>";
+	char *ipv4, *ipv6;
+
+	if (family1 == family2)
+		return !memcmp(addr1, addr2, sizeof(u32) * 4);
+
+	if (inet_ntop(family1, (void *)addr1, ip1, INET_ADDR_LEN) == NULL) {
+		pr_perror("Failed to translate address");
+		return false;
+	}
+
+	if (inet_ntop(family2, (void *)addr2, ip2, INET_ADDR_LEN) == NULL) {
+		pr_perror("Failed to translate address");
+		return false;
+	}
+
+	if (family1 == AF_INET6) {
+		ipv4 = ip2;
+		ipv6 = ip1;
+	} else {
+		ipv4 = ip1;
+		ipv6 = ip2;
+	}
+
+	if (strncmp(ipv6, IPV4_2_V6_PREFIX, IPV4_2_V6_PREFIX_LEN))
+		return false;
+
+	return !strcmp(ipv6 + IPV4_2_V6_PREFIX_LEN, ipv4);
+}
+
 static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 {
 	struct inet_sk_desc *p;
@@ -134,9 +171,11 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 				if (p == NULL)
 					continue;
+
 				if (p->state == TCP_ESTABLISHED &&
-				    !memcmp(p->src_addr, sk->dst_addr, sizeof(u32) * 4) &&
-				    p->src_port == sk->dst_port)
+				    p->src_port == sk->dst_port &&
+				    is_same_inet_addr(p->sd.family, p->src_addr,
+						      sk->sd.family, sk->dst_addr))
 					return d;
 			}
 		}
@@ -607,6 +646,8 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		if (restore_one_tcp(sk, ii)) {
 			goto err;
 		}
+
+		BUG_ON(!d->peer);
 
 		/* if both client & server fd are restored, resume them */
 		if (d->peer->rebuild_fd >= 0) {
