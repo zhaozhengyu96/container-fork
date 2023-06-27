@@ -14,6 +14,8 @@ struct pipe_info {
 	struct list_head list; /* global list of pipes */
 	unsigned int create : 1, reopen : 1;
 	int size;
+	bool dump_data;
+	int pipe;
 };
 
 static inline u32 pipe_id(const struct fd_desc *d)
@@ -29,6 +31,24 @@ static char *pipe_d_name(struct fd_desc *d, char *buf, size_t s)
 	}
 
 	return buf;
+}
+
+int restore_pipe_data(int pfd, struct pipe_info *info)
+{
+	ssize_t bytes;
+
+	if (!info->dump_data) {
+		pr_err("No data pipe for pipe pid=%d fd=%d\n", info->d.pid, info->d.fd);
+		return -1;
+	}
+
+	bytes = tee(info->pipe, pfd, info->size, SPLICE_F_NONBLOCK);
+	if (bytes < 0 && errno != EAGAIN) {
+		pr_perror("Can't pick pipe data");
+		return -1;
+	}
+
+	return 0;
 }
 
 static int open_pipe(struct fd_desc *d, int *new_fd)
@@ -58,6 +78,9 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 		goto err_out;
 	}
 
+	if (restore_pipe_data(pfd[1], pi))
+		goto err_out;
+
 	/* rebuild peer fd */
 	list_for_each_entry(peer, &pi->pipe_list, pipe_list) {
 		peer_fd = open_proc(tmp, peer->d.flags);
@@ -67,9 +90,6 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 		}
 
 		peer->d.rebuild_fd = peer_fd;
-		/* All pipe peers should share the same inode */
-		if (peer->size != pi->size)
-			pr_err("pipe size inconsistent\n");
 	}
 
 	set_fd_flags(tmp, d->flags);
@@ -84,29 +104,28 @@ err_out:
 	return -1;
 }
 
-static int get_pipe_size(struct fd_desc *d)
+static int dump_one_pipe_data(int lfd, struct pipe_info *info)
 {
-	int lfd, pipe_size;
+	if (info->dump_data)
+		return 0;
 
-	lfd = open_as_lfd(d->pid, d->fd);
-	if (lfd < 0) {
-		pr_perror("Can't create local fd for pipe");
+	info->pipe = dup(lfd);
+	if (info->pipe < 0) {
+		pr_perror("Can't dup pipe fd for pipe data");
 		return -1;
 	}
 
-	pipe_size = fcntl(lfd, F_GETPIPE_SZ);
-	if (pipe_size < 0)
-		pr_perror("Can't get pipe size");
+	info->dump_data = true;
 
-	close(lfd);
-
-	return pipe_size;
+	return 0;
 }
 
 static int dump_one_pipe(int lfd, struct fd_desc *d)
 {
 	struct pipe_info *info;
 	struct pipe_info *tmp;
+	int pipe_size;
+	int ret = -1;
 
 	if ((d->flags & O_DIRECT)) {
 		pr_err("The packetized mode for pipes is not supported yet\n");
@@ -114,6 +133,13 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 	}
 
 	info = container_of(d, struct pipe_info, d);
+
+	lfd = open_as_lfd(d->pid, d->fd);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd: pid = %d, fd = %d",
+			  d->pid, d->fd);
+		return -1;
+	}
 
 	INIT_LIST_HEAD(&info->pipe_list);
 	list_for_each_entry(tmp, &pipes, list) {
@@ -123,14 +149,29 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 		}
 	}
 
-	if (list_empty(&info->pipe_list))
+	if (list_empty(&info->pipe_list)) {
+		pipe_size = fcntl(lfd, F_GETPIPE_SZ);
+		if (pipe_size < 0) {
+			pr_perror("Can't get pipe size");
+			goto out;
+		}
+
+		info->size = pipe_size;
+		info->dump_data = false;
 		list_add_tail(&info->list, &pipes);
 
-	info->size = get_pipe_size(d);
-	if (info->size < 0)
-		return -1;
+		tmp = info;
+	}
 
-	return 0;
+	/* Now tmp is the first entry on pipe_list */
+
+	if (!(info->d.flags & O_WRONLY) && dump_one_pipe_data(lfd, tmp) < 0)
+		goto out;
+
+	ret = 0;
+out:
+	close(lfd);
+	return ret;
 }
 
 const struct fd_ops pipe_fd_ops = {
