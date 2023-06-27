@@ -60,8 +60,6 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	test_waitsig();
-
 	while (1) {
 		ret = write(pfd[1], buf, sizeof(buf));
 		if (ret == -1) {
@@ -73,6 +71,8 @@ int main(int argc, char **argv)
 
 		size += ret;
 	}
+
+	test_waitsig();
 
 	flags = fcntl(pfd[1], F_GETFL, 0);
 	if (!(flags & O_NONBLOCK)) {

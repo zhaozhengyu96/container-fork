@@ -30,8 +30,6 @@ int main(int argc, char **argv)
 		}
 	}
 
-	test_waitsig();
-
 	crc = ~0;
 	datagen(buf, BUF_SIZE, &crc);
 
@@ -41,6 +39,8 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	}
+
+	test_waitsig();
 
 	for (i = 0; i < DATA_SIZE / BUF_SIZE; i++) {
 		if (read(p[0][0], buf, BUF_SIZE) != BUF_SIZE) {
