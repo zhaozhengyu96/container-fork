@@ -90,9 +90,15 @@ static struct parasite_ctl *do_infection(int tpid)
 	struct parasite_ctl *ctl;
 	struct infect_ctx *ictx;
 
-	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
-
+	/*
+	 * wait4() may hang for some reason. Enable timer and fire SIGALRM
+	 * if timeout reached. SIGALRM handler will do  the necessary
+	 * cleanups and terminate current process.
+	 */
+	alarm(1);
 	state = compel_stop_task(tpid);
+	alarm(0);
+
 	if (state < 0) {
 		pr_err("Can't stop task %d\n", tpid);
 		return NULL;
@@ -184,10 +190,37 @@ static void finish_fork(int dst_ppid)
 	}
 }
 
+static void alarm_handler(int signo)
+{
+	pr_err("Timeout reached. Try to interrupt\n");
+	/* A curren syscall will be exited with EINTR */
+	return;
+}
+
+static int setup_alarm_handler(void)
+{
+	struct sigaction sa = {
+		.sa_handler = alarm_handler,
+		.sa_flags = 0, /* Don't restart syscalls */
+	};
+
+	sigemptyset(&sa.sa_mask);
+	sigaddset(&sa.sa_mask, SIGALRM);
+	if (sigaction(SIGALRM, &sa, NULL)) {
+		pr_err("Unable to setup SIGALRM handler\n");
+		return -1;
+	}
+
+	return 0;
+}
+
 void infect_pstree(void)
 {
 	int i = 0;
 	int p;
+
+	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
+	setup_alarm_handler();
 
 	ctl_arr = malloc(nr_pids * sizeof(void *));
 
