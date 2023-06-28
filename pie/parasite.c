@@ -5,6 +5,7 @@
 #include <sys/prctl.h>
 #include <sys/mman.h>
 #include <linux/capability.h>
+#include <linux/futex.h>
 
 #include <compel/plugins/std.h>
 #include <compel/infect-rpc.h>
@@ -111,6 +112,50 @@ int nr = 0;
 int tpid = -1;
 int tpid_ns = -1;
 char cwd[256] = { 0 };
+struct robust_list_head *futex_head = NULL;
+size_t futex_len = 0;
+int pdeath_signal = 0;
+unsigned int child_subreaper = 0;
+
+static int init_misc_state(void)
+{
+	if (sys_get_robust_list(tpid, &futex_head, &futex_len)) {
+		pr_err("Fail to get robust_list\n");
+		return -1;
+	}
+
+	if (sys_prctl(PR_GET_PDEATHSIG, (unsigned long)&pdeath_signal, 0, 0, 0)) {
+		pr_err("Fail to get parent death signal\n");
+		return -1;
+	}
+
+	if (sys_prctl(PR_GET_CHILD_SUBREAPER, (unsigned long)&child_subreaper, 0, 0, 0)) {
+		pr_err("Fail to get child subreaper\n");
+		return -1;
+	}
+
+	return 0;
+}
+
+static int inherit_misc_state(void)
+{
+	if (sys_set_robust_list(futex_head, futex_len)) {
+		pr_err("Fail to set robust_list\n");
+		return -1;
+	}
+
+	if (sys_prctl(PR_SET_PDEATHSIG, pdeath_signal, 0, 0 , 0)) {
+		pr_err("Fail to set pdeath_signal\n");
+		return -1;
+	}
+
+	if (sys_prctl(PR_SET_CHILD_SUBREAPER, child_subreaper, 0, 0, 0)) {
+		pr_err("Fail to set child subreaper\n");
+		return -1;
+	}
+
+	return 0;
+}
 
 /*
  * Stubs for std compel plugin.
@@ -514,6 +559,9 @@ static int fork_handle(struct fork_args *args)
 		update_fs();
 		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 
+		if (inherit_misc_state())
+			return -1;
+
 		/* set childgrand pid */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
@@ -576,6 +624,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			pr_err("Fail to get cwd\n");
 			return -1;
 		}
+
+		if (init_misc_state())
+			return -1;
 
 		initialized = 1;
 	}
