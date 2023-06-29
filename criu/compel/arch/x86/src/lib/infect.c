@@ -135,6 +135,50 @@ void compel_convert_from_fxsr(struct user_i387_ia32_struct *env, struct i387_fxs
 		memcpy(&to[i], &from[i], sizeof(to[0]));
 }
 
+static inline void setup_sw_fpx_sw(struct xsave_struct *x)
+{
+#define assign_xfeature(feature)                                                     \
+	do {                                                                         \
+		if (compel_fpu_has_feature(feature)) {                               \
+			uint32_t off = compel_fpu_feature_offset(feature);           \
+			size_t xsize = (size_t)compel_fpu_feature_size(feature);     \
+			size_t xstate_size_next = off + xsize;                       \
+			xstate_bv |= (1UL << feature);                               \
+			xstate_size = xstate_size_next;                              \
+		}                                                                    \
+	} while (0)
+
+	/* setup fpx_sw_bytes*/
+	struct fpx_sw_bytes *fpx_sw = (void *)&x->i387.sw_reserved;
+	size_t xstate_size = XSAVE_YMM_OFFSET;
+	uint32_t xstate_bv = 0;
+	uint32_t *magic2;
+
+	xstate_bv = XFEATURE_MASK_FP | XFEATURE_MASK_SSE;
+
+	assign_xfeature(XFEATURE_YMM);
+	assign_xfeature(XFEATURE_BNDREGS);
+	assign_xfeature(XFEATURE_BNDCSR);
+	assign_xfeature(XFEATURE_OPMASK);
+	assign_xfeature(XFEATURE_ZMM_Hi256);
+	assign_xfeature(XFEATURE_Hi16_ZMM);
+	assign_xfeature(XFEATURE_PKRU);
+
+	x->xsave_hdr.xstate_bv = xstate_bv;
+	fpx_sw->magic1 = FP_XSTATE_MAGIC1;
+	fpx_sw->xstate_bv = xstate_bv;
+	fpx_sw->xstate_size = xstate_size;
+	fpx_sw->extended_size = xstate_size + FP_XSTATE_MAGIC2_SIZE;
+
+	/*
+	 * This should be at the end of xsave frame.
+	 */
+	magic2 = (void *)x + xstate_size;
+	*magic2 = FP_XSTATE_MAGIC2;
+
+#undef assign_xsave
+}
+
 int sigreturn_prep_regs_plain(struct rt_sigframe *sigframe, user_regs_struct_t *regs, user_fpregs_struct_t *fpregs)
 {
 	bool is_native = user_regs_native(regs);
@@ -188,6 +232,7 @@ int sigreturn_prep_regs_plain(struct rt_sigframe *sigframe, user_regs_struct_t *
 	fpu_state->has_fpu = true;
 	if (is_native) {
 		memcpy(&fpu_state->fpu_state_64.xsave, fpregs, sizeof(*fpregs));
+		setup_sw_fpx_sw(&fpu_state->fpu_state_64.xsave);
 	} else {
 		memcpy(&fpu_state->fpu_state_ia32.xsave, fpregs, sizeof(*fpregs));
 		compel_convert_from_fxsr(&fpu_state->fpu_state_ia32.fregs_state.i387_ia32,
