@@ -24,12 +24,14 @@
 #include "common/bug.h"
 #include "sockets.h"
 #include "compel/cmd.h"
+#include "file-lock.h"
 
 #ifndef S_IRWXUGO
 #define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
 #endif
 
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
+struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);
 
 static struct fd_desc *lookup_fd_desc(int id)
 {
@@ -159,6 +161,45 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 			if (ret != 6)
 				return -1;
 			continue;
+		}
+
+		if (fdinfo_field(buf, "lock")) {
+			struct file_lock *fl;
+			char *flock_status = buf + sizeof("lock:\t") - 1;
+
+			/*
+			 * The lock status can be empty when the owner of the
+			 * lock is invisible from our PID namespace.
+			 * This unfortunate behavior is fixed in kernels v4.19
+			 * and up (see commit 1cf8e5de40).
+			 */
+			if (flock_status[0] == '\0')
+				continue;
+
+			fl = alloc_file_lock();
+			if (!fl) {
+				pr_perror("Alloc file lock failed!");
+				return -1;
+			}
+
+			if (parse_file_lock_buf(flock_status, fl, 0)) {
+				xfree(fl);
+				return -1;
+			}
+
+			if (fl->flag == FL_UNKNOWN) {
+				pr_err("Unknown file lock!\n");
+				return -1;
+			}
+			if (!strncmp(fl->end, "EOF", 3))
+				fl->len = 0;
+			else
+				fl->len = (atoll(fl->end) + 1) - fl->start;
+
+			fl->pid = pid;
+			fl->fd = fd;
+			fl->d = d;
+			list_add_tail(&fl->list, &file_lock_list);
 		}
 	}
 
@@ -366,6 +407,7 @@ int rebuild_fds(void)
 
 	post_open_inet_sk();
 	apply_memfd_seals();
+	restore_file_locks();
 	return 0;
 }
 

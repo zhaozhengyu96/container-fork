@@ -29,6 +29,7 @@ OBJS 		:=		\
 		memfd.o 	\
 		memory.o 	\
 		files-reg.o	\
+		file-lock.o	\
 		kerndat.o
 
 
