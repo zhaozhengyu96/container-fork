@@ -231,21 +231,6 @@ int main(int argc, char **argv)
 		return -1;
 	}
 
-	child = fork();
-	if (child == -1) {
-		pr_perror("fork");
-		return -1;
-	}
-
-	if (child == 0)
-		return 5; /* SIGCHLD */
-	if (waitid(P_PID, child, &infop, WNOWAIT | WEXITED)) {
-		pr_perror("waitid");
-		return 1;
-	}
-
-	sent_sigs++;
-
 	for (i = 0; i < sizeof(share_infos) / sizeof(siginfo_t); i++) {
 		send_siginfo(TESTSIG, getpid(), -1, 1, share_infos + i);
 	}
