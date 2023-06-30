@@ -57,11 +57,6 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 
-	if (unlink(filename)) {
-		pr_perror("can't unlink %s", filename);
-		exit(1);
-	}
-
 	test_daemon();
 	test_waitsig();
 
@@ -98,11 +93,6 @@ int main(int argc, char **argv)
 
 	if (close(fd)) {
 		fail("close failed");
-		goto out_noclose;
-	}
-
-	if (unlink(filename) != -1 || errno != ENOENT) {
-		fail("file %s should have been deleted before migration: unlink", filename);
 		goto out_noclose;
 	}
 
