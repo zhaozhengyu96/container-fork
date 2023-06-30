@@ -221,6 +221,51 @@ static int fix_epoll_handle(struct epoll_args *args)
 	return 0;
 }
 
+static int fix_posix_lock(file_lock_t *flt)
+{
+	struct flock flk;
+
+	/* prepare argument flk for sys_fcntl */
+	memset(&flk, 0, sizeof(flk));
+	flk = flt->pl;
+	flk.l_whence = SEEK_SET;
+
+	if (sys_fcntl(flt->fd, F_SETLKW, (unsigned long)&flk)) {
+		pr_err("wrong! in posix_lock_handler\n");
+		return -1;
+	}
+	return 0;
+}
+
+static int fix_flock(file_lock_t *flt)
+{
+	if (sys_flock(flt->fd, flt->flock_cmd)) {
+		pr_err("wrong! in flock_handler\n");
+		return -1;
+	}
+	return 0;
+}
+
+static int file_lock_handle(struct file_lock_args *args)
+{
+	file_lock_t *flt;
+	int i;
+
+	for (i = 0; i < args->nr_flocks; i++) {
+		flt = &args->f[i];
+
+		if (flt->lock_type == POSIX_LOCK) {
+			if (fix_posix_lock(flt))
+				return -1;
+		} else if (flt->lock_type == FLOCK_LOCK) {
+			if (fix_flock(flt))
+				return -1;
+		}
+	}
+
+	return 0;
+}
+
 static int restore_mapping(vma_entry_t *vma_entry)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
@@ -643,6 +688,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_REPLACE_VMAS:
 			ret = replace_vma_handle(args);
+			break;
+		case PARASITE_CMD_FILE_LOCK:
+			ret = file_lock_handle(args);
 			break;
 		case PARASITE_CMD_DONE:
 			done_handle(args);

@@ -18,6 +18,7 @@
 #include "spy.h"
 #include "common/bug.h"
 #include "../../../soccr/soccr.h"
+#include "file-lock.h"
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
@@ -389,6 +390,77 @@ static void fix_mappings(void)
 	}
 }
 
+static void fill_file_lock(struct file_lock_args **args_arr)
+{
+	struct file_lock *fl;
+	struct file_lock_args *args;
+	file_lock_t *flt;
+	unsigned int cmd;
+	int i, j;
+
+	list_for_each_entry(fl, &file_lock_list, list) {
+		if (!(fl->flag & (FL_FLOCK | FL_POSIX)))
+			continue;
+
+		i = fl->d->pid_idx;
+		args = args_arr[i];
+		j = args->nr_flocks;
+		flt = &args->f[j];
+		flt->fd = fl->fd;
+
+		if (fl->flag & FL_FLOCK) {
+			pr_info("(flock)flag: %d, type: %d, cmd: %d, pid: %d, fd: %d\n", fl->flag, fl->type, cmd,
+				fl->pid, fl->fd);
+
+
+			flt->lock_type = FLOCK_LOCK;
+			flt->flock_cmd = fl->flock_cmd;
+
+		} else if (fl->flag & FL_POSIX) {
+			pr_info("(posix)flag: %d, type: %d, pid: %d, fd: %d, "
+				"start: %8llx, len: %8x \n",
+				fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len, getpid());
+
+			flt->lock_type = POSIX_LOCK;
+			flt->pl.l_whence = SEEK_SET;
+			flt->pl.l_start = fl->start;
+			flt->pl.l_len = fl->len;
+			flt->pl.l_pid = fl->pid;
+			flt->pl.l_type = fl->type;
+		}
+
+		args->nr_flocks++;
+	}
+}
+
+static void fix_file_lock(void)
+{
+	struct file_lock_args **args_arr;
+	int p;
+	int i = -1;
+
+	args_arr = malloc(nr_pids * sizeof(void *));
+
+	for_each_pid(p) {
+		if (++i == 0)
+			continue;
+		args_arr[i] = compel_parasite_args(ctl_arr[i], struct file_lock_args);
+		args_arr[i]->nr_flocks = 0;
+	}
+
+	fill_file_lock(args_arr);
+
+	i = -1;
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if ( ++i == 0 )
+			continue;
+
+		if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[i]))
+			pr_err("fix file lock failed\n");
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	int p;
@@ -419,6 +491,7 @@ int do_fork(int tpid, int dst_ppid)
 
 	replace_fds();
 	fix_mappings();
+	fix_file_lock();
 	close_rebuild_fds();
 
 	return 0;

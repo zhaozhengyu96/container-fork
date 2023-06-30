@@ -3,12 +3,14 @@
 
 #include "common/scm.h"
 #include "common/lock.h"
+#include <sys/fcntl.h>
 
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS + 1
 #define PARASITE_CMD_REPLACE_FDS	PARASITE_USER_CMDS + 2
 #define PARASITE_CMD_FIX_EPOLL		PARASITE_USER_CMDS + 3
 #define PARASITE_CMD_REPLACE_VMAS	PARASITE_USER_CMDS + 4
-#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 5
+#define PARASITE_CMD_FILE_LOCK		PARASITE_USER_CMDS + 5
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 6
 
 #define PROC_CAP_SIZE			2
 
@@ -78,6 +80,27 @@ struct vma_args {
 struct done_args {
 	common_t common;
 	capability_t c;
+};
+
+typedef enum {
+	FLOCK_LOCK = 1,
+	POSIX_LOCK,
+	LOCK_TYPE_MAX
+} LOCK_TYPE;
+
+typedef struct {
+	LOCK_TYPE lock_type;
+	int fd;
+	union {
+		struct flock pl;
+		int flock_cmd;
+	};
+} file_lock_t;
+
+struct file_lock_args {
+	common_t common;
+	int nr_flocks;
+	file_lock_t f[0];
 };
 
 #endif /* __CMD_H__ */
