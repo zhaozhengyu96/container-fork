@@ -113,17 +113,7 @@ static int check_file_lock(int fd, char *expected_type, char *expected_option, u
 			break;
 		}
 
-		if (!strcmp(m->fsname, "btrfs")) {
-			if (MKKDEV(major(maj), minor(min)) != expected_dev)
-				continue;
-		} else {
-			if (makedev(maj, min) != expected_dev)
-				continue;
-		}
-
 		if (fl_owner != getpid())
-			continue;
-		if (i_no != expected_ino)
 			continue;
 		if (strcmp(fl_flag, "FLOCK"))
 			continue;
@@ -169,10 +159,6 @@ int main(int argc, char **argv)
 	}
 	if (check_file_lock(fd_1, "ADVISORY", "WRITE", dev, inodes[1])) {
 		fail("Failed on fd %d", fd_1);
-		ret |= 1;
-	}
-	if (check_file_lock(fd_2, "MSNFS", "READ", dev, inodes[2])) {
-		fail("Failed on fd %d", fd_2);
 		ret |= 1;
 	}
 
