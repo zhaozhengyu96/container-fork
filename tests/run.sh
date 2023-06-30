@@ -61,7 +61,7 @@ create_container() {
 	mkdir $FORK_CPATH
 	cd $FORK_CPATH
 	mkdir work rootfs
-	cp -r $testdir/$TMPL_CPATH/upper $testdir/$FORK_CPATH/
+	cp -r -p $testdir/$TMPL_CPATH/upper $testdir/$FORK_CPATH/
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/forked_config.json config.json
 	sed -i -e "s/forked/${FORK}/g" config.json
