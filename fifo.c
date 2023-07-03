@@ -7,24 +7,87 @@
 #include "files.h"
 #include "pr.h"
 #include "spy.h"
+#include "common/xmalloc.h"
+
+static LIST_HEAD(fifos);
 
 struct fifo_info {
-	struct fd_desc d;
+	union {
+		struct fd_desc d;
+		struct reg_file_info rfi;
+	};
+	struct list_head fifo_list; /* All fifo_info with the same pipe_id */
+	struct list_head list; /* global list of fifo */
+	struct pipe_data *data;
 };
 
 static int dump_one_fifo(int lfd, struct fd_desc *d)
 {
-	/* get fifo path */
-	return dump_fdlink(d);
+	struct fifo_info *info;
+	struct fifo_info *tmp;
+	int ret = -1;
+
+	info = container_of(d, struct fifo_info, d);
+
+	lfd = open_as_lfd(d->pid, d->fd);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd: pid = %d, fd = %d",
+			  d->pid, d->fd);
+		return -1;
+	}
+
+	ret = dump_one_reg_file(lfd, d);
+	if (ret < 0) {
+		pr_err("Can't open fifo as reg file\n");
+		goto out;
+	}
+
+	INIT_LIST_HEAD(&info->fifo_list);
+	list_for_each_entry(tmp, &fifos, list) {
+		if (tmp->d.stat.st_ino == info->d.stat.st_ino) {
+			list_add(&info->fifo_list, &tmp->fifo_list);
+			break;
+		}
+	}
+
+	if (list_empty(&info->fifo_list)) {
+		info->data = xmalloc(sizeof(struct pipe_data));
+		if (info->data == NULL)
+			goto out;
+
+		info->data->dump_data = false;
+
+		list_add_tail(&info->list, &fifos);
+
+		tmp = info;
+	}
+
+	if (tmp->data && dump_one_pipe_data(lfd, tmp->data, d))
+		goto out;
+
+	ret = 0;
+out:
+	close(lfd);
+	return ret;
 }
 
 static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
 {
 	int new_fifo, fake_fifo = -1;
-	char *path = d->link->name;
+	struct fifo_info *info;
+	struct fifo_info *peer;
+	int peer_fd;
+	char *path;
 
-	mkdirs_at(ns_root_fd, path);
-	mkfifoat(ns_root_fd, path, d->stat.st_mode & ~S_IFMT);
+	info = container_of(d, struct fifo_info, d);
+	path = info->rfi.path;
+
+	if (info->rfi.deleted) {
+		if (mkfifoat(ns_root_fd, path, d->stat.st_mode & ~S_IFMT)) {
+			pr_perror("Can't create new file for invisible fifo");
+			return -1;
+		}
+	}
 
 	/*
 	 * The fifos (except read-write fifos) do wait until
@@ -44,7 +107,29 @@ static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
 		goto out;
 	}
 
+	if (info->data && restore_pipe_data(fake_fifo, info->data)) {
+		close(new_fifo);
+		new_fifo = -1;
+		goto out;
+	}
+
+	/* rebuild peer fd */
+	list_for_each_entry(peer, &info->fifo_list, fifo_list) {
+		peer_fd = open_proc(fake_fifo, peer->d.flags);
+		if (peer_fd < 0) {
+			pr_perror("Unable to reopen fifo");
+			close(new_fifo);
+			new_fifo = -1;
+			goto out;
+		}
+
+		peer->d.rebuild_fd = peer_fd;
+	}
+
 out:
+	if (info->rfi.deleted)
+		unlinkat(ns_root_fd, path, 0);
+
 	close(fake_fifo);
 	return new_fifo;
 }
@@ -53,6 +138,15 @@ static int open_fifo_fd(struct fd_desc *d, int *new_fd)
 {
 	int fd;
 
+	if (d->rebuild_fd >= 0) {
+		*new_fd = d->rebuild_fd;
+		return 0;
+	}
+
+	/*
+	 * TODO: If we support invisible file in file-reg.c, use
+	 * open_path(d, do_open_fifo, info) instead.
+	 */
 	fd = do_open_fifo(udat.ns_root_fd, d);
 	if (fd < 0)
 		return -1;

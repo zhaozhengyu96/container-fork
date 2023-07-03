@@ -20,17 +20,6 @@
 #include "spy.h"
 #include "common/xmalloc.h"
 
-struct reg_file_info {
-	struct fd_desc d;
-	bool size_mode_checked;
-	char *path;
-
-	char *name;
-	bool has_mode;
-	bool has_size;
-	bool deleted;
-};
-
 static bool should_check_size(int flags)
 {
 	/* Skip size if file has O_APPEND and O_WRONLY flags (e.g. log file). */

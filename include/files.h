@@ -145,6 +145,17 @@ struct eventpoll_info {
 	int capacity;
 };
 
+struct reg_file_info {
+	struct fd_desc d;
+	bool size_mode_checked;
+	char *path;
+
+	char *name;
+	bool has_mode;
+	bool has_size;
+	bool deleted;
+};
+
 struct pipe_data {
 	bool dump_data;
 	int size;
@@ -197,6 +208,7 @@ extern int apply_memfd_seals(void);
 extern struct fd_desc *find_memfd(int pid, int dev, int ino);
 extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d);
 extern int restore_pipe_data(int pfd, struct pipe_data *data);
+extern int dump_one_reg_file(int lfd, struct fd_desc *d);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
