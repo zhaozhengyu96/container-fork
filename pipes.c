@@ -4,6 +4,7 @@
 
 #include "files.h"
 #include "pr.h"
+#include "common/xmalloc.h"
 
 static LIST_HEAD(pipes);
 
@@ -12,10 +13,7 @@ struct pipe_info {
 	struct list_head pipe_list; /* All pipe_info with the same pipe_id
 				     * This is pure circular list without head */
 	struct list_head list; /* global list of pipes */
-	unsigned int create : 1, reopen : 1;
-	int size;
-	bool dump_data;
-	int pipe;
+	struct pipe_data *data;
 };
 
 static inline u32 pipe_id(const struct fd_desc *d)
@@ -33,16 +31,20 @@ static char *pipe_d_name(struct fd_desc *d, char *buf, size_t s)
 	return buf;
 }
 
-int restore_pipe_data(int pfd, struct pipe_info *info)
+/* pfd must has write privilege */
+int restore_pipe_data(int pfd, struct pipe_data *data)
 {
 	ssize_t bytes;
 
-	if (!info->dump_data) {
-		pr_err("No data pipe for pipe pid=%d fd=%d\n", info->d.pid, info->d.fd);
+	if (!data->dump_data)
+		return -1;
+
+	if (fcntl(pfd, F_SETPIPE_SZ, data->size) < 0) {
+		pr_perror("Can't set pipe size");
 		return -1;
 	}
 
-	bytes = tee(info->pipe, pfd, info->size, SPLICE_F_NONBLOCK);
+	bytes = tee(data->pipe, pfd, data->size, SPLICE_F_NONBLOCK);
 	if (bytes < 0 && errno != EAGAIN) {
 		pr_perror("Can't pick pipe data");
 		return -1;
@@ -73,12 +75,10 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 
 	tmp = pfd[d->flags & O_WRONLY];
 
-	if (pi->size > 0 && fcntl(tmp, F_SETPIPE_SZ, pi->size) < 0) {
-		pr_perror("Can't set pipe size");
+	if (pi->data == NULL) {
+		pr_err("No data pipe for pipe pid=%d fd=%d\n", pi->d.pid, pi->d.fd);
 		goto err_out;
-	}
-
-	if (restore_pipe_data(pfd[1], pi))
+	} else if (restore_pipe_data(pfd[1], pi->data))
 		goto err_out;
 
 	/* rebuild peer fd */
@@ -104,18 +104,32 @@ err_out:
 	return -1;
 }
 
-static int dump_one_pipe_data(int lfd, struct pipe_info *info)
+int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d)
 {
-	if (info->dump_data)
+	int pipe, pipe_size;
+
+	if (data->dump_data)
 		return 0;
 
-	info->pipe = dup(lfd);
-	if (info->pipe < 0) {
-		pr_perror("Can't dup pipe fd for pipe data");
+	if (d->flags & O_WRONLY)
+		pipe = open_proc(lfd, O_RDONLY);
+	else
+		pipe = dup(lfd);
+	if (pipe < 0) {
+		pr_perror("Can't open pipe fd for pipe data");
 		return -1;
 	}
 
-	info->dump_data = true;
+	pipe_size = fcntl(lfd, F_GETPIPE_SZ);
+	if (pipe_size < 0) {
+		pr_perror("Can't get pipe size");
+		close(pipe);
+		return -1;
+	}
+
+	data->pipe = pipe;
+	data->size = pipe_size;
+	data->dump_data = true;
 
 	return 0;
 }
@@ -124,7 +138,6 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 {
 	struct pipe_info *info;
 	struct pipe_info *tmp;
-	int pipe_size;
 	int ret = -1;
 
 	if ((d->flags & O_DIRECT)) {
@@ -150,14 +163,12 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 	}
 
 	if (list_empty(&info->pipe_list)) {
-		pipe_size = fcntl(lfd, F_GETPIPE_SZ);
-		if (pipe_size < 0) {
-			pr_perror("Can't get pipe size");
+		info->data = xmalloc(sizeof(struct pipe_data));
+		if (info->data == NULL)
 			goto out;
-		}
 
-		info->size = pipe_size;
-		info->dump_data = false;
+		info->data->dump_data = false;
+
 		list_add_tail(&info->list, &pipes);
 
 		tmp = info;
@@ -165,7 +176,7 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 
 	/* Now tmp is the first entry on pipe_list */
 
-	if (!(info->d.flags & O_WRONLY) && dump_one_pipe_data(lfd, tmp) < 0)
+	if (tmp->data && dump_one_pipe_data(lfd, tmp->data, d))
 		goto out;
 
 	ret = 0;

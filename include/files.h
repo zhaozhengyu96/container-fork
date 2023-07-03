@@ -145,6 +145,12 @@ struct eventpoll_info {
 	int capacity;
 };
 
+struct pipe_data {
+	bool dump_data;
+	int size;
+	int pipe;
+};
+
 #define FD_HASH_SIZE 512
 extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 
@@ -189,6 +195,8 @@ extern int flush_eventpoll_dinfo_queue(void);
 extern int post_open_inet_sk(void);
 extern int apply_memfd_seals(void);
 extern struct fd_desc *find_memfd(int pid, int dev, int ino);
+extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d);
+extern int restore_pipe_data(int pfd, struct pipe_data *data);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
