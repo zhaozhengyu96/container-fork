@@ -391,9 +391,8 @@ static int attach_cgroups(int pid)
 	char *s;
 	int i, fd, size;
 
-	/* FIXME: should visit host root */
-	std_sprintf(buf, "/proc/%d/cgroup", pid);
-	fd = sys_open(buf, O_RDONLY, 0);
+	std_sprintf(buf, "./proc/%d/cgroup", pid);
+	fd = sys_openat(host_root_fd, buf, O_RDONLY, 0);
 	sys_read(fd, content, sizeof(content));
 	sys_close(fd);
 
@@ -423,9 +422,9 @@ static int attach_cgroups(int pid)
 	}
 
 	for (i = 0; cgroup_v1[i].subsys; i++) {
-		std_sprintf(buf, "/sys/fs/cgroup/%s/%s/cgroup.procs",
+		std_sprintf(buf, "./sys/fs/cgroup/%s/%s/cgroup.procs",
 			    cgroup_v1[i].subsys, name);
-		fd = sys_open(buf, O_RDWR, 0);
+		fd = sys_openat(host_root_fd, buf, O_RDWR, 0);
 		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
 		sys_write(fd, s, size);
 		sys_close(fd);
@@ -443,10 +442,9 @@ static int join_namespaces(int pid)
 	int fds_joined[MAX_NAMESPACES] = { 0 };
 	struct clone_args c_args;
 
-	/* FIXME: can I get nsfd in container */
 	for (i = 0; namespaces[i].ns_file; i++) {
-		std_sprintf(path, "/proc/%d/ns/%s", pid, namespaces[i].ns_file);
-		fds[i] = sys_open(path, O_RDONLY, 0);
+		std_sprintf(path, "./proc/%d/ns/%s", pid, namespaces[i].ns_file);
+		fds[i] = sys_openat(host_root_fd, path, O_RDONLY, 0);
 		if (fds[i] < 0) {
 			pr_err("open %s fail\n", path);
 			return -1;
