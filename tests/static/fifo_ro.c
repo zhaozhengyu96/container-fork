@@ -41,8 +41,6 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	test_waitsig();
-
 	crc = ~0;
 	datagen(buf, BUF_SIZE, &crc);
 	if (write_data(fd, buf, BUF_SIZE)) {
@@ -51,6 +49,8 @@ int main(int argc, char **argv)
 	}
 
 	close(fd);
+
+	test_waitsig();
 
 	if (read_data(fd_ro, buf, BUF_SIZE)) {
 		pr_perror("read() failed");
