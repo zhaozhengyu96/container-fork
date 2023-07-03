@@ -379,29 +379,6 @@ int switch_netns(int netns_fd)
 	return 0;
 }
 
-int get_mntns_fd(pid_t pid)
-{
-	char buf[128];
-	int ns;
-
-	sprintf(buf, "/proc/%d/ns/mnt", pid);
-	ns = open(buf, O_RDONLY);
-	if (ns < 0) {
-		pr_perror("open net ns for %d failed", pid);
-		return -1;
-	}
-	return ns;
-}
-
-int switch_mntns(int netns_fd)
-{
-	if (setns(netns_fd, CLONE_NEWNS)) {
-		pr_perror("setup net ns failed");
-		return -1;
-	}
-	return 0;
-}
-
 int collect_sockets(void)
 {
 	int err = 0, tmp;

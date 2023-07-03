@@ -16,7 +16,6 @@ extern int collect_sockets();
 extern int get_netns_fd(pid_t pid);
 extern int get_mntns_fd(pid_t pid);
 extern int switch_netns(int netns_fd);
-extern int switch_mntns(int netns_fd);
 extern struct socket_desc *lookup_socket_ino(unsigned int ino);
 extern int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id *ns);
 extern int dump_socket_opts(int sk, struct sk_opts_entry *soe);
