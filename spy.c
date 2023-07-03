@@ -132,6 +132,38 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
+
+int init_template_pstree(void)
+{
+	int p, ret, tsock;
+	int i = -1;
+	int root_fd;
+
+	root_fd = get_root_fd(getpid());
+
+	for_each_pid(p) {
+		/* skip init process of template container */
+		if (++i == 0)
+			continue;
+
+		ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[i]);
+		if (ret) {
+			pr_err("Parasite failed to init victim process\n");
+			return ret;
+		}
+
+		tsock = compel_rpc_sock(ctl_arr[i]);
+		ret = send_fd(tsock, NULL, 0, root_fd);
+		if (ret)
+			pr_err("Can't send host root fd to socket\n");
+
+		ret |= compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[i]);
+	}
+
+	close(root_fd);
+	return 0;
+}
+
 /* dst_nspid identifies the namespaces to be joined */
 static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_nspid)
 {

@@ -101,10 +101,13 @@ struct clone_args {
 	__aligned_u64 set_tid_size;
 };
 
+static int get_threads(int pid);
+
 /*
  * Global data
  */
 int initialized = 0;
+int host_root_fd = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
 
@@ -117,8 +120,43 @@ size_t futex_len = 0;
 int pdeath_signal = 0;
 unsigned int child_subreaper = 0;
 
-static int init_misc_state(void)
+static int init_handle(void *args)
 {
+	char path[32];
+	int ret;
+	common_t *c = args;
+
+	if (initialized)
+		return 0;
+
+	/* recv host root fd from spy */
+	host_root_fd = recv_fd(parasite_get_rpc_sock());
+	if (host_root_fd < 0) {
+		pr_err("Fail to recv host root fd\n");
+		return -1;
+	}
+
+	/* init common args area */
+	futex_set(&c->kick_parent, 0);
+	futex_set(&c->kick_child, 0);
+
+	tpid = sys_getpid();
+	get_threads(tpid);
+
+	std_sprintf(path, "/proc/%d/ns/pid", tpid);
+	tpid_ns = sys_open(path, O_RDONLY, 0);
+	if (tpid_ns < 0) {
+		pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
+		return -1;
+	}
+
+	/* store fs cwd */
+	ret = sys_readlinkat(AT_FDCWD, "/proc/self/cwd", cwd, sizeof(cwd));
+	if (ret < 0) {
+		pr_err("Fail to get cwd\n");
+		return -1;
+	}
+
 	if (sys_get_robust_list(tpid, &futex_head, &futex_len)) {
 		pr_err("Fail to get robust_list\n");
 		return -1;
@@ -134,6 +172,7 @@ static int init_misc_state(void)
 		return -1;
 	}
 
+	initialized = 1;
 	return 0;
 }
 
@@ -352,6 +391,7 @@ static int attach_cgroups(int pid)
 	char *s;
 	int i, fd, size;
 
+	/* FIXME: should visit host root */
 	std_sprintf(buf, "/proc/%d/cgroup", pid);
 	fd = sys_open(buf, O_RDONLY, 0);
 	sys_read(fd, content, sizeof(content));
@@ -403,6 +443,7 @@ static int join_namespaces(int pid)
 	int fds_joined[MAX_NAMESPACES] = { 0 };
 	struct clone_args c_args;
 
+	/* FIXME: can I get nsfd in container */
 	for (i = 0; namespaces[i].ns_file; i++) {
 		std_sprintf(path, "/proc/%d/ns/%s", pid, namespaces[i].ns_file);
 		fds[i] = sys_open(path, O_RDONLY, 0);
@@ -611,6 +652,7 @@ static int fork_handle(struct fork_args *args)
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
 
+		sys_close(host_root_fd);
 		return RETURN_FROM_CHILD;
 	} else {
 		int status;
@@ -625,6 +667,7 @@ static int fork_handle(struct fork_args *args)
 		pr_debug("get grandchild pid = %d\n", args->child_pid);
 	}
 
+	sys_close(host_root_fd);
 	return 0;
 }
 
@@ -645,38 +688,11 @@ static int done_handle(struct done_args *args)
 int parasite_daemon_cmd(int cmd, void *args)
 {
 	int ret = 0;
-	char path[32];
-	common_t *c = args;
-
-	if (!initialized) {
-		/* init common args area */
-		futex_set(&c->kick_parent, 0);
-		futex_set(&c->kick_child, 0);
-
-		tpid = sys_getpid();
-		get_threads(tpid);
-
-		std_sprintf(path, "/proc/%d/ns/pid", tpid);
-		tpid_ns = sys_open(path, O_RDONLY, 0);
-		if (tpid_ns < 0) {
-			pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
-			return -1;
-		}
-
-		/* store fs cwd */
-		ret = sys_readlinkat(AT_FDCWD, "/proc/self/cwd", cwd, sizeof(cwd));
-		if (ret < 0) {
-			pr_err("Fail to get cwd\n");
-			return -1;
-		}
-
-		if (init_misc_state())
-			return -1;
-
-		initialized = 1;
-	}
 
 	switch (cmd) {
+		case PARASITE_CMD_INIT:
+			ret = init_handle(args);
+			break;
 		case PARASITE_CMD_FORK:
 			ret = fork_handle(args);
 			break;
