@@ -444,23 +444,6 @@ static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *prev
 		goto err;
 	}
 
-	/* FIXME:use ui->usk->name directly */
-	if (ui->usk->name[0] == '.')
-		memcpy(path, ui->usk->name, ui->usk->namelen);
-	else {
-		memcpy(path + 1, ui->usk->name, ui->usk->namelen);
-		path[0] = '.';
-	}
-	if (fstatat(udat.ns_root_fd, path, &st, 0)) {
-		if (errno != ENOENT) {
-			pr_perror("Can't stat path ");
-			return -1;
-		}
-
-		pr_info("directory do not exist, creating\n");
-		mkdirs_at(udat.ns_root_fd, path);
-	}
-
 	if (ui->name_dir) {
 		if (chdir(ui->name_dir)) {
 			pr_perror("Can't change working dir %s", ui->name_dir);
@@ -493,6 +476,15 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 
 	pr_info("\tConnect %d to %d\n", d->stat.st_ino, d->peer->stat.st_ino);
 
+	if (peer->usk->deleted) {
+		len = snprintf(addr.sun_path, UNIX_PATH_MAX, "/proc/%d/fd/%d", getpid(), peer->uds_path_fd);
+		if (connect(fd, (struct sockaddr *)&addr, sizeof(addr.sun_family) + len) < 0) {
+			pr_perror("Can't connect %d socket", d->peer->stat.st_ino);
+			return -1;
+		}
+		return 0;
+	}
+
 	if (prep_unix_sk_cwd(peer, &cwd_fd, &root_fd))
 		return -1;
 
@@ -500,7 +492,7 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 	len = peer->usk->namelen;
 
 	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr.sun_family) + len) < 0) {
-		pr_perror("Can't connect %d socket", d->stat.st_ino);
+		pr_perror("Can't connect %d socket", d->peer->stat.st_ino);
 		goto err_revert_and_exit;
 	}
 
@@ -510,6 +502,83 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 err_revert_and_exit:
 	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
 	return -1;
+
+}
+
+#define UNIX_GHOST_FMT "%s.criu-sk-ghost"
+
+static int bind_on_deleted(int sk, struct fd_desc *d)
+{
+	char path_parked[PATH_MAX], *pos;
+	struct sockaddr_un addr;
+	bool renamed = false;
+	int ret, exit_code = -1;
+	struct unix_sk_info *ui;
+
+	ui = container_of(d, struct unix_sk_info, d);
+	if (ui->usk->namelen >= UNIX_PATH_MAX) {
+		pr_err("ghost: Too long name for socket id %#x ino %lu name %s\n", d->id, d->stat.st_ino, ui->usk->name);
+		return -ENOSPC;
+	}
+
+	memset(&addr, 0, sizeof(addr));
+	addr.sun_family = AF_UNIX;
+	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
+
+	ret = access(ui->usk->name, F_OK);
+	if (!ret) {
+		snprintf(path_parked, sizeof(path_parked), UNIX_GHOST_FMT, ui->usk->name);
+		/*
+		 * In case if there exist any file with same name
+		 * just move it aside for a while, we will move it back
+		 * once ghost socket is processed.
+		 */
+		if (unlinkat(AT_FDCWD, path_parked, 0) == 0)
+			pr_debug("ghost: Unlinked stale socket id %#x ino %lu name %s\n", d->id, d->stat.st_ino,
+				 path_parked);
+		if (rename(ui->usk->name, path_parked)) {
+			pr_perror("ghost: Can't rename id %#x ino %lu addr %s -> %s", d->id, d->stat.st_ino, ui->usk->name,
+				  path_parked);
+			return -1;
+		}
+		pr_debug("ghost: id %#x ino %lu renamed %s -> %s\n", d->id, d->stat.st_ino, ui->usk->name, path_parked);
+		renamed = true;
+	}
+
+	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
+	if (ret < 0) {
+		pr_perror("ghost: Can't bind on socket id %#x ino %lu addr %s", d->id, d->stat.st_ino, ui->usk->name);
+		goto out_rename;
+	}
+
+	/* Connect ghost socket via procfs/fd/X */
+	ui->uds_path_fd = open(ui->usk->name, O_PATH);
+
+	exit_code = 0;
+out:
+	/*
+	 * Once everything is ready, just remove the socket from the
+	 * filesystem and rename back the original one if it were here.
+	 */
+	ret = unlinkat(AT_FDCWD, ui->usk->name, 0);
+	if (ret < 0) {
+		exit_code = -1;
+		pr_perror("ghost: Can't unlink socket %#x ino %lu addr %s", d->id, d->stat.st_ino, ui->usk->name);
+	}
+
+out_rename:
+	if (renamed) {
+		if (rename(path_parked, ui->usk->name)) {
+			exit_code = -1;
+			pr_perror("ghost: Can't rename id %#x ino %lu addr %s -> %s", d->id, d->stat.st_ino,
+				  path_parked, ui->usk->name);
+		} else {
+			pr_debug("ghost: id %#x ino %lu renamed %s -> %s\n", d->id, d->stat.st_ino, path_parked,
+				 ui->usk->name);
+		}
+	}
+
+	return exit_code;
 }
 
 static int bind_unix_sk(int sk, struct fd_desc *d)
@@ -518,6 +587,7 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 	struct unix_sk_info *ui;
 	int cwd_fd = -1, root_fd = -1, ns_fd = -1;
 	int ret;
+	struct stat statbuf;
 
 	ui = container_of(d, struct unix_sk_info, d);
 
@@ -534,20 +604,25 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 		return -1;
 
 	/*
-	 * In case if there exist any file with same name
-	 * just remove it.
+	 * Make FS clean from sockets we're about to restore.
+	 * If there exist any uds with same name, just remove it.
+	 * If the file with the same name is not uds, it will be
+	 * dealt in bind_on_deleted().
 	 */
-	ret = access(ui->usk->name, F_OK);
+	ret = stat(ui->usk->name, &statbuf);
 	if (!ret) {
-		if (unlinkat(AT_FDCWD, ui->usk->name, 0))
+		/* Do not cleanup non-socket files */
+		if (S_ISSOCK(statbuf.st_mode) && unlinkat(AT_FDCWD, ui->usk->name, 0))
 			return -1;
 	}
+	if (ui->usk->deleted) {
+		pr_debug("ghost: bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
+		ret = bind_on_deleted(sk, d);
+	} else {
+		pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
+		ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
+	}
 
-	if (ui->usk->deleted)
-		pr_warn("WARN: id %#x ino %u addr %s is deleted\n", d->id, d->stat.st_ino, ui->usk->name);
-
-	pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
-	ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
 	if (ret == 0)
 		goto done;
 
@@ -664,7 +739,7 @@ static int open_unix_sk(struct fd_desc *d, int *new_fd)
 		 * For SOCK_DGRAM type uds, only the one calling connect() has peer,
 		 * in other words, it's asymmetrical.
 		 */
-		if (ui->usk->peer_ino)
+		if (ui->usk->peer_ino == d->stat.st_ino)
 			d->peer->peer = d;
 	}
 

@@ -7,6 +7,10 @@
 #include "sk-opts.h"
 #include "sockets.h"
 
+#ifndef UNIX_PATH_MAX
+#define UNIX_PATH_MAX (sizeof(struct sockaddr_un) - (size_t)((struct sockaddr_un *)0)->sun_path)
+#endif
+
 /* the information collected by collect_sockets */
 struct unix_sk_desc {
 	struct socket_desc sd;
@@ -63,6 +67,7 @@ struct unix_sk_info {
 	uint8_t bound : 1;
 	uint8_t listen : 1;
 	uint8_t is_connected : 1;
+	int uds_path_fd; /* To connect ghost socket with /proc/pid/fd/xxx */
 };
 
 
