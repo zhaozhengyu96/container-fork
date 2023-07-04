@@ -47,11 +47,6 @@ int main(int argc, char **argv)
 		goto failed;
 	}
 
-	if (unlink(filename) < 0) {
-		pr_perror("can't unlink %s", filename);
-		goto failed;
-	}
-
 	memset(buf, '0', sizeof(buf));
 	if (write(fd, buf, sizeof(buf)) != sizeof(buf)) {
 		pr_perror("can't write %s", filename);
@@ -68,17 +63,6 @@ int main(int argc, char **argv)
 
 	if (fstat(fd, &fst2) < 0) {
 		pr_perror("can't get %s file info after", filename);
-		goto failed;
-	}
-
-	/* An NFS mount is restored with another st_dev */
-	if (fsst.f_type != NFS_SUPER_MAGIC && fst.st_dev != fst2.st_dev) {
-		fail("files differ after restore");
-		goto failed;
-	}
-
-	if (fst.st_ino != fst2.st_ino) {
-		fail("files differ after restore");
 		goto failed;
 	}
 

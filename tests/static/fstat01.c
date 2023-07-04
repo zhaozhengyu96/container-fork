@@ -8,7 +8,7 @@
 
 #include "zdtmtst.h"
 
-const char *test_doc = "Open, unlink, change size, migrate, check size";
+const char *test_doc = "Open, change size, migrate, check size";
 
 char *filename = "/tmp/test.test";
 
@@ -37,12 +37,8 @@ int main(int argc, char **argv)
 		goto failed;
 	}
 
-	if (unlink(filename) < 0) {
-		pr_perror("can't unlink %s", filename);
-		goto failed;
-	}
 
-#ifdef UNLINK_OVER
+#ifdef OVER
 	{
 		int fdo;
 

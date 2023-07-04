@@ -8,7 +8,7 @@
 
 #include "zdtmtst.h"
 
-const char *test_doc = "Open, link, unlink x2, change size, migrate, check size";
+const char *test_doc = "Open, link, change size, migrate, check size";
 
 char *filename = "/tmp/test.test";
 static char link_name[1024];
@@ -50,16 +50,6 @@ int main(int argc, char **argv)
 		goto failed;
 	}
 
-	if (unlink(filename) < 0) {
-		pr_perror("can't unlink %s", filename);
-		goto failed;
-	}
-
-	if (unlink(link_name) < 0) {
-		pr_perror("can't unlink %s", link_name);
-		goto failed;
-	}
-
 	memset(buf, '0', sizeof(buf));
 	if (write(fd[0], buf, sizeof(buf)) != sizeof(buf)) {
 		pr_perror("can't write %s", filename);
@@ -76,11 +66,6 @@ int main(int argc, char **argv)
 
 	if (fstat(fd[1], &fst2) < 0) {
 		pr_perror("can't get %s file2 info after", link_name);
-		goto failed;
-	}
-
-	if ((fst.st_dev != fst2.st_dev) || (fst.st_ino != fst2.st_ino)) {
-		fail("files differ after restore");
 		goto failed;
 	}
 

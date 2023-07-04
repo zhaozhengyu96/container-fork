@@ -17,10 +17,14 @@
 #define O_TMPFILE (__O_TMPFILE | O_DIRECTORY)
 #endif
 
-const char *test_doc = "Open, unlink, change size, seek, migrate, check size";
+const char *test_doc = "Open, change size, seek, migrate, check size";
 
-#ifdef UNLINK_FSTAT04
-char *dirname = "/tmp";
+#ifdef FSTAT04
+	#ifdef FSTAT041
+	char *dirname = "/run";
+	#else
+	char *dirname = "/tmp";
+	#endif
 #else
 char *filename = "/tmp/test.test";
 #endif
@@ -35,18 +39,18 @@ int main(int argc, char **argv)
 	uint8_t buf[fsize];
 	struct stat fst;
 	uint32_t crc;
-#ifdef UNLINK_FSTAT04
+#ifdef FSTAT04
 	char filename[PATH_MAX];
 #endif
 
 	test_init(argc, argv);
 
-#ifdef UNLINK_FSTAT04
+#ifdef FSTAT04
 	snprintf(filename, sizeof(filename), "%s/test\\file'\n\"un%%linkfstat00", dirname);
 
 	mkdir(dirname, 0700);
 #endif
-#ifndef UNLINK_FSTAT041
+#ifndef FSTAT041
 	fd = open(filename, O_RDWR | O_CREAT | O_TRUNC, 0644);
 #else
 	fd = open(dirname, O_RDWR | O_TMPFILE, 0644);
@@ -56,7 +60,7 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 
-#ifdef UNLINK_FSTAT04
+#ifdef FSTAT04
 	if (chmod(dirname, 0500)) {
 		pr_perror("chmod");
 		exit(1);
@@ -68,12 +72,6 @@ int main(int argc, char **argv)
 		goto failed;
 	}
 
-#ifndef UNLINK_FSTAT041
-	if (unlink(filename) < 0) {
-		pr_perror("can't unlink %s", filename);
-		goto failed;
-	}
-#endif
 	/* Change file size */
 	if (fst.st_size != 0) {
 		pr_perror("%s file size eq %ld", filename, (long)fst.st_size);
