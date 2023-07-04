@@ -43,7 +43,7 @@ static void usage(char *cmd)
 /*
  * Do any common initialize work
  */
-static void pre_fork(int tpid)
+static void pre_fork(int tpid, int dst_ppid)
 {
 	kerndat_init();
 	init_tpid_data(tpid);
@@ -52,7 +52,7 @@ static void pre_fork(int tpid)
 	fdtree_init();
 	collect_mappings();
 	infect_pstree();
-	init_template_pstree();
+	init_template_pstree(dst_ppid);
 }
 
 int main (int argc, char **argv)
@@ -114,7 +114,7 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	pre_fork(tpid);
+	pre_fork(tpid, dst_ppid);
 	do_fork(tpid, dst_ppid);
 	post_fork(dst_ppid);
 

@@ -27,10 +27,14 @@ typedef struct {
 	uint32_t cap_bnd[PROC_CAP_SIZE];
 } capability_t;
 
+struct init_args {
+	common_t common;
+	int dst_nspid;
+};
+
 struct fork_args {
 	common_t common;
 	int dst_ppid;
-	int dst_nspid;
 	futex_t notify;
 	int child_pid;
 };

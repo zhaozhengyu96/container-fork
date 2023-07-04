@@ -132,12 +132,13 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-
-int init_template_pstree(void)
+/* dst_nspid identifies the namespaces to be joined */
+int init_template_pstree(int dst_nspid)
 {
 	int p, ret, tsock;
 	int i = -1;
 	int root_fd;
+	struct init_args *args;
 
 	root_fd = get_root_fd(getpid());
 
@@ -145,6 +146,9 @@ int init_template_pstree(void)
 		/* skip init process of template container */
 		if (++i == 0)
 			continue;
+
+		args = compel_parasite_args(ctl_arr[i], *args);
+		args->dst_nspid = dst_nspid;
 
 		ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[i]);
 		if (ret) {
@@ -164,14 +168,12 @@ int init_template_pstree(void)
 	return 0;
 }
 
-/* dst_nspid identifies the namespaces to be joined */
-static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid, int dst_nspid)
+static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
 	args->dst_ppid = dst_ppid;
-	args->dst_nspid = dst_nspid;
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
@@ -516,7 +518,7 @@ int do_fork(int tpid, int dst_ppid)
 			continue;
 
 		parent = get_peer_pid(get_ppid(p));
-		child_pid = fork_one_process(ctl_arr[i], parent, dst_ppid);
+		child_pid = fork_one_process(ctl_arr[i], parent);
 		add_pid_pair_hash(p, child_pid);
 	}
 

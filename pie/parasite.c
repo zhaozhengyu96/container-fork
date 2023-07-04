@@ -114,17 +114,19 @@ int nr = 0;
 /* tempalte pid */
 int tpid = -1;
 int tpid_ns = -1;
+int dst_nspid = -1;
+int dst_pidns = -1;
 char cwd[256] = { 0 };
 struct robust_list_head *futex_head = NULL;
 size_t futex_len = 0;
 int pdeath_signal = 0;
 unsigned int child_subreaper = 0;
 
-static int init_handle(void *args)
+static int init_handle(struct init_args *args)
 {
 	char path[32];
+	common_t *c = &args->common;
 	int ret;
-	common_t *c = args;
 
 	if (initialized)
 		return 0;
@@ -139,6 +141,7 @@ static int init_handle(void *args)
 	/* init common args area */
 	futex_set(&c->kick_parent, 0);
 	futex_set(&c->kick_child, 0);
+	dst_nspid = args->dst_nspid;
 
 	tpid = sys_getpid();
 	get_threads(tpid);
@@ -147,6 +150,13 @@ static int init_handle(void *args)
 	tpid_ns = sys_open(path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
 		pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
+		return -1;
+	}
+
+	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
+	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
+	if (dst_pidns < 0) {
+		pr_err("open pidns %s fail, ret = %d\n", path, dst_pidns);
 		return -1;
 	}
 
@@ -622,11 +632,9 @@ static int fork_handle(struct fork_args *args)
 {
 	int pid;
 	int dst_ppid;
-	int dst_nspid;
 
 	futex_set(&args->notify, 0);
 	dst_ppid = args->dst_ppid;
-	dst_nspid = args->dst_nspid;
 
 	/*
 	 * FIXME: handle different BACKWARDS

@@ -14,7 +14,7 @@ extern struct udata udat;
 
 extern void init_tpid_data(int tpid);
 extern void infect_pstree(void);
-extern int init_template_pstree(void);
+extern int init_template_pstree(int dst_nspid);
 extern int do_fork(int tpid, int dst_ppid);
 extern void post_fork(int dst_ppid);
 
