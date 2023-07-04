@@ -68,7 +68,6 @@ static struct linux_namespace_s namespaces[] = {
 	{ "mount", "mnt", CLONE_NEWNS },
 	{ "network", "net", CLONE_NEWNET },
 	{ "ipc", "ipc", CLONE_NEWIPC },
-	{ "pid", "pid", CLONE_NEWPID },
 	{ "uts", "uts", CLONE_NEWUTS },
 	{ "user", "user", CLONE_NEWUSER },
 #if CLONE_NEWCGROUP
@@ -85,20 +84,6 @@ struct linux_dirent {
 	off_t          d_off;
 	unsigned short d_reclen;
 	char           d_name[];
-};
-
-/* clone3 args, copy from kernel */
-struct clone_args {
-	__aligned_u64 flags;
-	__aligned_u64 pidfd;
-	__aligned_u64 child_tid;
-	__aligned_u64 parent_tid;
-	__aligned_u64 exit_signal;
-	__aligned_u64 stack;
-	__aligned_u64 stack_size;
-	__aligned_u64 tls;
-	__aligned_u64 set_tid;
-	__aligned_u64 set_tid_size;
 };
 
 static int get_threads(int pid);
@@ -450,7 +435,6 @@ static int join_namespaces(int pid)
 	char path[256];
 	int fds[MAX_NAMESPACES] = { -1 };
 	int fds_joined[MAX_NAMESPACES] = { 0 };
-	struct clone_args c_args;
 
 	for (i = 0; namespaces[i].ns_file; i++) {
 		std_sprintf(path, "./proc/%d/ns/%s", pid, namespaces[i].ns_file);
@@ -478,20 +462,6 @@ static int join_namespaces(int pid)
 		pr_debug("fds_joned[%d] = %d\n", i, fds_joined[i]);
 	}
 
-	/* TODO: sys_setsid() */
-
-	/* fork once again to join the PID namespace */
-	memset(&c_args, 0, sizeof(c_args));
-	c_args.exit_signal = SIGCHLD;
-	c_args.set_tid = (__u64)&tpid;
-	c_args.set_tid_size = 1;
-
-	pid = sys_clone3(&c_args, sizeof(c_args));
-	if (pid) {
-		sys_exit(0);
-	} else {
-		/* Inside the grandchild process. The real process used for container. */
-	}
 
 	return 0;
 }
@@ -646,31 +616,24 @@ static int fork_handle(struct fork_args *args)
 	if (!pid) {
 		attach_cgroups(dst_nspid);
 		join_namespaces(dst_nspid);
-
-		/* only grandchild reach here */
+		/* reparent, change pid, and join target pidns */
+		sys_prctl(PR_REPARENT, dst_ppid, dst_pidns, tpid, 0);
 		update_fs();
-		sys_prctl(PR_REPARENT, dst_ppid, 0, 0, 0);
 
 		if (inherit_misc_state())
 			return -1;
 
-		/* set childgrand pid */
+		/* set child pid */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
-
+		sys_close(dst_pidns);
 		sys_close(host_root_fd);
+
 		return RETURN_FROM_CHILD;
 	} else {
-		int status;
-
-		/* wait for child exit */
-		if (sys_wait4(pid, &status, 0, NULL) == -ECHILD) {
-			pr_err("sys_wait4 error in waiting process:  %d\n", pid);
-		}
-
-		/* wait for grandchild ready */
+		/* wait for child ready */
 		futex_wait_while(&args->notify, 0);
-		pr_debug("get grandchild pid = %d\n", args->child_pid);
+		pr_debug("get child pid = %d\n", args->child_pid);
 	}
 
 	sys_close(host_root_fd);
