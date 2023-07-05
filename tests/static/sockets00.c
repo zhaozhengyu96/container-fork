@@ -21,7 +21,7 @@ const char *test_author = "Cyrill Gorcunov <gorcunov@openvz.org";
 
 char *filename="zdtm_uds";
 
-#define TEST_MODE 0640
+#define TEST_MODE 0777
 
 #ifdef ZDTM_UNIX_SEQPACKET
 #define SOCK_TYPE SOCK_SEQPACKET
