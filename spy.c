@@ -133,14 +133,19 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-int init_template_pstree(int dst_nspid)
+int init_template_pstree(int tpid, int dst_nspid)
 {
 	int p, ret, tsock;
 	int i = -1;
 	int root_fd;
+	int fds[2];
 	struct init_args *args;
 
-	root_fd = get_root_fd(getpid());
+	/* host root fd */
+	fds[0] = get_root_fd(getpid());
+
+	/* template container mntns root fd */
+	fds[1] = get_root_fd(tpid);
 
 	for_each_pid(p) {
 		/* skip init process of template container */
@@ -157,7 +162,7 @@ int init_template_pstree(int dst_nspid)
 		}
 
 		tsock = compel_rpc_sock(ctl_arr[i]);
-		ret = send_fd(tsock, NULL, 0, root_fd);
+		ret = send_fds(tsock, NULL, 0, fds, 2, NULL, 0);
 		if (ret)
 			pr_err("Can't send host root fd to socket\n");
 

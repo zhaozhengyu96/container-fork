@@ -52,7 +52,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	fdtree_init();
 	collect_mappings();
 	infect_pstree();
-	init_template_pstree(dst_ppid);
+	init_template_pstree(tpid, dst_ppid);
 }
 
 int main (int argc, char **argv)

@@ -93,6 +93,7 @@ static int get_threads(int pid);
  */
 int initialized = 0;
 int host_root_fd = -1;
+int tmpl_mntns_root = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
 
@@ -101,7 +102,6 @@ int tpid = -1;
 int tpid_ns = -1;
 int dst_nspid = -1;
 int dst_pidns = -1;
-char cwd[256] = { 0 };
 struct robust_list_head *futex_head = NULL;
 size_t futex_len = 0;
 int pdeath_signal = 0;
@@ -109,6 +109,7 @@ unsigned int child_subreaper = 0;
 
 static int init_handle(struct init_args *args)
 {
+	int fds[2];
 	char path[32];
 	common_t *c = &args->common;
 	int ret;
@@ -117,11 +118,14 @@ static int init_handle(struct init_args *args)
 		return 0;
 
 	/* recv host root fd from spy */
-	host_root_fd = recv_fd(parasite_get_rpc_sock());
-	if (host_root_fd < 0) {
-		pr_err("Fail to recv host root fd\n");
+	ret = recv_fds(parasite_get_rpc_sock(), fds, 2, NULL, 0);
+	if (ret < 0) {
+		pr_err("Fail to recv root fds\n");
 		return -1;
 	}
+
+	host_root_fd = fds[0];
+	tmpl_mntns_root = fds[1];
 
 	/* init common args area */
 	futex_set(&c->kick_parent, 0);
@@ -131,8 +135,8 @@ static int init_handle(struct init_args *args)
 	tpid = sys_getpid();
 	get_threads(tpid);
 
-	std_sprintf(path, "/proc/%d/ns/pid", tpid);
-	tpid_ns = sys_open(path, O_RDONLY, 0);
+	std_sprintf(path, "./proc/%d/ns/pid", tpid);
+	tpid_ns = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
 		pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
 		return -1;
@@ -142,13 +146,6 @@ static int init_handle(struct init_args *args)
 	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
 	if (dst_pidns < 0) {
 		pr_err("open pidns %s fail, ret = %d\n", path, dst_pidns);
-		return -1;
-	}
-
-	/* store fs cwd */
-	ret = sys_readlinkat(AT_FDCWD, "/proc/self/cwd", cwd, sizeof(cwd));
-	if (ret < 0) {
-		pr_err("Fail to get cwd\n");
 		return -1;
 	}
 
@@ -481,8 +478,9 @@ static int get_threads(int pid)
 
 	curr_tid = sys_gettid();
 
-	std_sprintf(path, "/proc/%d/task", pid);
-	fd = sys_open(path, O_RDONLY, 0);
+	/* if chroot in template process, then mntns_root != root */
+	std_sprintf(path, "./proc/%d/task", pid);
+	fd = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (fd < 0) {
 		pr_err("open %s fail, err = %d\n", path, fd);
 		return -1;
@@ -567,13 +565,46 @@ static int drop_capability(capability_t *c)
 	return 0;
 }
 
-static inline int update_fs(void)
+static inline int update_fs(int tpid)
 {
+	char path[32];
+	char buf[256];
+	int ret;
+
 	/*
-	 * Both fs root and cwd are changed to new '/' when joining mount ns.
-	 * So, just need to set cwd to the original path.
+	 * Both fs root and cwd are changed to new '/' when joining the
+	 * mount ns of target container.
+	 *
+	 * Self reading /proc/self/root will always return '/', to get the
+	 * real root dir, it should be readed by other process.
 	 */
-	return sys_chdir(cwd);
+	std_sprintf(path, "./proc/%d/cwd", tpid);
+	ret = sys_readlinkat(tmpl_mntns_root, path, buf, sizeof(buf));
+	if (ret < 0) {
+		pr_err("Fail to get cwd\n");
+		return -1;
+	}
+
+	buf[ret] = '\0';
+	if (sys_chdir(buf) < 0) {
+		pr_err("Fail to set cwd to %s\n", buf);
+		return -1;
+	}
+
+	std_sprintf(path, "./proc/%d/root", tpid);
+	ret = sys_readlinkat(tmpl_mntns_root, path, buf, sizeof(buf));
+	if (ret < 0) {
+		pr_err("Fail to get root directory\n");
+		return -1;
+	}
+
+	buf[ret] = '\0';
+	if (sys_chroot(buf) < 0) {
+		pr_err("Fail to chroot to %s\n", buf);
+		return -1;
+	}
+
+	return 0;
 }
 
 static int clone_threads(capability_t *c)
@@ -618,7 +649,7 @@ static int fork_handle(struct fork_args *args)
 		join_namespaces(dst_nspid);
 		/* reparent, change pid, and join target pidns */
 		sys_prctl(PR_REPARENT, dst_ppid, dst_pidns, tpid, 0);
-		update_fs();
+		update_fs(tpid);
 
 		if (inherit_misc_state())
 			return -1;
@@ -628,6 +659,7 @@ static int fork_handle(struct fork_args *args)
 		futex_set_and_wake(&args->notify, 1);
 		sys_close(dst_pidns);
 		sys_close(host_root_fd);
+		sys_close(tmpl_mntns_root);
 
 		return RETURN_FROM_CHILD;
 	} else {
@@ -636,7 +668,6 @@ static int fork_handle(struct fork_args *args)
 		pr_debug("get child pid = %d\n", args->child_pid);
 	}
 
-	sys_close(host_root_fd);
 	return 0;
 }
 
