@@ -224,6 +224,7 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 	char t[32];
 	int fd, ret;
 	int exit_code = -1;
+	struct stat st;
 
 	if (d->namelen == 0 || name[0] == '\0')
 		return 0;
@@ -233,6 +234,15 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 		pr_perror("Unable to get a socket file descriptor with SIOCUNIXFILE ioctl");
 		return -1;
 	}
+
+	if (fstat(fd, &st)) {
+		pr_perror("Unable to fstat socket fd");
+		goto out;
+	}
+
+	d->mode = st.st_mode;
+	d->uid = st.st_uid;
+	d->gid = st.st_gid;
 
 	snprintf(t, sizeof(t), "/proc/self/fd/%d", fd);
 	ret = read_fd_link(t, path, sizeof(path));
@@ -505,6 +515,33 @@ err_revert_and_exit:
 
 }
 
+static int restore_file_perms(struct unix_sk_info *ui)
+{
+	char fname[PATH_MAX];
+
+	if (ui->usk->namelen >= sizeof(fname)) {
+		pr_err("The file name is too long\n");
+		return -E2BIG;
+	}
+
+	memcpy(fname, ui->usk->name, ui->usk->namelen);
+	fname[ui->usk->namelen] = '\0';
+
+	if (fchownat(AT_FDCWD, fname, ui->usk->uid, ui->usk->gid, 0) < 0) {
+		int errno_cpy = errno;
+		pr_perror("Unable to change file owner and group");
+		return -errno_cpy;
+	}
+
+	if (fchmodat(AT_FDCWD, fname, ui->usk->mode, 0) < 0) {
+		int errno_cpy = errno;
+		pr_perror("Unable to change file mode bits");
+		return -errno_cpy;
+	}
+
+	return 0;
+}
+
 #define UNIX_GHOST_FMT "%s.criu-sk-ghost"
 
 static int bind_on_deleted(int sk, struct fd_desc *d)
@@ -550,6 +587,10 @@ static int bind_on_deleted(int sk, struct fd_desc *d)
 		pr_perror("ghost: Can't bind on socket id %#x ino %lu addr %s", d->id, d->stat.st_ino, ui->usk->name);
 		goto out_rename;
 	}
+
+	ret = restore_file_perms(ui);
+	if (ret < 0)
+		goto out;
 
 	/* Connect ghost socket via procfs/fd/X */
 	ui->uds_path_fd = open(ui->usk->name, O_PATH);
@@ -621,6 +662,8 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 	} else {
 		pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
 		ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
+		if (ret == 0 && restore_file_perms(ui) == 0)
+			goto done;
 	}
 
 	if (ret == 0)
