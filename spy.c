@@ -1,8 +1,11 @@
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <sys/wait.h>
 #include <sys/ptrace.h>
+#include <linux/ptrace.h>
+#include <signal.h>
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
@@ -132,9 +135,49 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
+#define SI_BATCH 32
+
+static int dump_signal_queue(siginfo_t *si, int tid, bool group)
+{
+	struct ptrace_peeksiginfo_args arg;
+	int nr = 0;
+	int ret;
+
+	pr_debug("Dump %s signals of %d\n", group ? "shared" : "private", tid);
+
+	arg.nr = SI_BATCH;
+	arg.off = 0;
+	arg.flags = 0;
+	if (group)
+		arg.flags |= PTRACE_PEEKSIGINFO_SHARED;
+
+	while (1) {
+		ret = ptrace(PTRACE_PEEKSIGINFO, tid, &arg, si);
+		if (ret == 0) {
+			break; /* Finished */
+		}
+
+		if (ret < 0) {
+			if (errno == EIO) {
+				pr_warn("ptrace doesn't support PTRACE_PEEKSIGINFO\n");
+			} else {
+				pr_err("ptrace cmd PTRACE_PEEKSIGINFO fail, err = %d\n", errno);
+			}
+			exit(-1);
+		}
+
+		arg.off += ret;
+		si += ret;
+		nr += ret;
+	}
+
+	return nr;
+}
+
 /* dst_nspid identifies the namespaces to be joined */
 int init_template_pstree(int tpid, int dst_nspid)
 {
+	int nr;
 	int p, ret, tsock;
 	int i = -1;
 	int root_fd;
@@ -154,6 +197,24 @@ int init_template_pstree(int tpid, int dst_nspid)
 
 		args = compel_parasite_args(ctl_arr[i], *args);
 		args->dst_nspid = dst_nspid;
+
+		/*
+		 * TODO: don't interrupt template process again. It's better
+		 * to dump pending signals before parasite_start_daemon().
+		 */
+		ptrace(PTRACE_INTERRUPT, p, NULL, NULL);
+		if (wait4(p, NULL, __WALL, NULL) != p) {
+			pr_perror("Waited pid mismatch (pid: %d)", p);
+			return -1;
+		}
+
+		/* dump pending signals */
+		nr = dump_signal_queue(args->pnd_sigs, p, false);
+		args->nr_private = nr;
+		nr = dump_signal_queue(args->pnd_sigs + nr, p, true);
+		args->nr_shared = nr;
+
+		ptrace(PTRACE_CONT, p, NULL, NULL);
 
 		ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[i]);
 		if (ret) {

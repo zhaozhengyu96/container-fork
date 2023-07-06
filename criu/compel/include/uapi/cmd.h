@@ -4,6 +4,7 @@
 #include "common/scm.h"
 #include "common/lock.h"
 #include <sys/fcntl.h>
+#include <signal.h>
 
 #define PARASITE_CMD_INIT		PARASITE_USER_CMDS + 1
 #define PARASITE_CMD_FORK		PARASITE_USER_CMDS + 2
@@ -30,6 +31,9 @@ typedef struct {
 struct init_args {
 	common_t common;
 	int dst_nspid;
+	int nr_private;
+	int nr_shared;
+	siginfo_t pnd_sigs[0];
 };
 
 struct fork_args {

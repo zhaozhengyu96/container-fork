@@ -16,6 +16,8 @@
 #define pr_info(fmt, ...)  print_on_level(3, fmt, ##__VA_ARGS__)
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
+#include "common/bug.h"
+
 /* Clone and personalize thread */
 #define PR_PERSONALIZED_CLONE		1000
 /* Isolation eventfd & epollfd during fork */
@@ -31,6 +33,7 @@
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
 #define BUF_SIZE			1024
+#define MAX_NUM_SIGNALS 		200
 
 /* keep consitent with memory.h */
 #define VMA_UNLINK			(1 << 27)
@@ -107,6 +110,11 @@ size_t futex_len = 0;
 int pdeath_signal = 0;
 unsigned int child_subreaper = 0;
 
+/* pending signals */
+int nr_private = 0;
+int nr_shared = 0;
+siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
+
 static int init_handle(struct init_args *args)
 {
 	int fds[2];
@@ -131,6 +139,10 @@ static int init_handle(struct init_args *args)
 	futex_set(&c->kick_parent, 0);
 	futex_set(&c->kick_child, 0);
 	dst_nspid = args->dst_nspid;
+	nr_private = args->nr_private;
+	nr_shared = args->nr_shared;
+	BUG_ON(nr_private + nr_shared > MAX_NUM_SIGNALS);
+	memcpy(pnd_sigs, args->pnd_sigs, (nr_private + nr_shared) * sizeof(siginfo_t));
 
 	tpid = sys_getpid();
 	get_threads(tpid);
@@ -168,6 +180,34 @@ static int init_handle(struct init_args *args)
 	return 0;
 }
 
+static int restore_signals(void)
+{
+	int i, ret;
+	siginfo_t *info;
+
+	for (i = 0; i < nr_private; i++) {
+		info = pnd_sigs + i;
+		ret = sys_rt_sigqueueinfo(tpid, info->si_signo, info);
+		if (ret) {
+			pr_err("Unable to send siginfo %d %x with code %d\n",
+				info->si_signo, info->si_code, ret);
+			return -1;
+		}
+	}
+
+	for (i = 0; i < nr_shared; i++) {
+		info = pnd_sigs + nr_private + i;
+		ret = sys_rt_tgsigqueueinfo(tpid, tpid, info->si_signo, info);
+		if (ret) {
+			pr_err("Unable to send siginfo %d %x with code %d\n",
+				info->si_signo, info->si_code, ret);
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
 static int inherit_misc_state(void)
 {
 	if (sys_set_robust_list(futex_head, futex_len)) {
@@ -182,6 +222,11 @@ static int inherit_misc_state(void)
 
 	if (sys_prctl(PR_SET_CHILD_SUBREAPER, child_subreaper, 0, 0, 0)) {
 		pr_err("Fail to set child subreaper\n");
+		return -1;
+	}
+
+	if (restore_signals()) {
+		pr_err("Fail to restore signals\n");
 		return -1;
 	}
 
