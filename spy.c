@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <string.h>
 #include <stdlib.h>
 #include <sys/wait.h>
 #include <sys/ptrace.h>
@@ -197,6 +198,9 @@ int init_template_pstree(int tpid, int dst_nspid)
 
 		args = compel_parasite_args(ctl_arr[i], *args);
 		args->dst_nspid = dst_nspid;
+
+		strncpy(args->cwd, fs_array[i].cwd + 1, FS_MAX_LEN - 1);
+		strncpy(args->root, fs_array[i].root + 1, FS_MAX_LEN - 1);
 
 		/*
 		 * TODO: don't interrupt template process again. It's better
@@ -575,6 +579,8 @@ int do_fork(int tpid, int dst_ppid)
 	open_mappings();
 
 	for_each_pid(p) {
+		int cwd_count;
+		int root_count;
 		int parent;
 		int child_pid;
 
@@ -583,9 +589,11 @@ int do_fork(int tpid, int dst_ppid)
 		if (p == tpid)
 			continue;
 
+		prepare_task_fs(p, i, &cwd_count, &root_count);
 		parent = get_peer_pid(get_ppid(p));
 		child_pid = fork_one_process(ctl_arr[i], parent);
 		add_pid_pair_hash(p, child_pid);
+		cleanup_task_fs(p, i, cwd_count, root_count);
 	}
 
 	replace_fds();

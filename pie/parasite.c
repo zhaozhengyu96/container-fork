@@ -99,6 +99,8 @@ int host_root_fd = -1;
 int tmpl_mntns_root = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
+char tmpl_cwd[FS_MAX_LEN] = { 0 };
+char tmpl_root[FS_MAX_LEN] = { 0 };
 
 /* tempalte pid */
 int tpid = -1;
@@ -139,6 +141,8 @@ static int init_handle(struct init_args *args)
 	futex_set(&c->kick_parent, 0);
 	futex_set(&c->kick_child, 0);
 	dst_nspid = args->dst_nspid;
+	memcpy(tmpl_cwd, args->cwd, FS_MAX_LEN);
+	memcpy(tmpl_root, args->root, FS_MAX_LEN);
 	nr_private = args->nr_private;
 	nr_shared = args->nr_shared;
 	BUG_ON(nr_private + nr_shared > MAX_NUM_SIGNALS);
@@ -610,42 +614,15 @@ static int drop_capability(capability_t *c)
 	return 0;
 }
 
-static inline int update_fs(int tpid)
+static inline int update_fs(void)
 {
-	char path[32];
-	char buf[256];
-	int ret;
-
-	/*
-	 * Both fs root and cwd are changed to new '/' when joining the
-	 * mount ns of target container.
-	 *
-	 * Self reading /proc/self/root will always return '/', to get the
-	 * real root dir, it should be readed by other process.
-	 */
-	std_sprintf(path, "./proc/%d/cwd", tpid);
-	ret = sys_readlinkat(tmpl_mntns_root, path, buf, sizeof(buf));
-	if (ret < 0) {
-		pr_err("Fail to get cwd\n");
+	if (sys_chdir(tmpl_cwd) < 0) {
+		pr_err("Fail to set cwd to %s\n", tmpl_cwd);
 		return -1;
 	}
 
-	buf[ret] = '\0';
-	if (sys_chdir(buf) < 0) {
-		pr_err("Fail to set cwd to %s\n", buf);
-		return -1;
-	}
-
-	std_sprintf(path, "./proc/%d/root", tpid);
-	ret = sys_readlinkat(tmpl_mntns_root, path, buf, sizeof(buf));
-	if (ret < 0) {
-		pr_err("Fail to get root directory\n");
-		return -1;
-	}
-
-	buf[ret] = '\0';
-	if (sys_chroot(buf) < 0) {
-		pr_err("Fail to chroot to %s\n", buf);
+	if (sys_chroot(tmpl_root) < 0) {
+		pr_err("Fail to chroot to %s\n", tmpl_root);
 		return -1;
 	}
 
@@ -694,7 +671,7 @@ static int fork_handle(struct fork_args *args)
 		join_namespaces(dst_nspid);
 		/* reparent, change pid, and join target pidns */
 		sys_prctl(PR_REPARENT, dst_ppid, dst_pidns, tpid, 0);
-		update_fs(tpid);
+		update_fs();
 
 		if (inherit_misc_state())
 			return -1;

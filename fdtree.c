@@ -325,12 +325,14 @@ void fdtree_init(void)
 	int i = -1;
 
 	udat.nr_fds = xmalloc(nr_pids * sizeof(int));
+	fs_array = xmalloc(nr_pids * sizeof(struct task_fs));
 	for_each_pid(p) {
 		/* skip init process of template container */
 		if (++i == 0)
 			continue;
 
 		build_fdtree(p, i);
+		dump_task_fs(p, i);
 	}
 
 	flush_eventpoll_dinfo_queue();

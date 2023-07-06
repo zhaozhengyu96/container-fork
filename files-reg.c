@@ -385,3 +385,74 @@ const struct fd_ops reg_fd_ops = {
 	.open = open_reg_file,
 	.name = reg_file_path,
 };
+
+struct task_fs *fs_array = NULL;
+
+int dump_task_fs(int pid, int pid_idx)
+{
+	struct fd_desc *d;
+	char path[32];
+	size_t len;
+
+	/* cwd */
+	sprintf(path, "/proc/%d/cwd", pid);
+
+	fs_array[pid_idx].cwd[0] = '.';
+	len = read_fd_link(path, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
+	if (len < 0) {
+		pr_perror("Can't read link for cwd\n");
+		return -1;
+	}
+	len++;
+
+	fs_array[pid_idx].cwd_deleted = strip_deleted(fs_array[pid_idx].cwd, len);
+
+	/* root */
+	sprintf(path, "/proc/%d/root", pid);
+
+	fs_array[pid_idx].root[0] = '.';
+	len = read_fd_link(path, fs_array[pid_idx].root + 1, PATH_MAX - 1);
+	if (len < 0) {
+		pr_perror("Can't read link for root\n");
+		return -1;
+	}
+	len++;
+
+	fs_array[pid_idx].root_deleted = strip_deleted(fs_array[pid_idx].root, len);
+
+	return 0;
+}
+
+int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count)
+{
+	struct task_fs *fs = &fs_array[pid_idx];
+
+	if (fs->cwd_deleted) {
+		*cwd_count = make_parent_dirs_if_need(udat.ns_root_fd, fs->cwd);
+		mkdirat(udat.ns_root_fd, fs->cwd, S_IRWXUGO);
+	}
+
+	if (fs->root_deleted) {
+		*root_count = make_parent_dirs_if_need(udat.ns_root_fd, fs->root);
+		mkdirat(udat.ns_root_fd, fs->root, S_IRWXUGO);
+	}
+
+	return 0;
+}
+
+int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count)
+{
+	struct task_fs *fs = &fs_array[pid_idx];
+
+	if (fs->cwd_deleted) {
+		unlinkat(udat.ns_root_fd, fs->cwd, AT_REMOVEDIR);
+		rm_parent_dirs(udat.ns_root_fd, fs->cwd, cwd_count);
+	}
+
+	if (fs->root_deleted) {
+		unlinkat(udat.ns_root_fd, fs->root, AT_REMOVEDIR);
+		rm_parent_dirs(udat.ns_root_fd, fs->root, root_count);
+	}
+
+	return 0;
+}

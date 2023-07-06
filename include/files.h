@@ -165,6 +165,13 @@ struct reg_file_info {
 	bool deleted;
 };
 
+struct task_fs {
+	bool cwd_deleted;
+	bool root_deleted;
+	char cwd[FS_MAX_LEN];
+	char root[FS_MAX_LEN];
+};
+
 struct pipe_data {
 	bool dump_data;
 	int size;
@@ -179,6 +186,7 @@ extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 	for (__i = 0; __i < FD_HASH_SIZE; __i++)		\
 		hlist_for_each_entry(d, &fd_desc_hash[__i], hash)
 
+extern struct task_fs *fs_array;
 
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
@@ -218,6 +226,9 @@ extern struct fd_desc *find_memfd(int pid, int dev, int ino);
 extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d);
 extern int restore_pipe_data(int pfd, struct pipe_data *data);
 extern int dump_one_reg_file(int lfd, struct fd_desc *d);
+extern int dump_task_fs(int pid, int pid_idx);
+extern int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count);
+extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

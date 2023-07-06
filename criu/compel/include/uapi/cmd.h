@@ -28,9 +28,13 @@ typedef struct {
 	uint32_t cap_bnd[PROC_CAP_SIZE];
 } capability_t;
 
+#define FS_MAX_LEN 256
+
 struct init_args {
 	common_t common;
 	int dst_nspid;
+	char cwd[FS_MAX_LEN];
+	char root[FS_MAX_LEN];
 	int nr_private;
 	int nr_shared;
 	siginfo_t pnd_sigs[0];
