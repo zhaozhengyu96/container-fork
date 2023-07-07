@@ -159,6 +159,7 @@ struct reg_file_info {
 	char *path;
 
 	char *name;
+	char *symlnk_target;
 	bool has_mode;
 	bool has_size;
 	bool deleted;

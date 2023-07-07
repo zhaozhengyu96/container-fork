@@ -103,6 +103,36 @@ out:
 	return count;
 }
 
+static int dump_ghost_path(char *path, struct reg_file_info *rfi)
+{
+	char pathbuf[PATH_MAX];
+	int lfd;
+	int ret;
+
+	pr_info("dump deleted file or dir %s\n", path);
+
+	rfi->deleted = true;
+
+	if (S_ISLNK(rfi->d.stat.st_mode)) {
+		lfd = open_as_lfd(rfi->d.pid, rfi->d.fd);
+		if (lfd < 0) {
+			pr_perror("Can't create local fd for  ghost symbol %s", path);
+			return -1;
+		}
+
+		ret = readlinkat(lfd, "", pathbuf, sizeof(pathbuf) - 1);
+		if (ret < 0) {
+			pr_perror("Can't readlinkat ghost symbol %s", path);
+			return -1;
+		}
+
+		pathbuf[ret] = 0;
+		rfi->symlnk_target = xstrdup(pathbuf);
+	}
+
+	return 0;
+}
+
 static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 {
 	char *rpath = link->name;
@@ -144,8 +174,7 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 		}
 
 		strip_deleted(rpath, link->len);
-		rfi->deleted = true;
-		return 0;
+		return dump_ghost_path(rpath, rfi);
 	}
 
 	if (!file_exist || strip_deleted(rpath, link->len)) {
@@ -217,7 +246,19 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 	rfi = container_of(d, struct reg_file_info, d);
 
 	if (rfi->deleted) {
-		if (S_ISDIR(d->stat.st_mode)) {
+		if (S_ISLNK(d->stat.st_mode)) {
+			if (!rfi->symlnk_target) {
+				pr_err("Ghost symlink target is NULL for %s", rfi->path);
+				return -1;
+			}
+
+			count = make_parent_dirs_if_need(mntns_root, rfi->path);
+
+			if (symlinkat(rfi->symlnk_target, mntns_root, rfi->path) < 0) {
+				pr_perror("symlink(%s, %s) failed", rfi->symlnk_target, rfi->path);
+				return -1;
+			}
+		} else if (S_ISDIR(d->stat.st_mode)) {
 			count = make_parent_dirs_if_need(mntns_root, rfi->path);
 			mkdirat(mntns_root, rfi->path, d->stat.st_mode);
 		} else {
@@ -259,7 +300,9 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 	}
 
 	if (rfi->deleted) {
-		if (S_ISDIR(d->stat.st_mode))
+		if (S_ISLNK(d->stat.st_mode))
+			unlinkat(mntns_root, rfi->path, 0);
+		else if (S_ISDIR(d->stat.st_mode))
 			unlinkat(mntns_root, rfi->path, AT_REMOVEDIR);
 
 		rm_parent_dirs(mntns_root, rfi->path, count);
