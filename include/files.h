@@ -36,6 +36,10 @@
 #define ANON_INODE_FS_MAGIC 0x09041934
 #endif
 
+#ifndef DEVPTS_SUPER_MAGIC
+#define DEVPTS_SUPER_MAGIC 0x1cd1
+#endif
+
 /* copy from criu/images/fdinfo.pb-c.h */
 enum fd_type {
 	FD_TYPES__UND = 0,
