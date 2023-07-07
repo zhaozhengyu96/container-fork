@@ -21,6 +21,10 @@
 #define FD_PID_INVALID  (-2U)
 #define FD_DESC_INVALID (-3U)
 
+#ifndef S_IRWXUGO
+#define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
+#endif
+
 /*
  * copy from criu/criu/include/fs-magic.h
  *

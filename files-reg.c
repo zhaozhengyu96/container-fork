@@ -29,6 +29,80 @@ static bool should_check_size(int flags)
 	return true;
 }
 
+static void rm_parent_dirs(int mntns_root, char *path, int count)
+{
+	char *p, *prev = NULL;
+
+	if (!count)
+		return;
+
+	while (count > 0) {
+		count -= 1;
+		p = strrchr(path, '/');
+		if (p)
+			*p = '\0';
+		if (prev)
+			*prev = '/';
+
+		if (unlinkat(mntns_root, path, AT_REMOVEDIR))
+			pr_perror("Can't remove %s AT %d", path, mntns_root);
+		else
+			pr_debug("Unlinked parent dir: %s AT %d\n", path, mntns_root);
+		prev = p;
+	}
+
+	if (prev)
+		*prev = '/';
+}
+
+/*
+ * Construct parent dir name and mkdir parent/grandparents if they're
+ * not exist.
+ */
+static int make_parent_dirs_if_need(int mntns_root, char *path)
+{
+	char *p, *last_delim;
+	int err, count = 0;
+	struct stat st;
+
+	p = last_delim = strrchr(path, '/');
+	if (!p)
+		return 0;
+	*p = '\0';
+
+	if (fstatat(mntns_root, path, &st, AT_EMPTY_PATH) == 0)
+		goto out;
+	if (errno != ENOENT) {
+		pr_perror("Can't stat %s", path);
+		count = -1;
+		goto out;
+	}
+
+	p = path;
+	do {
+		p = strchr(p, '/');
+		if (p)
+			*p = '\0';
+
+		err = mkdirat(mntns_root, path, 0777);
+		if (err && errno != EEXIST) {
+			pr_perror("Can't create dir: %s AT %d", path, mntns_root);
+			rm_parent_dirs(mntns_root, path, count);
+			count = -1;
+			goto out;
+		} else if (!err) {
+			pr_debug("Created parent dir: %s AT %d\n", path, mntns_root);
+			count++;
+		}
+
+		if (p)
+			*p++ = '/';
+	} while (p);
+out:
+	*last_delim = '/';
+	return count;
+}
+
 static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 {
 	char *rpath = link->name;
@@ -44,6 +118,11 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 	 */
 	if (rfi->d.fs_type == DEVPTS_SUPER_MAGIC) {
 		strip_deleted(rpath, link->len);
+		return 0;
+	}
+
+	if (S_ISDIR(rfi->d.stat.st_mode)) {
+		rfi->deleted = strip_deleted(rpath, link->len);
 		return 0;
 	}
 
@@ -132,13 +211,19 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 {
 	int tmp, mntns_root;
 	struct reg_file_info *rfi;
+	int count;
 
 	mntns_root = udat.ns_root_fd;
 	rfi = container_of(d, struct reg_file_info, d);
 
 	if (rfi->deleted) {
-		pr_warn("WARN: Invisible file %s not supported now\n", rfi->path);
-		return -1;
+		if (S_ISDIR(d->stat.st_mode)) {
+			count = make_parent_dirs_if_need(mntns_root, rfi->path);
+			mkdirat(mntns_root, rfi->path, d->stat.st_mode);
+		} else {
+			pr_warn("WARN: Invisible file %s not supported now\n", rfi->path);
+			return -1;
+		}
 	}
 
 	tmp = open_cb(mntns_root, d, arg);
@@ -171,6 +256,13 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 		 * file will get one via unix sockets.
 		 */
 		rfi->size_mode_checked = true;
+	}
+
+	if (rfi->deleted) {
+		if (S_ISDIR(d->stat.st_mode))
+			unlinkat(mntns_root, rfi->path, AT_REMOVEDIR);
+
+		rm_parent_dirs(mntns_root, rfi->path, count);
 	}
 
 	return tmp;

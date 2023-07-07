@@ -26,10 +26,6 @@
 #include "compel/cmd.h"
 #include "file-lock.h"
 
-#ifndef S_IRWXUGO
-#define S_IRWXUGO       (S_IRWXU|S_IRWXG|S_IRWXO)
-#endif
-
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);
 
