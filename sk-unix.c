@@ -546,11 +546,12 @@ static int restore_file_perms(struct unix_sk_info *ui)
 
 static int bind_on_deleted(int sk, struct fd_desc *d)
 {
-	char path_parked[PATH_MAX], *pos;
+	char path_parked[PATH_MAX], pos[PATH_MAX];
 	struct sockaddr_un addr;
 	bool renamed = false;
 	int ret, exit_code = -1;
 	struct unix_sk_info *ui;
+	int count;
 
 	ui = container_of(d, struct unix_sk_info, d);
 	if (ui->usk->namelen >= UNIX_PATH_MAX) {
@@ -561,6 +562,14 @@ static int bind_on_deleted(int sk, struct fd_desc *d)
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
 	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
+
+	if (ui->usk->name[0] == '.')
+		memcpy(pos, ui->usk->name, ui->usk->namelen);
+	else {
+		memcpy(pos + 1, ui->usk->name, ui->usk->namelen);
+		pos[0] = '.';
+	}
+	count = make_parent_dirs_if_need(udat.ns_root_fd, pos);
 
 	ret = access(ui->usk->name, F_OK);
 	if (!ret) {
@@ -618,6 +627,8 @@ out_rename:
 				 ui->usk->name);
 		}
 	}
+
+	rm_parent_dirs(udat.ns_root_fd, pos, count);
 
 	return exit_code;
 }
