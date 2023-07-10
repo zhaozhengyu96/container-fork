@@ -29,80 +29,6 @@ static bool should_check_size(int flags)
 	return true;
 }
 
-static void rm_parent_dirs(int mntns_root, char *path, int count)
-{
-	char *p, *prev = NULL;
-
-	if (!count)
-		return;
-
-	while (count > 0) {
-		count -= 1;
-		p = strrchr(path, '/');
-		if (p)
-			*p = '\0';
-		if (prev)
-			*prev = '/';
-
-		if (unlinkat(mntns_root, path, AT_REMOVEDIR))
-			pr_perror("Can't remove %s AT %d", path, mntns_root);
-		else
-			pr_debug("Unlinked parent dir: %s AT %d\n", path, mntns_root);
-		prev = p;
-	}
-
-	if (prev)
-		*prev = '/';
-}
-
-/*
- * Construct parent dir name and mkdir parent/grandparents if they're
- * not exist.
- */
-static int make_parent_dirs_if_need(int mntns_root, char *path)
-{
-	char *p, *last_delim;
-	int err, count = 0;
-	struct stat st;
-
-	p = last_delim = strrchr(path, '/');
-	if (!p)
-		return 0;
-	*p = '\0';
-
-	if (fstatat(mntns_root, path, &st, AT_EMPTY_PATH) == 0)
-		goto out;
-	if (errno != ENOENT) {
-		pr_perror("Can't stat %s", path);
-		count = -1;
-		goto out;
-	}
-
-	p = path;
-	do {
-		p = strchr(p, '/');
-		if (p)
-			*p = '\0';
-
-		err = mkdirat(mntns_root, path, 0777);
-		if (err && errno != EEXIST) {
-			pr_perror("Can't create dir: %s AT %d", path, mntns_root);
-			rm_parent_dirs(mntns_root, path, count);
-			count = -1;
-			goto out;
-		} else if (!err) {
-			pr_debug("Created parent dir: %s AT %d\n", path, mntns_root);
-			count++;
-		}
-
-		if (p)
-			*p++ = '/';
-	} while (p);
-out:
-	*last_delim = '/';
-	return count;
-}
-
 static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 {
 	char pathbuf[PATH_MAX];
@@ -240,7 +166,7 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 {
 	int tmp, mntns_root;
 	struct reg_file_info *rfi;
-	int count;
+	int count = 0;
 
 	mntns_root = udat.ns_root_fd;
 	rfi = container_of(d, struct reg_file_info, d);
@@ -263,6 +189,11 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 			mkdirat(mntns_root, rfi->path, d->stat.st_mode);
 		} else {
 			pr_warn("WARN: Invisible file %s not supported now\n", rfi->path);
+			return -1;
+		}
+
+		if (count < 0) {
+			pr_warn("Can't make_parent_dirs for path %s\n", rfi->path);
 			return -1;
 		}
 	}
@@ -429,11 +360,15 @@ int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count)
 
 	if (fs->cwd_deleted) {
 		*cwd_count = make_parent_dirs_if_need(udat.ns_root_fd, fs->cwd);
+		if (*cwd_count < 0)
+			return -1;
 		mkdirat(udat.ns_root_fd, fs->cwd, S_IRWXUGO);
 	}
 
 	if (fs->root_deleted) {
 		*root_count = make_parent_dirs_if_need(udat.ns_root_fd, fs->root);
+		if (*root_count < 0)
+			return -1;
 		mkdirat(udat.ns_root_fd, fs->root, S_IRWXUGO);
 	}
 

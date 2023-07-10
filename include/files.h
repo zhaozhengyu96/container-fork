@@ -229,6 +229,8 @@ extern int dump_one_reg_file(int lfd, struct fd_desc *d);
 extern int dump_task_fs(int pid, int pid_idx);
 extern int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count);
 extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
+extern int make_parent_dirs_if_need(int mntns_root, char *path);
+extern void rm_parent_dirs(int mntns_root, char *path, int count);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

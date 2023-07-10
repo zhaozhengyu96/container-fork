@@ -721,3 +721,91 @@ int strip_deleted(char *name, int len)
 	}
 	return 0;
 }
+
+/**
+ * rm_parent_dirs() - remvoe parent directories relative to a dirfd
+ *
+ * See make_parent_dirs_if_need().
+ */
+void rm_parent_dirs(int mntns_root, char *path, int count)
+{
+	char *p, *prev = NULL;
+
+	if (!count)
+		return;
+
+	while (count > 0) {
+		count -= 1;
+		p = strrchr(path, '/');
+		if (p)
+			*p = '\0';
+		if (prev)
+			*prev = '/';
+
+		if (unlinkat(mntns_root, path, AT_REMOVEDIR))
+			pr_perror("Can't remove %s AT %d", path, mntns_root);
+		else
+			pr_debug("Unlinked parent dir: %s AT %d\n", path, mntns_root);
+		prev = p;
+	}
+
+	if (prev)
+		*prev = '/';
+}
+
+/**
+ * make_parent_dirs_if_need() - create parent directories relative to a dirfd
+ * @mntns_root: a directory file descriptor
+ * @path: relative pathname, started with '.'
+ *
+ * Construct parent dir name and mkdir parent/grandparents if they're not exist.
+ * Return the number of created directories for rm_parent_dirs().
+ */
+int make_parent_dirs_if_need(int mntns_root, char *path)
+{
+	char *p, *last_delim;
+	int err, count = 0;
+	struct stat st;
+
+	if (path[0] == '/') {
+		pr_err("Can't support absolute path %s\n", path);
+		return -1;
+	}
+
+	p = last_delim = strrchr(path, '/');
+	if (!p)
+		return 0;
+	*p = '\0';
+
+	if (fstatat(mntns_root, path, &st, AT_EMPTY_PATH) == 0)
+		goto out;
+	if (errno != ENOENT) {
+		pr_perror("Can't stat %s", path);
+		count = -1;
+		goto out;
+	}
+
+	p = path;
+	do {
+		p = strchr(p, '/');
+		if (p)
+			*p = '\0';
+
+		err = mkdirat(mntns_root, path, 0777);
+		if (err && errno != EEXIST) {
+			pr_perror("Can't create dir: %s AT %d", path, mntns_root);
+			rm_parent_dirs(mntns_root, path, count);
+			count = -1;
+			goto out;
+		} else if (!err) {
+			pr_debug("Created parent dir: %s AT %d\n", path, mntns_root);
+			count++;
+		}
+
+		if (p)
+			*p++ = '/';
+	} while (p);
+out:
+	*last_delim = '/';
+	return count;
+}
