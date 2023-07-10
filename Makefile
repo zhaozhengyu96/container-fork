@@ -30,7 +30,8 @@ OBJS 		:=		\
 		memory.o 	\
 		files-reg.o	\
 		file-lock.o	\
-		kerndat.o
+		kerndat.o	\
+		util.o
 
 
 all: compel pstree-fork test
