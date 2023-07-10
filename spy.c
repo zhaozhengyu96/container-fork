@@ -323,7 +323,9 @@ void infect_pstree(void)
 	int i = 0;
 	int p;
 
+#ifndef PERF_TEST
 	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
+#endif
 	setup_alarm_handler();
 
 	ctl_arr = malloc(nr_pids * sizeof(void *));
@@ -572,8 +574,10 @@ int do_fork(int tpid, int dst_ppid)
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
 
+#ifndef PERF_TEST
 	/* setup log for libsoccr */
 	libsoccr_set_log(10, print_soccr_vmsg);
+#endif
 	copy_tmpfs();
 	rebuild_fds();
 	open_mappings();

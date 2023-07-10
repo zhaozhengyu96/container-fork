@@ -4,7 +4,7 @@ WRAPFLAGS	+= -Wl,--wrap=nla_parse,--wrap=nlmsg_parse
 
 CC		:= gcc
 PKG_CONFIG 	:= pkg-config
-CFLAGS		?= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE
+CFLAGS		+= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE $(PERF)
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
 LDFLAGS 	+= ../../../soccr/libsoccr.a -lnet
@@ -49,7 +49,7 @@ test:
 	$(Q) $(MAKE) -C tests
 
 pstree-fork: $(OBJS)
-	$(CC) $(CFLAFGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
+	$(CC) $(CFLAGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
 spy.o: spy.c parasite.h
 	$(CC) $(CFLAGS) -c $(shell $(COMPEL) includes) -o $@ $<
