@@ -19,8 +19,11 @@ extern int nr_pids;
 	struct pid_info *(__##p) = get_pid_info(p);		\
 	for (int __i = 0; __i < (__##p)->used && (c = (__##p)->children[__i]); __i++)
 
-#define for_each_pid(p) 		\
-	for (int __j = 0; __j < nr_pids && (p = pid_array[__j]); __j++)
+#define for_each_pid(p, i) 		\
+	for (i = 0; i < nr_pids && (p = pid_array[i]); i++)
+
+#define for_each_pid_no_first(p, i) 	\
+	for (i = 1; i < nr_pids && (p = pid_array[i]); i++)
 
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);

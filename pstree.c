@@ -190,25 +190,3 @@ void init_pstree(int pid)
 	collect_pstree(pid, -1);
 	build_pid_array(pid);
 }
-
-#if 0
-void main(int argc, char *argv[])
-{
-	int pid = atoi(argv[1]);
-	int idx;
-	int p;
-
-	printf("start pid = %d\n", pid);
-
-	init_pstree(pid);
-	dump_pids();
-
-	for_each_pid(p) {
-		printf("%d\n", p);
-	}
-
-	for_each_child(pid, p) {
-		printf("child %d\n", p);
-	}
-}
-#endif

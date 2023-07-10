@@ -181,7 +181,7 @@ int init_template_pstree(int tpid, int dst_nspid)
 {
 	int nr;
 	int p, ret, tsock;
-	int i = -1;
+	int i;
 	int root_fd;
 	int fds[2];
 	struct init_args *args;
@@ -192,11 +192,7 @@ int init_template_pstree(int tpid, int dst_nspid)
 	/* template container mntns root fd */
 	fds[1] = get_root_fd(tpid);
 
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		args = compel_parasite_args(ctl_arr[i], *args);
 		args->dst_nspid = dst_nspid;
 
@@ -275,17 +271,13 @@ static void resume_task(struct parasite_ctl *ctl)
 static void finish_fork(int dst_ppid)
 {
 	int p;
-	int i = -1;
+	int i;
 	capability_t c;
 	struct done_args *args;
 
 	parse_capability(dst_ppid, &c);
 
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		args = compel_parasite_args(ctl_arr[i], *args);
 		memcpy(&args->c, &c, sizeof(c));
 
@@ -321,7 +313,7 @@ static int setup_alarm_handler(void)
 
 void infect_pstree(void)
 {
-	int i = 0;
+	int i;
 	int p;
 
 #ifndef PERF_TEST
@@ -331,11 +323,10 @@ void infect_pstree(void)
 
 	ctl_arr = malloc(nr_pids * sizeof(void *));
 
-	for_each_pid(p) {
+	for_each_pid_no_first(p, i) {
 		ctl_arr[i] = do_infection(p);
 		if (!ctl_arr[i])
 			exit(-1);
-		i++;
 	}
 }
 
@@ -371,17 +362,13 @@ static int replace_fds(void)
 	struct replace_args **args_arr;
 	struct fd_array **fds_arr;
 	int p, ret, tsock;
-	int i = -1;
+	int i;
 
 	args_arr = malloc(nr_pids * sizeof(void *));
 	fds_arr = malloc(nr_pids * sizeof(void *));
 
-	for_each_pid(p) {
+	for_each_pid_no_first(p, i) {
 		int size;
-
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
 
 		size = sizeof(struct replace_args) + udat.nr_fds[i] * sizeof(int);
 		BUG_ON(size > PARASITE_ARG_SIZE);
@@ -402,12 +389,7 @@ static int replace_fds(void)
 		}
 	}
 
-	i = -1;
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 		if (ret) {
 			pr_err("Parasite failed to replace descriptors\n");
@@ -469,15 +451,11 @@ static void fix_mappings(void)
 	struct vma_args *args;
 	struct vma_area *vma;
 	unsigned long size;
-	int i = -1;
+	int i;
 	int j;
 	int p;
 
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		if (vml_array[i].nr == 0)
 			continue;
 
@@ -543,25 +521,18 @@ static void fix_file_lock(void)
 {
 	struct file_lock_args **args_arr;
 	int p;
-	int i = -1;
+	int i;
 
 	args_arr = malloc(nr_pids * sizeof(void *));
 
-	for_each_pid(p) {
-		if (++i == 0)
-			continue;
+	for_each_pid_no_first(p, i) {
 		args_arr[i] = compel_parasite_args(ctl_arr[i], struct file_lock_args);
 		args_arr[i]->nr_flocks = 0;
 	}
 
 	fill_file_lock(args_arr);
 
-	i = -1;
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if ( ++i == 0 )
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[i]))
 			pr_err("fix file lock failed\n");
 	}
@@ -572,7 +543,7 @@ int do_fork(int tpid, int dst_ppid)
 	struct timeval timestamp[2];
 	int index = 0;
 	int p;
-	int i = -1;
+	int i;
 
 	logtime();
 	init_dst_ppid_data(dst_ppid);
@@ -586,16 +557,11 @@ int do_fork(int tpid, int dst_ppid)
 	rebuild_fds();
 	open_mappings();
 
-	for_each_pid(p) {
+	for_each_pid_no_first(p, i) {
 		int cwd_count;
 		int root_count;
 		int parent;
 		int child_pid;
-
-		i++;
-		// don't clone the template container init process
-		if (p == tpid)
-			continue;
 
 		prepare_task_fs(p, i, &cwd_count, &root_count);
 		parent = get_peer_pid(get_ppid(p));

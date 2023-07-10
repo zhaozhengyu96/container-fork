@@ -472,14 +472,10 @@ err:
 static int dump_mappings(void)
 {
 	struct vma_area *vma;
-	int i = -1;
+	int i;
 	int p;
 
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		pr_info("process %d has %d vmas to rebuild\n", p, vml_array[i].nr);
 		list_for_each_entry(vma, &vml_array[i].h, list) {
 			pr_info("start=0x%llx, end=0x%llx, prot=%d, fd=%d, status=0x%x\n",
@@ -555,19 +551,14 @@ int collect_mappings(void)
 {
 	struct shmem_vma *tmp;
 	int ret = 0;
-	int i = -1;
+	int i;
 	int p;
 
 	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
 
-	for_each_pid(p) {
-		/* skip init process of template container */
-		if (++i == 0)
-			continue;
-
+	for_each_pid_no_first(p, i) {
 		INIT_LIST_HEAD(&vml_array[i].h);
 		vml_array[i].nr = 0;
-
 		ret |= parse_smaps(p, &vml_array[i]);
 	}
 
