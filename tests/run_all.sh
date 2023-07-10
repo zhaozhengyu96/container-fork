@@ -37,7 +37,7 @@ test_one() {
 	local state=INVALID
 	local i
 
-	./run.sh -s -j $job $case > $log 2>&1
+	./run.sh -s $case > $log 2>&1
 
 	for i in `seq $retry`; do
 		grep PASS $log > /dev/null 2>&1

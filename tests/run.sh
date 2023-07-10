@@ -6,7 +6,7 @@ build() {
 
 	# clean firstly to avoid using obsolete files (w/o update libcompel)
 	make -j `nproc` -C $PSTREE_HOME clean
-	make -j `nproc` -C $PSTREE_HOME
+	make -j `nproc` -C $PSTREE_HOME "$PERF_FLAG"
 }
 
 kill_container() {
@@ -87,9 +87,9 @@ show_pstree() {
 }
 
 usage() {
-	echo "Usage: $0 [-s] [-j job_id] [test_case]";
+	echo "Usage: $0 [-s] [-p] [test_case]";
 	echo "       -s: skip build and prepare stage"
-	echo "       -j: specific job id"
+	echo "       -p: run performance test"
 	exit 1;
 }
 
@@ -102,39 +102,47 @@ else
 	exit
 fi
 
-while getopts "j:s" o; do
-    case "${o}" in
-        j)
-            job=$OPTARG
-            ;;
-        s)
-            skip=true
-            ;;
-        *)
-            usage
-	    exit
-            ;;
-    esac
+while getopts "sp" o; do
+	case "${o}" in
+	s)
+		skip=true
+		;;
+	p)
+		perf=true
+		;;
+	*)
+		usage
+		exit
+		;;
+	esac
 done
 shift $((OPTIND-1))
 
 TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
 CRIU_SRC=$PSTREE_HOME/../../../
-
 LOWDIR="/tmp/debian-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
+TEST_BIN=$TEST_SRC/static/$TEST_CASE
+PERF_FLAG="PERF="
+
+if [ -z $TEST_CASE ]; then
+	TEST_CASE=victim
+	TEST_BIN=$TEST_SRC/tools/victim
+fi
+
+if [ ! -z $perf ]; then
+	TEST_CASE=perf
+	TEST_BIN=$TEST_SRC/tools/perf
+	PERF_FLAG="PERF=-DPERF_TEST"
+fi
+
 TMPL=tmpl_${TEST_CASE}.cntr
 FORK=fork_${TEST_CASE}.cntr
 TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
-TEST_BIN=$TEST_SRC/static/$TEST_CASE
 
-
-if [ -z $TEST_CASE ]; then
-	TEST_BIN=$TEST_SRC/tools/victim
-fi
 
 if [ -z $skip ]; then
 	build
