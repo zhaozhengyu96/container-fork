@@ -1,14 +1,13 @@
 CC	:= gcc
-CFLAGS	?= -O2 -g
+LIBDIR	:= ../lib
+LIB	:= $(LIBDIR)/libzdtmtst.a
+LDLIBS	+= $(LIB)
+CFLAGS	?= -O2 -g -lpthread -lrt -I$(LIBDIR) -D_GNU_SOURCE
 
-TOOLS 	:= 			\
-	tcp_client		\
-	udp_client
+SRC	= $(wildcard *.c)
+TOOLS	= $(SRC:.c=)
 
 all: $(TOOLS)
 
 clean:
 	rm -f $(TOOLS)
-
-%: %.c
-	$(CC) $(CFLAGS) -o $@ $^

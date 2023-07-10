@@ -50,7 +50,7 @@ create_container() {
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/template_config.json config.json
 	sed -i -e "s/template/${TMPL}/g" config.json
-	cp $TEST_SRC/static/$TEST_CASE rootfs/usr/bin/victim
+	cp $TEST_BIN rootfs/usr/bin/victim
 	runc run -d $TMPL
 
 	# wait for template containers complete creating files in upper
@@ -129,10 +129,11 @@ TMPL=tmpl_${TEST_CASE}.cntr
 FORK=fork_${TEST_CASE}.cntr
 TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
+TEST_BIN=$TEST_SRC/static/$TEST_CASE
 
 
 if [ -z $TEST_CASE ]; then
-	TEST_CASE="victim"
+	TEST_BIN=$TEST_SRC/tools/victim
 fi
 
 if [ -z $skip ]; then
@@ -140,8 +141,8 @@ if [ -z $skip ]; then
 	prepare_lowdir $LOWDIR
 fi
 
-if [ ! -f $TEST_SRC/static/$TEST_CASE ]; then
-	echo -e "\nTest case $TEST_CASE doesn't exist!\n"
+if [ ! -f $TEST_BIN ]; then
+	echo -e "\nTest case $TEST_BIN doesn't exist!\n"
 	exit
 fi
 
