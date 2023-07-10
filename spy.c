@@ -23,6 +23,7 @@
 #include "common/bug.h"
 #include "../../../soccr/soccr.h"
 #include "file-lock.h"
+#include "util.h"
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
@@ -568,9 +569,12 @@ static void fix_file_lock(void)
 
 int do_fork(int tpid, int dst_ppid)
 {
+	struct timeval timestamp[2];
+	int index = 0;
 	int p;
 	int i = -1;
 
+	logtime();
 	init_dst_ppid_data(dst_ppid);
 	add_pid_pair_hash(tpid, 1);
 
@@ -604,12 +608,20 @@ int do_fork(int tpid, int dst_ppid)
 	fix_mappings();
 	fix_file_lock();
 	close_rebuild_fds();
+	logtime();
+	show_time_traces("do_fork", timestamp, index);
 
 	return 0;
 }
 
 void post_fork(int dst_ppid)
 {
+	struct timeval timestamp[2];
+	int index = 0;
+
+	logtime();
 	eventpoll_retore_tfd();
 	finish_fork(dst_ppid);
+	logtime();
+	show_time_traces("post_fork", timestamp, index);
 }

@@ -12,6 +12,7 @@
 #include "pstree.h"
 #include "memory.h"
 #include "spy.h"
+#include "util.h"
 
 extern void fdtree_init(void);
 
@@ -45,6 +46,10 @@ static void usage(char *cmd)
  */
 static void pre_fork(int tpid, int dst_ppid)
 {
+	struct timeval timestamp[2];
+	int index = 0;
+
+	logtime();
 	kerndat_init();
 	init_tpid_data(tpid);
 	init_pstree(tpid);
@@ -53,6 +58,9 @@ static void pre_fork(int tpid, int dst_ppid)
 	collect_mappings();
 	infect_pstree();
 	init_template_pstree(tpid, dst_ppid);
+
+	logtime();
+	show_time_traces("pre_fork", timestamp, index);
 }
 
 int main (int argc, char **argv)
