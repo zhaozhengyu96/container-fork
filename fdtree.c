@@ -292,6 +292,7 @@ static int build_fdtree(int pid, int pid_idx)
 	return 0;
 }
 
+#ifndef PERF_TEST
 static void fdtree_dump(void)
 {
 	struct fd_desc *d;
@@ -318,6 +319,9 @@ static void fdtree_dump(void)
 		pr_debug("\n");
 	}
 }
+#else
+static inline void fdtree_dump(void) {}
+#endif
 
 void fdtree_init(void)
 {

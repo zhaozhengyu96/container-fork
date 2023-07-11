@@ -68,7 +68,6 @@
 #define VMA_AREA_MEMFD	 (1 << 14)
 #define VMA_AREA_SHM	 (1 << 15)
 
-#define VMA_UNLINK	  (1 << 27)
 #define VMA_CLOSE	  (1 << 28)
 #define VMA_NO_PROT_WRITE (1 << 29)
 #define VMA_PREMMAPED	  (1 << 30)

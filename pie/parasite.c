@@ -35,9 +35,6 @@
 #define BUF_SIZE			1024
 #define MAX_NUM_SIGNALS 		200
 
-/* keep consitent with memory.h */
-#define VMA_UNLINK			(1 << 27)
-
 struct cgroup_v1_subsys {
 	const char *subsys;
 };
@@ -370,9 +367,6 @@ static int restore_mapping(vma_entry_t *vma_entry)
 
 	sys_close(fd);
 
-	if (vma_entry->status & VMA_UNLINK)
-		sys_unlink(vma_entry->path);
-
 	return ret;
 }
 
@@ -507,7 +501,6 @@ static int join_namespaces(int pid)
 		sys_close(fds[i]);
 		pr_debug("fds_joned[%d] = %d\n", i, fds_joined[i]);
 	}
-
 
 	return 0;
 }
