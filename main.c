@@ -2,6 +2,7 @@
  * Main routine for pstree fork
  */
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
@@ -13,8 +14,14 @@
 #include "memory.h"
 #include "spy.h"
 #include "util.h"
+#include "pr.h"
 
 extern void fdtree_init(void);
+
+struct dump_arg {
+	int tpid;
+	int pid_idx;
+};
 
 /*
  * Command line options (see usage()).
@@ -41,6 +48,49 @@ static void usage(char *cmd)
 		"			    path/to/file\n");
 }
 
+static void *init_one_task(void *arg)
+{
+	struct dump_arg *da = arg;
+
+	collect_mappings(da->tpid, da->pid_idx);
+
+	return NULL;
+}
+
+static void init_in_parallel(void)
+{
+	int p, i;
+	pthread_t *th;
+	struct dump_arg *args;
+
+	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
+	if (!vml_array)
+		return;
+
+	th = malloc(sizeof(*th) * nr_pids);
+	if (!th)
+		return;
+
+	args = malloc(sizeof(*args) * nr_pids);
+	if (!args)
+		return;
+
+	for_each_pid_no_first(p, i) {
+		args[i].tpid = p;
+		args[i].pid_idx = i;
+		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
+	}
+
+	for_each_pid_no_first(p, i) {
+		pthread_join(th[i], NULL);
+		pr_debug("thread %d finished\n", i);
+	}
+
+	dump_mappings();
+	free(th);
+	free(args);
+}
+
 /*
  * Do any common initialize work
  */
@@ -55,7 +105,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	init_pstree(tpid);
 	collect_sockets();
 	fdtree_init();
-	collect_mappings();
+	init_in_parallel();
 	infect_pstree();
 	init_template_pstree(tpid, dst_ppid);
 

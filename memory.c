@@ -437,7 +437,7 @@ err:
 }
 
 #ifndef PERF_TEST
-static int dump_mappings(void)
+void dump_mappings(void)
 {
 	struct vma_area *vma;
 	int i;
@@ -450,11 +450,7 @@ static int dump_mappings(void)
 				vma->e.start, vma->e.end, vma->e.prot, vma->e.fd, vma->e.status);
 		}
 	}
-
-	return 0;
 }
-#else
-static inline int dump_mappings(void) {}
 #endif
 
 static int open_shmem(struct vma_area *vma_area)
@@ -525,21 +521,14 @@ int open_mappings(void)
 	return ret;
 }
 
-int collect_mappings(void)
+int collect_mappings(int tpid, int pid_idx)
 {
-	int ret = 0;
-	int i;
-	int p;
+	int ret;
 
-	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
 
-	for_each_pid_no_first(p, i) {
-		INIT_LIST_HEAD(&vml_array[i].h);
-		vml_array[i].nr = 0;
-		ret |= parse_smaps(p, &vml_array[i]);
-	}
-
-	dump_mappings();
+	INIT_LIST_HEAD(&vml_array[pid_idx].h);
+	vml_array[pid_idx].nr = 0;
+	ret = parse_smaps(tpid, &vml_array[pid_idx]);
 
 	return ret;
 }
