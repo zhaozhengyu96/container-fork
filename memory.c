@@ -315,6 +315,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 	DIR *map_files_dir = NULL;
 	struct vma_file_info vfi;
 	char str[STR_SIZE];
+	char backup[STR_SIZE];
 	char r, w, x, s;
 	char path[32];
 	int ret = -1;
@@ -344,15 +345,18 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 
 	while (1) {
 		int num, path_off;
-		bool eof = false;
+		bool eof;
 
 		if (fgets(str, STR_SIZE, f) == NULL) {
 			if (!feof(f))
 				goto err;
 
 			eof = true;
-		} else
+		} else {
 			str[strcspn(str, "\n")] = '\0';
+			strcpy(backup, str);
+			eof = false;
+		}
 
 		if (!eof && !__is_vma_range_fmt(str)) {
 			if (!strncmp(str, "Nonlinear", 9)) {
@@ -367,7 +371,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 			} else if (!strncmp(str, "VmFlags: ", 9)) {
 				/* VmFlags: rd wr sh mr mw me ms sd */
 				BUG_ON(!vma_area);
-				parse_vma_vmflags(&str[9], vma_area);
+				parse_vma_vmflags(&backup[9], vma_area);
 				continue;
 			} else
 				continue;
@@ -396,7 +400,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 			     &path_off);
 
 		if (num < 10) {
-			pr_err("Can't parse: %s\n", str);
+			pr_err("Can't parse: %s, tpid = %d\n", str, pid);
 			goto err;
 		}
 
