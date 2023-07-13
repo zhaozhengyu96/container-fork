@@ -168,8 +168,10 @@ int main(int argc, char *argv[])
 	struct vm_area vdso, vvar;
 	pid_t child;
 	int status, ret = -1;
+	task_waiter_t t;
 
 	test_init(argc, argv);
+	task_waiter_init(&t);
 
 	child = fork();
 	if (child < 0) {
@@ -181,25 +183,15 @@ int main(int argc, char *argv[])
 		child = getpid();
 		if (unmap_blobs() < 0)
 			syscall(SYS_exit, 1);
-		sys_kill(child, SIGSTOP);
-		sys_exit(2);
+
+		task_waiter_complete(&t, 1);
+
+		while(1) {
+			sleep(10);
+		}
 	}
 
-	waitpid(child, &status, WUNTRACED);
-	if (WIFEXITED(status)) {
-		int ret = WEXITSTATUS(status);
-
-		pr_err("Child unexpectedly exited with %d\n", ret);
-		goto out_kill;
-	} else if (WIFSIGNALED(status)) {
-		int sig = WTERMSIG(status);
-
-		pr_err("Child unexpectedly signaled with %d: %s\n", sig, strsignal(sig));
-		goto out_kill;
-	} else if (!WIFSTOPPED(status) || WSTOPSIG(status) != SIGSTOP) {
-		pr_err("Child is unstoppable or was stopped by other means\n");
-		goto out_kill;
-	}
+	task_waiter_wait4(&t, 1);
 
 	if (find_blobs(child, &vdso, &vvar))
 		goto out_kill;
