@@ -100,7 +100,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 #endif
 
 	setup_alarm_handler();
-	alarm(1);
+	alarm(5);
 
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
