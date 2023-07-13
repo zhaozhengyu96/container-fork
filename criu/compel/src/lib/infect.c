@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <fcntl.h>
 #include <linux/seccomp.h>
+#include <ptrace.h>
+#include <linux/ptrace.h>
 
 #include "log.h"
 #include "common/bug.h"
@@ -906,6 +908,45 @@ static int compel_map_exchange(struct parasite_ctl *ctl, unsigned long size)
 	return ret;
 }
 
+#define SI_BATCH 32
+
+static int dump_signal_queue(siginfo_t *si, int tid, bool group)
+{
+	struct ptrace_peeksiginfo_args arg;
+	int nr = 0;
+	int ret;
+
+	pr_debug("Dump %s signals of %d\n", group ? "shared" : "private", tid);
+
+	arg.nr = SI_BATCH;
+	arg.off = 0;
+	arg.flags = 0;
+	if (group)
+		arg.flags |= PTRACE_PEEKSIGINFO_SHARED;
+
+	while (1) {
+		ret = ptrace(PTRACE_PEEKSIGINFO, tid, &arg, si);
+		if (ret == 0) {
+			break; /* Finished */
+		}
+
+		if (ret < 0) {
+			if (errno == EIO) {
+				pr_warn("ptrace doesn't support PTRACE_PEEKSIGINFO\n");
+			} else {
+				pr_err("ptrace cmd PTRACE_PEEKSIGINFO fail, err = %d\n", errno);
+			}
+			exit(-1);
+		}
+
+		arg.off += ret;
+		nr += ret;
+		si += ret;
+	}
+
+	return nr;
+}
+
 int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned long args_size)
 {
 	int ret;
@@ -1032,6 +1073,11 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 		pr_err("Can't fetch sigaltstack for task %d (ret %d)\n", ctl->rpid, ret);
 		goto err;
 	}
+
+	/* dump pending signals */
+	ctl->nr_private = dump_signal_queue(ctl->pnd_sigs, ctl->rpid, false);
+	ctl->nr_shared = dump_signal_queue(ctl->pnd_sigs + ctl->nr_private, ctl->rpid, true);
+	BUG_ON(ctl->nr_private + ctl->nr_shared > 256);
 
 	if (parasite_start_daemon(ctl))
 		goto err;
@@ -1707,4 +1753,14 @@ uint64_t compel_get_thread_sp(struct parasite_thread_ctl *tctl)
 int compel_get_rpid(struct parasite_ctl *ctl)
 {
 	return ctl->rpid;
+}
+
+void compel_copy_sigpnd(struct parasite_ctl *ctl, siginfo_t *to, int *priv, int *shd)
+{
+	int size;
+
+	*priv = ctl->nr_private;
+	*shd = ctl->nr_shared;
+	size = sizeof(*to) * (*priv + *shd);
+	memcpy(to, ctl->pnd_sigs, size);
 }

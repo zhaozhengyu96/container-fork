@@ -2,6 +2,7 @@
 #define __COMPEL_INFECT_PRIV_H__
 
 #include <stdbool.h>
+#include <signal.h>
 
 #define BUILTIN_SYSCALL_SIZE 8
 
@@ -42,6 +43,10 @@ struct parasite_ctl {
 	unsigned long args_size;
 	int tsock; /* transport socket for transferring fds */
 
+	/* pending signal info */
+	int nr_private;
+	int nr_shared;
+	siginfo_t pnd_sigs[256];
 	struct parasite_blob_desc pblob;
 };
 
