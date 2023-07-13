@@ -18,7 +18,6 @@ extern struct parasite_ctl **ctl_arr;
 extern void init_tpid_data(int tpid);
 extern int setup_alarm_handler(void);
 extern void infect_one_task(int tpid, int pid_idx);
-extern int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_nspid);
 extern int do_fork(int tpid, int dst_ppid);
 extern void post_fork(int dst_ppid);
 

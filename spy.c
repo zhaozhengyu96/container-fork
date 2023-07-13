@@ -129,7 +129,7 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_nspid)
+static int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_nspid)
 {
 	int ret, tsock;
 	int fds[2];
@@ -490,6 +490,7 @@ int do_fork(int tpid, int dst_ppid)
 		int child_pid;
 
 		prepare_task_fs(p, i, &cwd_count, &root_count);
+		init_template_process(p, i, tpid, dst_ppid);
 		parent = get_peer_pid(get_ppid(p));
 		child_pid = fork_one_process(ctl_arr[i], parent);
 		add_pid_pair_hash(p, child_pid);

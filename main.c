@@ -58,7 +58,6 @@ static void *init_one_task(void *arg)
 	collect_mappings(da->tpid, da->pid_idx);
 	dump_task_fs(da->tpid, da->pid_idx);
 	infect_one_task(da->tpid, da->pid_idx);
-	init_template_process(da->tpid, da->pid_idx, da->src_nspid, da->dst_nspid);
 
 	return NULL;
 }
