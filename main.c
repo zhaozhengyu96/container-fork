@@ -15,6 +15,7 @@
 #include "spy.h"
 #include "util.h"
 #include "pr.h"
+#include "files.h"
 
 extern void fdtree_init(void);
 
@@ -55,6 +56,7 @@ static void *init_one_task(void *arg)
 	struct dump_arg *da = arg;
 
 	collect_mappings(da->tpid, da->pid_idx);
+	dump_task_fs(da->tpid, da->pid_idx);
 	infect_one_task(da->tpid, da->pid_idx);
 	init_template_process(da->tpid, da->pid_idx, da->src_nspid, da->dst_nspid);
 
@@ -79,6 +81,10 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 
 	ctl_arr = malloc(sizeof(void *) * nr_pids);
 	if(!ctl_arr)
+		return;
+
+	fs_array = malloc(nr_pids * sizeof(struct task_fs));
+	if(!fs_array)
 		return;
 
 	th = malloc(sizeof(*th) * nr_pids);
