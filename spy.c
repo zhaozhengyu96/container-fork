@@ -83,12 +83,6 @@ static int get_peer_pid(int pid)
 /* Used to store parasite_ctl */
 struct parasite_ctl **ctl_arr;
 
-static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
-{
-	printf("\tLC%u: ", lvl);
-	vprintf(fmt, parms);
-}
-
 static struct parasite_ctl *do_infection(int tpid)
 {
 	int state;
@@ -100,10 +94,7 @@ static struct parasite_ctl *do_infection(int tpid)
 	 * if timeout reached. SIGALRM handler will do  the necessary
 	 * cleanups and terminate current process.
 	 */
-	alarm(1);
 	state = compel_stop_task(tpid);
-	alarm(0);
-
 	if (state < 0) {
 		pr_err("Can't stop task %d\n", tpid);
 		return NULL;
@@ -236,12 +227,12 @@ static void finish_fork(int dst_ppid)
 
 static void alarm_handler(int signo)
 {
-	pr_err("Timeout reached. Try to interrupt\n");
 	/* A curren syscall will be exited with EINTR */
-	return;
+	pr_err("FATAL: Unable to interrupt the current task\n");
+	BUG();
 }
 
-static int setup_alarm_handler(void)
+int setup_alarm_handler(void)
 {
 	struct sigaction sa = {
 		.sa_handler = alarm_handler,
@@ -258,23 +249,11 @@ static int setup_alarm_handler(void)
 	return 0;
 }
 
-void infect_pstree(void)
+void infect_one_task(int tpid, int pid_idx)
 {
-	int i;
-	int p;
-
-#ifndef PERF_TEST
-	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
-#endif
-	setup_alarm_handler();
-
-	ctl_arr = malloc(nr_pids * sizeof(void *));
-
-	for_each_pid_no_first(p, i) {
-		ctl_arr[i] = do_infection(p);
-		if (!ctl_arr[i])
-			exit(-1);
-	}
+	ctl_arr[pid_idx] = do_infection(tpid);
+	if (!ctl_arr[pid_idx])
+		exit(-1);
 }
 
 struct fd_array {

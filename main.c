@@ -53,8 +53,15 @@ static void *init_one_task(void *arg)
 	struct dump_arg *da = arg;
 
 	collect_mappings(da->tpid, da->pid_idx);
+	infect_one_task(da->tpid, da->pid_idx);
 
 	return NULL;
+}
+
+static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
+{
+	printf("\tLC%u: ", lvl);
+	vprintf(fmt, parms);
 }
 
 static void init_in_parallel(void)
@@ -67,6 +74,10 @@ static void init_in_parallel(void)
 	if (!vml_array)
 		return;
 
+	ctl_arr = malloc(sizeof(void *) * nr_pids);
+	if(!ctl_arr)
+		return;
+
 	th = malloc(sizeof(*th) * nr_pids);
 	if (!th)
 		return;
@@ -74,6 +85,13 @@ static void init_in_parallel(void)
 	args = malloc(sizeof(*args) * nr_pids);
 	if (!args)
 		return;
+
+#ifndef PERF_TEST
+	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
+#endif
+
+	setup_alarm_handler();
+	alarm(1);
 
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
@@ -86,6 +104,7 @@ static void init_in_parallel(void)
 		pr_debug("thread %d finished\n", i);
 	}
 
+	alarm(0);
 	dump_mappings();
 	free(th);
 	free(args);
@@ -106,7 +125,6 @@ static void pre_fork(int tpid, int dst_ppid)
 	collect_sockets();
 	fdtree_init();
 	init_in_parallel();
-	infect_pstree();
 	init_template_pstree(tpid, dst_ppid);
 
 	logtime();

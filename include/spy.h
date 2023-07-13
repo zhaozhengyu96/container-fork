@@ -10,10 +10,14 @@ struct udata {
 	int *nr_fds;
 };
 
+struct parasite_ctl;
+
 extern struct udata udat;
+extern struct parasite_ctl **ctl_arr;
 
 extern void init_tpid_data(int tpid);
-extern void infect_pstree(void);
+extern int setup_alarm_handler(void);
+extern void infect_one_task(int tpid, int pid_idx);
 extern int init_template_pstree(int tpid, int dst_nspid);
 extern int do_fork(int tpid, int dst_ppid);
 extern void post_fork(int dst_ppid);
