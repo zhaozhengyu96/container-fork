@@ -497,6 +497,7 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		pr_perror("Can't read link of %s", fd_path);
 		return -1;
 	}
+	link[ret] = '\0';
 
 	if (fs_type == ANON_INODE_FS_MAGIC) {
 		if (is_eventfd_link(link)) {
@@ -504,7 +505,7 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		} else if (is_eventpoll_link(link)) {
 			type = FD_TYPES__EVENTPOLL;
 		} else {
-			pr_err("Unknow anon fd type!\n");
+			pr_err("Unknow anon fd type, link=%s\n", link);
 			return -1;
 		}
 	}
