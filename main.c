@@ -21,6 +21,8 @@ extern void fdtree_init(void);
 struct dump_arg {
 	int tpid;
 	int pid_idx;
+	int src_nspid;
+	int dst_nspid;
 };
 
 /*
@@ -54,6 +56,7 @@ static void *init_one_task(void *arg)
 
 	collect_mappings(da->tpid, da->pid_idx);
 	infect_one_task(da->tpid, da->pid_idx);
+	init_template_process(da->tpid, da->pid_idx, da->src_nspid, da->dst_nspid);
 
 	return NULL;
 }
@@ -64,7 +67,7 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 	vprintf(fmt, parms);
 }
 
-static void init_in_parallel(void)
+static void init_in_parallel(int src_nspid, int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
@@ -96,6 +99,8 @@ static void init_in_parallel(void)
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
 		args[i].pid_idx = i;
+		args[i].src_nspid = src_nspid;
+		args[i].dst_nspid = dst_nspid;
 		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
 	}
 
@@ -124,8 +129,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	init_pstree(tpid);
 	collect_sockets();
 	fdtree_init();
-	init_in_parallel();
-	init_template_pstree(tpid, dst_ppid);
+	init_in_parallel(tpid, dst_ppid);
 
 	logtime();
 	show_time_traces("pre_fork", timestamp, index);

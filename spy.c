@@ -129,47 +129,47 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-int init_template_pstree(int tpid, int dst_nspid)
+int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_nspid)
 {
-	int nr;
-	int p, ret, tsock;
-	int i;
-	int root_fd;
+	int ret, tsock;
 	int fds[2];
 	struct init_args *args;
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
 
-	/* template container mntns root fd */
-	fds[1] = get_root_fd(tpid);
+	/*
+	 * Get mntns root fd fo template container. Don't use tpid,
+	 * for it may chroot!
+	 */
+	fds[1] = get_root_fd(src_nspid);
 
-	for_each_pid_no_first(p, i) {
-		args = compel_parasite_args(ctl_arr[i], *args);
-		args->dst_nspid = dst_nspid;
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	args->dst_nspid = dst_nspid;
 
-		strncpy(args->cwd, fs_array[i].cwd + 1, FS_MAX_LEN - 1);
-		strncpy(args->root, fs_array[i].root + 1, FS_MAX_LEN - 1);
+	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, FS_MAX_LEN - 1);
+	strncpy(args->root, fs_array[pid_idx].root + 1, FS_MAX_LEN - 1);
 
-		/* fill pending signals */
-		compel_copy_sigpnd(ctl_arr[i], args->pnd_sigs, &args->nr_private,
-				&args->nr_shared);
+	/* fill pending signals */
+	compel_copy_sigpnd(ctl_arr[pid_idx], args->pnd_sigs, &args->nr_private,
+			&args->nr_shared);
 
-		ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[i]);
-		if (ret) {
-			pr_err("Parasite failed to init victim process\n");
-			return ret;
-		}
-
-		tsock = compel_rpc_sock(ctl_arr[i]);
-		ret = send_fds(tsock, NULL, 0, fds, 2, NULL, 0);
-		if (ret)
-			pr_err("Can't send host root fd to socket\n");
-
-		ret |= compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[i]);
+	ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
+	if (ret) {
+		pr_err("Parasite failed to init victim process\n");
+		return ret;
 	}
 
-	close(root_fd);
+	tsock = compel_rpc_sock(ctl_arr[pid_idx]);
+	ret = send_fds(tsock, NULL, 0, fds, 2, NULL, 0);
+	if (ret)
+		pr_err("Can't send host root fd to socket\n");
+
+	ret |= compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
+
+	close(fds[0]);
+	close(fds[1]);
+
 	return 0;
 }
 

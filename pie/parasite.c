@@ -151,14 +151,14 @@ static int init_handle(struct init_args *args)
 	std_sprintf(path, "./proc/%d/ns/pid", tpid);
 	tpid_ns = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
-		pr_err("open pidns %s fail, ret = %d\n", path, tpid_ns);
+		pr_err("open tmpl pidns %s fail, ret = %d\n", path, tpid_ns);
 		return -1;
 	}
 
 	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
 	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
 	if (dst_pidns < 0) {
-		pr_err("open pidns %s fail, ret = %d\n", path, dst_pidns);
+		pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
 		return -1;
 	}
 
