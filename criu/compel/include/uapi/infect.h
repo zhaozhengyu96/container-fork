@@ -169,5 +169,7 @@ extern uint64_t compel_get_leader_sp(struct parasite_ctl *ctl);
 extern uint64_t compel_get_thread_sp(struct parasite_thread_ctl *tctl);
 extern int compel_get_rpid(struct parasite_ctl *ctl);
 extern void compel_copy_sigpnd(struct parasite_ctl *ctl, siginfo_t *to, int *priv, int *shd);
+int compel_get_remote_tsock(struct parasite_ctl *ctl);
+int compel_get_remote_logfd(struct parasite_ctl *ctl);
 
 #endif

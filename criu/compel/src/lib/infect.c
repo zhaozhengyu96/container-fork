@@ -668,6 +668,8 @@ static int parasite_init_daemon(struct parasite_ctl *ctl)
 
 	ctl->sigreturn_addr = (void *)(uintptr_t)args->sigreturn_addr;
 	ctl->daemonized = true;
+	ctl->remote_tsock = args->remote_tsock;
+	ctl->remote_logfd = args->remote_logfd;
 	pr_info("Parasite %d has been switched to daemon mode\n\n", pid);
 	return 0;
 err:
@@ -1763,4 +1765,14 @@ void compel_copy_sigpnd(struct parasite_ctl *ctl, siginfo_t *to, int *priv, int 
 	*shd = ctl->nr_shared;
 	size = sizeof(*to) * (*priv + *shd);
 	memcpy(to, ctl->pnd_sigs, size);
+}
+
+int compel_get_remote_tsock(struct parasite_ctl *ctl)
+{
+	return ctl->remote_tsock;
+}
+
+int compel_get_remote_logfd(struct parasite_ctl *ctl)
+{
+	return ctl->remote_logfd;
 }

@@ -47,6 +47,11 @@ struct parasite_ctl {
 	int nr_private;
 	int nr_shared;
 	siginfo_t pnd_sigs[256];
+
+	/* remote fd */
+	int remote_tsock;
+	int remote_logfd;
+
 	struct parasite_blob_desc pblob;
 };
 

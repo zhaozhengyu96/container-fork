@@ -210,12 +210,14 @@ static noinline __used int parasite_init_daemon(void *data)
 
 	ret = recv_fd(tsock);
 	if (ret >= 0) {
+		args->remote_logfd = ret;
 		std_log_set_fd(ret);
 		std_log_set_loglevel(args->log_level);
 		ret = 0;
 	} else
 		goto err;
 
+	args->remote_tsock = tsock;
 	parasite_daemon(data);
 
 err:

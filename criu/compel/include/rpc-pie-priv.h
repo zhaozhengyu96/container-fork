@@ -47,6 +47,8 @@ struct parasite_init_args {
 #ifdef ARCH_HAS_LONG_PAGES
 	uint32_t page_size;
 #endif
+	int remote_tsock;
+	int remote_logfd;
 };
 
 struct parasite_unmap_args {
