@@ -28,12 +28,6 @@
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
 
-struct pid_pair_info {
-	int pid;
-	int peer;
-	struct hlist_node hash;
-};
-
 struct udata udat;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
@@ -57,28 +51,6 @@ static void init_pid_pair_hash(void)
 	for (i = 0; i < PAIR_PID_HASH_SIZE; i++)
 		INIT_HLIST_HEAD(&pid_pair_hash[i]);
 }
-
-static void add_pid_pair_hash(int pid, int peer)
-{
-	struct pid_pair_info *pr;
-	pr = (struct pid_pair_info *)malloc(sizeof *pr);
-	pr->pid = pid;
-	pr->peer = peer;
-	hlist_add_head(&pr->hash, &pid_pair_hash[pid % PAIR_PID_HASH_SIZE]);
-}
-
-static int get_peer_pid(int pid)
-{
-	struct pid_pair_info *p;
-
-	hlist_for_each_entry(p, &pid_pair_hash[pid % PAIR_PID_HASH_SIZE], hash) {
-		if (p->pid == pid)
-			return p->peer;
-	}
-	return -1;
-}
-
-
 
 /* Used to store parasite_ctl */
 struct parasite_ctl **ctl_arr;
@@ -473,7 +445,6 @@ int do_fork(int tpid, int dst_ppid)
 
 	logtime();
 	init_dst_ppid_data(dst_ppid);
-	add_pid_pair_hash(tpid, 1);
 
 #ifndef PERF_TEST
 	/* setup log for libsoccr */
@@ -486,14 +457,17 @@ int do_fork(int tpid, int dst_ppid)
 	for_each_pid_no_first(p, i) {
 		int cwd_count;
 		int root_count;
-		int parent;
-		int child_pid;
+		struct pid_info *ppid_info;
 
 		prepare_task_fs(p, i, &cwd_count, &root_count);
 		init_template_process(p, i, tpid, dst_ppid);
-		parent = get_peer_pid(get_ppid(p));
-		child_pid = fork_one_process(ctl_arr[i], parent);
-		add_pid_pair_hash(p, child_pid);
+
+		/*
+		 * The newly forked process keeps the same pid value with parent,
+		 * so we can find parent vpid from pstree.
+		 */
+		ppid_info = get_pid_info(get_ppid(p));
+		fork_one_process(ctl_arr[i], ppid_info->vpid);
 		cleanup_task_fs(p, i, cwd_count, root_count);
 	}
 
