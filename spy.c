@@ -361,20 +361,19 @@ static void fix_mappings(int pid_idx)
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);
 }
 
-static void fill_file_lock(struct file_lock_args **args_arr)
+static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 {
 	struct file_lock *fl;
-	struct file_lock_args *args;
 	file_lock_t *flt;
 	unsigned int cmd;
-	int i, j;
+	int j;
 
 	list_for_each_entry(fl, &file_lock_list, list) {
 		if (!(fl->flag & (FL_FLOCK | FL_POSIX)))
 			continue;
+		if (fl->d->pid_idx != pid_idx)
+			continue;
 
-		i = fl->d->pid_idx;
-		args = args_arr[i];
 		j = args->nr_flocks;
 		flt = &args->f[j];
 		flt->fd = fl->fd;
@@ -404,25 +403,16 @@ static void fill_file_lock(struct file_lock_args **args_arr)
 	}
 }
 
-static void fix_file_lock(void)
+static void fix_file_lock(int pid_idx)
 {
-	struct file_lock_args **args_arr;
-	int p;
-	int i;
+	struct file_lock_args *args;
 
-	args_arr = malloc(nr_pids * sizeof(void *));
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	args->nr_flocks = 0;
+	fill_file_lock(args, pid_idx);
 
-	for_each_pid_no_first(p, i) {
-		args_arr[i] = compel_parasite_args(ctl_arr[i], struct file_lock_args);
-		args_arr[i]->nr_flocks = 0;
-	}
-
-	fill_file_lock(args_arr);
-
-	for_each_pid_no_first(p, i) {
-		if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[i]))
-			pr_err("fix file lock failed\n");
-	}
+	if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[pid_idx]))
+		pr_err("fix file lock failed\n");
 }
 
 static void reparent()
@@ -462,6 +452,7 @@ static void *do_fork_thread(void *arg)
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	replace_fds(i);
 	fix_mappings(i);
+	fix_file_lock(i);
 
 	return NULL;
 }
@@ -511,7 +502,6 @@ int do_fork(int tpid, int dst_ppid)
 	copy_tmpfs();
 	rebuild_fds();
 	fork_in_parallel(tpid, dst_ppid);
-	fix_file_lock();
 	reparent();
 	close_rebuild_fds();
 	logtime();
