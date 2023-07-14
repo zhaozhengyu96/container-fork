@@ -145,12 +145,11 @@ static int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_n
 	return 0;
 }
 
-static int fork_one_process(struct parasite_ctl *ctl, int dst_ppid)
+static int fork_one_process(struct parasite_ctl *ctl)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
-	args->dst_ppid = dst_ppid;
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
@@ -436,6 +435,26 @@ static void fix_file_lock(void)
 	}
 }
 
+static void reparent()
+{
+	int p, i;
+	struct reparent_args *args;
+	struct pid_info *ppid_info;
+
+	for_each_pid_no_first(p, i) {
+		args = compel_parasite_args(ctl_arr[i], *args);
+		/*
+		 * The newly forked process keeps the same pid value with parent,
+		 * so we can find parent vpid from pstree.
+		 */
+		ppid_info = get_pid_info(get_ppid(p));
+		args->dst_ppid = ppid_info->vpid;
+
+		if (compel_rpc_call_sync(PARASITE_CMD_REPARENT, ctl_arr[i]))
+			pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPARENT);
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	struct timeval timestamp[2];
@@ -457,23 +476,17 @@ int do_fork(int tpid, int dst_ppid)
 	for_each_pid_no_first(p, i) {
 		int cwd_count;
 		int root_count;
-		struct pid_info *ppid_info;
 
 		prepare_task_fs(p, i, &cwd_count, &root_count);
 		init_template_process(p, i, tpid, dst_ppid);
-
-		/*
-		 * The newly forked process keeps the same pid value with parent,
-		 * so we can find parent vpid from pstree.
-		 */
-		ppid_info = get_pid_info(get_ppid(p));
-		fork_one_process(ctl_arr[i], ppid_info->vpid);
+		fork_one_process(ctl_arr[i]);
 		cleanup_task_fs(p, i, cwd_count, root_count);
 	}
 
 	replace_fds();
 	fix_mappings();
 	fix_file_lock();
+	reparent();
 	close_rebuild_fds();
 	logtime();
 	show_time_traces("do_fork", timestamp, index);

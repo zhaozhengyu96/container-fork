@@ -647,10 +647,8 @@ static int clone_threads(capability_t *c)
 static int fork_handle(struct fork_args *args)
 {
 	int pid;
-	int dst_ppid;
 
 	futex_set(&args->notify, 0);
-	dst_ppid = args->dst_ppid;
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -662,8 +660,14 @@ static int fork_handle(struct fork_args *args)
 	if (!pid) {
 		attach_cgroups(dst_nspid);
 		join_namespaces(dst_nspid);
-		/* reparent, change pid, and join target pidns */
-		sys_prctl(PR_REPARENT, dst_ppid, dst_pidns, tpid, 0);
+
+		/*
+		 * Reparent to init process firstly, so we don't need to worry
+		 * about whether target parent process are created or not. Note
+		 * that, reparent operation also changes the pid value and pid
+		 * namespace of current task.
+		 */
+		sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0);
 		update_fs();
 
 		if (inherit_misc_state())
@@ -682,6 +686,16 @@ static int fork_handle(struct fork_args *args)
 		futex_wait_while(&args->notify, 0);
 		pr_debug("get child pid = %d\n", args->child_pid);
 	}
+
+	return 0;
+}
+
+static int reparent_handle(struct reparent_args *args)
+{
+	int ret;
+
+	ret = sys_prctl(PR_REPARENT, args->dst_ppid, -1, -1, 0);
+	pr_debug("reparent_handle dst_ppid = %d, ret = %d\n", args->dst_ppid, ret);
 
 	return 0;
 }
@@ -722,6 +736,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_FILE_LOCK:
 			ret = file_lock_handle(args);
+			break;
+		case PARASITE_CMD_REPARENT:
+			ret = reparent_handle(args);
 			break;
 		case PARASITE_CMD_DONE:
 			done_handle(args);

@@ -12,7 +12,8 @@
 #define PARASITE_CMD_FIX_EPOLL		PARASITE_USER_CMDS + 4
 #define PARASITE_CMD_REPLACE_VMAS	PARASITE_USER_CMDS + 5
 #define PARASITE_CMD_FILE_LOCK		PARASITE_USER_CMDS + 6
-#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 7
+#define PARASITE_CMD_REPARENT		PARASITE_USER_CMDS + 7
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 8
 
 #define PROC_CAP_SIZE			2
 
@@ -42,7 +43,6 @@ struct init_args {
 
 struct fork_args {
 	common_t common;
-	int dst_ppid;
 	futex_t notify;
 	int child_pid;
 };
@@ -88,6 +88,11 @@ struct vma_args {
 	common_t common;
 	int nr_vmas;
 	vma_entry_t e[0];
+};
+
+struct reparent_args {
+	common_t common;
+	int dst_ppid;
 };
 
 struct done_args {
