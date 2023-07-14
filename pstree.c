@@ -7,6 +7,8 @@
 #include <limits.h>
 
 #include "pstree.h"
+#include "pr.h"
+
 static struct hlist_head pid_hash[PID_HASH_SIZE];
 int nr_pids;
 int *pid_array;
@@ -127,19 +129,74 @@ static void find_children(struct pid_info *parent)
 	closedir(dir);
 }
 
+static inline int parse_cred_id(char *str)
+{
+	char *last;
+	int val;
+
+	last = strrchr(str, '\t');
+	if (!last || sscanf(last, "%d", &val) != 1) {
+		pr_err("Unable to parse: %s\n", str);
+		return -1;
+	}
+
+	return val;
+}
+
+static void parse_virt_cred(int pid, struct pid_info *p)
+{
+	FILE *f;
+	int ret = -1;
+	char buf[256];
+
+	sprintf(buf, "/proc/%d/status", pid);
+	f = fopen(buf, "r");
+	if (!f) {
+		pr_err("Unable to open proc status file\n");
+		return;
+	}
+
+	while (fgets(buf, sizeof(buf), f)) {
+		if (!strncmp(buf, "NStgid:", 7)) {
+			p->vtgid = parse_cred_id(buf);
+			continue;
+		}
+
+		if (!strncmp(buf, "NSpid:", 6)) {
+			p->vpid = parse_cred_id(buf);
+			continue;
+		}
+
+		if (!strncmp(buf, "NSpgid:", 7)) {
+			p->vpgid = parse_cred_id(buf);
+			continue;
+		}
+
+		if (!strncmp(buf, "NSsid:", 6)) {
+			p->vsid = parse_cred_id(buf);
+			/* the last one */
+			break;
+		}
+	}
+
+	fclose(f);
+}
+
 static void collect_pstree(int pid, int ppid)
 {
 	struct pid_info *p;
+	int i;
 
 	p = alloc_pid_info();
 	p->pid = pid;
 	p->ppid = ppid;
+	parse_virt_cred(pid, p);
 	hlist_add_head(&p->hash, &pid_hash[pid % PID_HASH_SIZE]);
 	nr_pids++;
 
 	find_children(p);
 
-	for (int i = 0; i < p->used; i++) {
+	for (i = 0; i < p->used; i++) {
 		collect_pstree(p->children[i], pid);
 	}
 }

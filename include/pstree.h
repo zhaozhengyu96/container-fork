@@ -7,6 +7,13 @@
 struct pid_info {
 	int pid;
 	int ppid;
+
+	/* cred in pid namespace */
+	int vtgid;
+	int vpid;
+	int vpgid;
+	int vsid;
+
 	struct hlist_node hash;
 	int used;
 	int capacity;
