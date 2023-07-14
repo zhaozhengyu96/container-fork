@@ -253,54 +253,47 @@ static void inline prepare_fds(struct replace_args *args, struct fd_array *fds,
 	fds->nr_fds++;
 }
 
-static int replace_fds(void)
+static int replace_fds(int pid_idx)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
-	struct replace_args **args_arr;
-	struct fd_array **fds_arr;
-	int p, ret, tsock;
-	int i;
+	struct replace_args *args;
+	struct fd_array *fd_arr;
+	int ret, tsock;
+	int size;
+	int i = pid_idx;
 
-	args_arr = malloc(nr_pids * sizeof(void *));
-	fds_arr = malloc(nr_pids * sizeof(void *));
+	size = sizeof(struct replace_args) + udat.nr_fds[i] * sizeof(int);
+	BUG_ON(size > PARASITE_ARG_SIZE);
 
-	for_each_pid_no_first(p, i) {
-		int size;
-
-		size = sizeof(struct replace_args) + udat.nr_fds[i] * sizeof(int);
-		BUG_ON(size > PARASITE_ARG_SIZE);
-
-		args_arr[i] = compel_parasite_args(ctl_arr[i], struct replace_args);
-		args_arr[i]->nr_fds = 0;
-		fds_arr[i] = malloc(sizeof(int) + udat.nr_fds[i] * sizeof(int));
-		fds_arr[i]->nr_fds = 0;
-	}
+	args = compel_parasite_args(ctl_arr[i], struct replace_args);
+	args->nr_fds = 0;
+	fd_arr = malloc(sizeof(int) + udat.nr_fds[i] * sizeof(int));
+	fd_arr->nr_fds = 0;
 
 	for_each_fd_desc(d) {
-		i = d->pid_idx;
-		prepare_fds(args_arr[i], fds_arr[i], d->fd, d->rebuild_fd);
+		if (d->pid_idx == pid_idx)
+			prepare_fds(args, fd_arr, d->fd, d->rebuild_fd);
 
 		hlist_for_each_entry(f, &d->shared_list, node) {
-			i = f->pid_idx;
-			prepare_fds(args_arr[i], fds_arr[i], f->fd, d->rebuild_fd);
+			if (f->pid_idx != pid_idx)
+				continue;
+			prepare_fds(args, fd_arr, f->fd, d->rebuild_fd);
 		}
 	}
 
-	for_each_pid_no_first(p, i) {
-		ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
-		if (ret) {
-			pr_err("Parasite failed to replace descriptors\n");
-			return ret;
-		}
-
-		tsock = compel_rpc_sock(ctl_arr[i]);
-		ret = send_fds(tsock, NULL, 0, fds_arr[i]->fds, fds_arr[i]->nr_fds, NULL, 0);
-		if (ret)
-			pr_err("Can't send FDs to socket\n");
-
-		ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
+	ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
+	if (ret) {
+		pr_err("Parasite failed to replace descriptors\n");
+		return ret;
 	}
+
+	tsock = compel_rpc_sock(ctl_arr[i]);
+	ret = send_fds(tsock, NULL, 0, fd_arr->fds, fd_arr->nr_fds, NULL, 0);
+	if (ret)
+		pr_err("Can't send FDs to socket\n");
+
+	ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 
 	return 0;
 }
@@ -470,6 +463,7 @@ static void *do_fork_thread(void *arg)
 	init_template_process(i, ta->src_nspid, ta->dst_nspid);
 	fork_one_process(ctl_arr[i]);
 	cleanup_task_fs(p, i, cwd_count, root_count);
+	replace_fds(i);
 
 	return NULL;
 }
@@ -520,7 +514,6 @@ int do_fork(int tpid, int dst_ppid)
 	rebuild_fds();
 	open_mappings();
 	fork_in_parallel(tpid, dst_ppid);
-	replace_fds();
 	fix_mappings();
 	fix_file_lock();
 	reparent();
