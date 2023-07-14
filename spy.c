@@ -7,6 +7,7 @@
 #include <sys/ptrace.h>
 #include <linux/ptrace.h>
 #include <signal.h>
+#include <pthread.h>
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
@@ -101,7 +102,7 @@ static struct parasite_ctl *do_infection(int tpid)
 }
 
 /* dst_nspid identifies the namespaces to be joined */
-static int init_template_process(int tpid, int pid_idx, int src_nspid, int dst_nspid)
+static int init_template_process(int pid_idx, int src_nspid, int dst_nspid)
 {
 	int ret, tsock;
 	int fds[2];
@@ -455,6 +456,52 @@ static void reparent()
 	}
 }
 
+static void *do_fork_thread(void *arg)
+{
+	struct thread_arg *ta = arg;
+	int cwd_count;
+	int root_count;
+	int p, i;
+
+	p = ta->tpid;
+	i = ta->pid_idx;
+
+	prepare_task_fs(p, i, &cwd_count, &root_count);
+	init_template_process(i, ta->src_nspid, ta->dst_nspid);
+	fork_one_process(ctl_arr[i]);
+	cleanup_task_fs(p, i, cwd_count, root_count);
+
+	return NULL;
+}
+
+static void fork_in_parallel(int src_nspid, int dst_nspid)
+{
+	int p, i;
+	pthread_t *th;
+	struct thread_arg *args;
+
+	th = malloc(sizeof(*th) * nr_pids);
+	if (!th)
+		return;
+
+	args = malloc(sizeof(*args) * nr_pids);
+	if (!args)
+		return;
+
+	for_each_pid_no_first(p, i) {
+		args[i].tpid = p;
+		args[i].pid_idx = i;
+		args[i].src_nspid = src_nspid;
+		args[i].dst_nspid = dst_nspid;
+		pthread_create(&th[i], NULL, &do_fork_thread, &args[i]);
+	}
+
+	for_each_pid_no_first(p, i) {
+		pthread_join(th[i], NULL);
+		pr_debug("fork thread %d finished\n", i);
+	}
+}
+
 int do_fork(int tpid, int dst_ppid)
 {
 	struct timeval timestamp[2];
@@ -472,17 +519,7 @@ int do_fork(int tpid, int dst_ppid)
 	copy_tmpfs();
 	rebuild_fds();
 	open_mappings();
-
-	for_each_pid_no_first(p, i) {
-		int cwd_count;
-		int root_count;
-
-		prepare_task_fs(p, i, &cwd_count, &root_count);
-		init_template_process(p, i, tpid, dst_ppid);
-		fork_one_process(ctl_arr[i]);
-		cleanup_task_fs(p, i, cwd_count, root_count);
-	}
-
+	fork_in_parallel(tpid, dst_ppid);
 	replace_fds();
 	fix_mappings();
 	fix_file_lock();

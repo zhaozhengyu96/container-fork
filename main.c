@@ -19,13 +19,6 @@
 
 extern void fdtree_init(void);
 
-struct dump_arg {
-	int tpid;
-	int pid_idx;
-	int src_nspid;
-	int dst_nspid;
-};
-
 /*
  * Command line options (see usage()).
  */
@@ -53,11 +46,11 @@ static void usage(char *cmd)
 
 static void *init_one_task(void *arg)
 {
-	struct dump_arg *da = arg;
+	struct thread_arg *ta = arg;
 
-	collect_mappings(da->tpid, da->pid_idx);
-	dump_task_fs(da->tpid, da->pid_idx);
-	infect_one_task(da->tpid, da->pid_idx);
+	collect_mappings(ta->tpid, ta->pid_idx);
+	dump_task_fs(ta->tpid, ta->pid_idx);
+	infect_one_task(ta->tpid, ta->pid_idx);
 
 	return NULL;
 }
@@ -72,7 +65,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
-	struct dump_arg *args;
+	struct thread_arg *args;
 
 	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
 	if (!vml_array)
