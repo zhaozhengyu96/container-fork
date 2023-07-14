@@ -508,18 +508,15 @@ errout:
 	return -1;
 }
 
-int open_mappings(void)
+int open_mappings(int pid_idx)
 {
 	struct vma_area *vma;
-	int p, i;
 	int ret = 0;
 
-	for_each_pid_no_first(p, i) {
-		list_for_each_entry(vma, &vml_array[i].h, list) {
-			if (!(vma->e.status & VMA_AREA_SHM))
-				continue;
-			ret |= open_shmem(vma);
-		}
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (!(vma->e.status & VMA_AREA_SHM))
+			continue;
+		ret |= open_shmem(vma);
 	}
 
 	return ret;

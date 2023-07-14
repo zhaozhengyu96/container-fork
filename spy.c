@@ -337,32 +337,28 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
-static void fix_mappings(void)
+static void fix_mappings(int pid_idx)
 {
 	struct vma_args *args;
 	struct vma_area *vma;
 	unsigned long size;
-	int i;
-	int j;
-	int p;
+	int i = pid_idx;
+	int j = 0;
 
-	for_each_pid_no_first(p, i) {
-		if (vml_array[i].nr == 0)
-			continue;
+	if (vml_array[i].nr == 0)
+		return;
 
-		size = sizeof(struct vma_args) + vml_array[i].nr * sizeof(vma_entry_t);
-		BUG_ON(size > PARASITE_ARG_SIZE);
+	size = sizeof(struct vma_args) + vml_array[i].nr * sizeof(vma_entry_t);
+	BUG_ON(size > PARASITE_ARG_SIZE);
 
-		args = compel_parasite_args(ctl_arr[i], struct vma_args);
-		args->nr_vmas = vml_array[i].nr;
+	args = compel_parasite_args(ctl_arr[i], struct vma_args);
+	args->nr_vmas = vml_array[i].nr;
 
-		j = 0;
-		list_for_each_entry(vma, &vml_array[i].h, list)
-			args->e[j++] = vma->e;
+	list_for_each_entry(vma, &vml_array[i].h, list)
+		args->e[j++] = vma->e;
 
-		if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i]))
-			pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);
-	}
+	if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i]))
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);
 }
 
 static void fill_file_lock(struct file_lock_args **args_arr)
@@ -459,11 +455,13 @@ static void *do_fork_thread(void *arg)
 	p = ta->tpid;
 	i = ta->pid_idx;
 
+	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
 	init_template_process(i, ta->src_nspid, ta->dst_nspid);
 	fork_one_process(ctl_arr[i]);
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	replace_fds(i);
+	fix_mappings(i);
 
 	return NULL;
 }
@@ -512,9 +510,7 @@ int do_fork(int tpid, int dst_ppid)
 #endif
 	copy_tmpfs();
 	rebuild_fds();
-	open_mappings();
 	fork_in_parallel(tpid, dst_ppid);
-	fix_mappings();
 	fix_file_lock();
 	reparent();
 	close_rebuild_fds();
