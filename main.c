@@ -128,6 +128,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	collect_sockets();
 	fdtree_init();
 	init_in_parallel(tpid, dst_ppid);
+	parse_anon_shmems();
 
 	logtime();
 	show_time_traces("pre_fork", timestamp, index);

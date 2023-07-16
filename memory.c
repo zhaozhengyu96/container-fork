@@ -251,25 +251,7 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 			pr_err("SYSVIPC is not supported, path: %s\n", file_path);
 			goto err;
 		}
-
-		vma_area->fd_desc = find_memfd(pid, st_buf->st_dev, st_buf->st_ino);
-		if (vma_area->fd_desc != NULL) {
-			vma_area->e.status |= VMA_AREA_MEMFD;
-
-			/*
-			 * Th parasite will use this path to open a new
-			 * fd with fdflags, so "self" is forked process.
-			 */
-			sprintf(vma_area->e.path, "/proc/self/fd/%d", vma_area->fd_desc->fd);
-		} else if (vma_area->e.flags & MAP_SHARED) {
-			vma_area->e.fdflags |= SHM_FLAGS;
-			vma_area->e.status |= VMA_AREA_SHM;
-			sprintf(vma_area->e.path, "/dev/shm/shared_anon_%d+%d",
-				st_buf->st_dev, st_buf->st_ino);
-		} else {
-			pr_err("unsupported anon shmem path =%s\n", file_path);
-			goto err;
-		}
+		vma_area->e.status |= VMA_AREA_MEMFD;
 	} else {
 		if (vma_area->e.flags & MAP_PRIVATE) {
 			vma_area->e.status |= VMA_FILE_PRIVATE;
@@ -532,4 +514,49 @@ int collect_mappings(int tpid, int pid_idx)
 	ret = parse_smaps(tpid, &vml_array[pid_idx]);
 
 	return ret;
+}
+
+static int __parse_anon_shmem(struct vma_area *vma_area, int pid)
+{
+       struct stat *st_buf;
+
+       st_buf = vma_area->vmst;
+       vma_area->fd_desc = find_memfd(pid, st_buf->st_dev, st_buf->st_ino);
+       if (vma_area->fd_desc != NULL) {
+               /*
+                * Th parasite will use this path to open a new
+                * fd with fdflags, so "self" is forked process.
+                */
+               sprintf(vma_area->e.path, "/proc/self/fd/%d", vma_area->fd_desc->fd);
+       } else if (vma_area->e.flags & MAP_SHARED) {
+               vma_area->e.fdflags |= SHM_FLAGS;
+               sprintf(vma_area->e.path, "/dev/shm/shared_anon_%d+%d",
+                       st_buf->st_dev, st_buf->st_ino);
+
+               vma_area->e.status &= ~VMA_AREA_MEMFD;
+               vma_area->e.status |= VMA_AREA_SHM;
+       } else {
+               pr_err("unsupported anon shmem\n");
+               vma_area->e.status &= ~VMA_AREA_MEMFD;
+               return -1;
+       }
+
+       return 0;
+}
+
+int parse_anon_shmems(void)
+{
+       struct vma_area *vma;
+       int ret = 0;
+       int p, i;
+
+       for_each_pid_no_first(p, i) {
+               list_for_each_entry(vma, &vml_array[i].h, list) {
+                       if (!(vma->e.status & VMA_AREA_MEMFD))
+                               continue;
+                       ret |= __parse_anon_shmem(vma, p);
+               }
+       }
+
+       return ret;
 }
