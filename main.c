@@ -54,6 +54,12 @@ static void *init_one_task(void *arg)
 	return NULL;
 }
 
+static void *init_fdtree_thread(void *arg)
+{
+	fdtree_init();
+	return NULL;
+}
+
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
 	printf("\tLC%u: ", lvl);
@@ -64,6 +70,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
+	pthread_t fdtree_th;
 	struct thread_arg *args;
 
 	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
@@ -93,6 +100,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 	setup_alarm_handler();
 	alarm(5);
 
+	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, NULL);
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
 		args[i].pid_idx = i;
@@ -101,6 +109,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
 	}
 
+	pthread_join(fdtree_th, NULL);
 	for_each_pid_no_first(p, i) {
 		pthread_join(th[i], NULL);
 		pr_debug("thread %d finished\n", i);
@@ -125,7 +134,6 @@ static void pre_fork(int tpid, int dst_ppid)
 	init_tpid_data(tpid);
 	init_pstree(tpid);
 	collect_sockets();
-	fdtree_init();
 	init_in_parallel(tpid, dst_ppid);
 	cleanup_injected_fd();
 	parse_anon_shmems();
