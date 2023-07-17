@@ -216,6 +216,7 @@ extern int open_as_lfd(int pid, int fd);
 extern int open_proc(int fd, int flags);
 extern int copy_tmpfs(void);
 extern int strip_deleted(char* name, int len);
+extern struct fd_desc *lookup_fd_desc(int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);

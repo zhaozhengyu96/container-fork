@@ -11,13 +11,12 @@
 #include "kerndat.h"
 #include "sockets.h"
 #include "pstree.h"
+#include "fdtree.h"
 #include "memory.h"
 #include "spy.h"
 #include "util.h"
 #include "pr.h"
 #include "files.h"
-
-extern void fdtree_init(void);
 
 /*
  * Command line options (see usage()).
@@ -128,6 +127,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	collect_sockets();
 	fdtree_init();
 	init_in_parallel(tpid, dst_ppid);
+	cleanup_injected_fd();
 	parse_anon_shmems();
 
 	logtime();

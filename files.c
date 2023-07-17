@@ -29,7 +29,7 @@
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);
 
-static struct fd_desc *lookup_fd_desc(int id)
+struct fd_desc *lookup_fd_desc(int id)
 {
 	struct fd_desc *d;
 

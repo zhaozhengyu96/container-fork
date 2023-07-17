@@ -22,6 +22,7 @@
 #include "rbtree.h"
 #include "fdtree.h"
 #include "pstree.h"
+#include "infect.h"
 #include "files.h"
 #include "spy.h"
 
@@ -164,6 +165,52 @@ static uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, i
 	return e->subid;
 }
 
+static uint32_t kid_lookup_sub(struct kid_tree *tree, struct kid_entry *e, struct kid_elem *elem)
+{
+	struct rb_node *node = e->subtree_root.rb_node;
+	struct rb_node **new = &e->subtree_root.rb_node;
+
+	BUG_ON(!node);
+
+	while (node) {
+		struct kid_entry *this = rb_entry(node, struct kid_entry, subtree_node);
+		int ret = syscall(SYS_kcmp, this->elem.pid, elem->pid, tree->kcmp_type, this->elem.idx, elem->idx);
+
+		if (ret == 1)
+			node = node->rb_left, new = &((*new)->rb_left);
+		else if (ret == 2)
+			node = node->rb_right, new = &((*new)->rb_right);
+		else if (ret == 0) {
+			return this->subid;
+		} else {
+			pr_perror("kcmp failed: pid (%d %d) type %u idx (%u %u) err=%s", this->elem.pid, elem->pid,
+				  tree->kcmp_type, this->elem.idx, elem->idx, strerror(errno));
+			return 0;
+		}
+	}
+
+	return 0;
+}
+
+static uint32_t kid_lookup(struct kid_tree *tree, struct kid_elem *elem)
+{
+	struct rb_node *node = tree->root.rb_node;
+	struct rb_node **new = &tree->root.rb_node;
+
+	while (node) {
+		struct kid_entry *this = rb_entry(node, struct kid_entry, node);
+
+		if (elem->genid < this->elem.genid)
+			node = node->rb_left, new = &((*new)->rb_left);
+		else if (elem->genid > this->elem.genid)
+			node = node->rb_right, new = &((*new)->rb_right);
+		else
+			return kid_lookup_sub(tree, this, elem);
+	}
+
+	return 0;
+}
+
 static struct kid_elem *kid_lookup_epoll_tfd_sub(struct kid_tree *tree, struct kid_entry *e, struct kid_elem *elem,
 						 kcmp_epoll_slot_t *slot)
 {
@@ -254,6 +301,47 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	return 0;
 }
 
+void fd_tree_remove(pid_t pid, int fd)
+{
+	struct hlist_node *tmp;
+	struct kid_elem e;
+	struct fd_desc *d;
+	struct fd_info *f;
+	char path[128];
+	struct stat s;
+	uint32_t id;
+
+	sprintf(path, "/proc/%d/fd/%d", pid, fd);
+	if (stat(path, &s)) {
+		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
+		return;
+	}
+
+	e.pid = pid;
+	e.idx = fd;
+	e.genid = make_gen_id((uint32_t)s.st_dev, (uint32_t)s.st_ino);
+
+	id = kid_lookup(&fd_tree, &e);
+	if (!id)
+		return;
+
+	d = lookup_fd_desc(id);
+	if (!d)
+		return;
+
+	if (d->pid == pid && d->fd == fd) {
+		hlist_del(&d->hash);
+		return;
+	}
+
+	hlist_for_each_entry_safe(f, tmp, &d->shared_list, node) {
+		if (f->pid == pid && f->fd == fd) {
+			hlist_del(&f->node);
+			return;
+		}
+	}
+}
+
 static inline int dir_dots(const struct dirent *de)
 {
 	return !strcmp(de->d_name, ".") || !strcmp(de->d_name, "..");
@@ -335,4 +423,19 @@ void fdtree_init(void)
 
 	flush_eventpoll_dinfo_queue();
 	fdtree_dump();
+}
+
+void cleanup_injected_fd(void)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		int sock;
+		int logfd;
+
+		sock = compel_get_remote_tsock(ctl_arr[i]);
+		logfd = compel_get_remote_logfd(ctl_arr[i]);
+		fd_tree_remove(p, sock);
+		fd_tree_remove(p, logfd);
+	}
 }
