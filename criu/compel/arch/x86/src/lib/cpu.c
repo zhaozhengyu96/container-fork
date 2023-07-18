@@ -4,6 +4,7 @@
 #include "compel-cpu.h"
 #include "common/bitops.h"
 #include "common/compiler.h"
+#include "common/asm/atomic.h"
 
 #include "log.h"
 #include "common/bug.h"
@@ -11,15 +12,21 @@
 #undef LOG_PREFIX
 #define LOG_PREFIX "cpu: "
 
+#define cpu_relax()	asm volatile("rep; nop")
+
 static compel_cpuinfo_t rt_info;
 
 static void fetch_rt_cpuinfo(void)
 {
-	static bool rt_info_done = false;
+	static atomic_t rt_info_done = { 0 };
+	static atomic_t in_process = { 0 };
 
-	if (!rt_info_done) {
+	if (atomic_cmpxchg(&in_process, 0, 1)) {
+		while(!atomic_read(&rt_info_done))
+			cpu_relax();
+	} else {
 		compel_cpuid(&rt_info);
-		rt_info_done = true;
+		atomic_set(&rt_info_done, 1);
 	}
 }
 
