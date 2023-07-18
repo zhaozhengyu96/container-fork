@@ -56,7 +56,27 @@ static void *init_one_task(void *arg)
 
 static void *init_fdtree_thread(void *arg)
 {
+	futex_t *sk_collected = arg;
+	struct fd_desc *d;
+
 	fdtree_init();
+
+	/* dump sockets */
+	futex_wait_while(sk_collected, 0);
+	for_each_fd_desc(d) {
+		if (is_socket_file(d) && d->ops)
+			d->ops->dump(-1, d);
+	}
+
+	return NULL;
+}
+
+static void *collect_sockets_thread(void *arg)
+{
+	futex_t *sk_collected = arg;
+
+	collect_sockets();
+	futex_set_and_wake(sk_collected, 1);
 	return NULL;
 }
 
@@ -71,6 +91,8 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 	int p, i;
 	pthread_t *th;
 	pthread_t fdtree_th;
+	pthread_t socket_th;
+	futex_t sk_collected;
 	struct thread_arg *args;
 
 	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
@@ -100,7 +122,9 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 	setup_alarm_handler();
 	alarm(5);
 
-	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, NULL);
+	futex_init(&sk_collected);
+	pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected);
+	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected);
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
 		args[i].pid_idx = i;
@@ -109,6 +133,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
 	}
 
+	pthread_join(socket_th, NULL);
 	pthread_join(fdtree_th, NULL);
 	for_each_pid_no_first(p, i) {
 		pthread_join(th[i], NULL);
@@ -133,7 +158,6 @@ static void pre_fork(int tpid, int dst_ppid)
 	kerndat_init();
 	init_tpid_data(tpid);
 	init_pstree(tpid);
-	collect_sockets();
 	init_in_parallel(tpid, dst_ppid);
 	cleanup_injected_fd();
 	parse_anon_shmems();

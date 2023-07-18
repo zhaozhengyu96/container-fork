@@ -360,7 +360,7 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 	d->peer = NULL;
 	d->rebuild_fd = -1;
 
-	if (d->ops)
+	if (!is_socket_file(d) && d->ops)
 		d->ops->dump(-1, d);
 
 	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);

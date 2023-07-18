@@ -271,4 +271,9 @@ static inline bool is_pipe_file(struct fd_desc *d)
               (d->fs_type == PIPEFS_MAGIC);
 }
 
+static inline bool is_socket_file(struct fd_desc *d)
+{
+	return (d->fd_type == FD_TYPES__INETSK) || (d->fd_type == FD_TYPES__UNIXSK);
+}
+
 #endif /* __CR_FILES_H__ */
