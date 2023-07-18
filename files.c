@@ -360,14 +360,6 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 	d->peer = NULL;
 	d->rebuild_fd = -1;
 
-	if (fd_type == FD_TYPES__INETSK) {
-		struct fd_desc *p = find_inet_peer(d);
-		if (p) {
-			p->peer = d;
-			d->peer = p;
-		}
-	}
-
 	if (d->ops)
 		d->ops->dump(-1, d);
 

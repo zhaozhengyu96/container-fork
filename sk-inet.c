@@ -561,6 +561,14 @@ err:
 
 static int dump_one_inet_fd(int lfd, struct fd_desc *d)
 {
+	struct fd_desc *p;
+
+	p = find_inet_peer(d);
+	if (p) {
+		p->peer = d;
+		d->peer = p;
+	}
+
 	return do_dump_one_inet_fd(lfd, d);
 }
 
