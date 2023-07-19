@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <linux/fs.h>
 #include <linux/limits.h>
 #include <linux/major.h>
 #include <sys/types.h>
@@ -10,10 +11,10 @@
 #include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <stdlib.h>
 #include <sys/vfs.h>
+#include <sys/ioctl.h>
+#include <stdlib.h>
 #include <ftw.h>
-#include <sys/sendfile.h>
 
 #include "files.h"
 #include "common/list.h"
@@ -621,7 +622,6 @@ static int copyto(const char *fpath, const struct stat *sb, int flag,
 		  struct FTW *w)
 {
 	int rfd, wfd;
-	size_t offset = 0;
 
 	if (flag == FTW_F) {
 		rfd = open(fpath, O_RDONLY);
@@ -631,7 +631,8 @@ static int copyto(const char *fpath, const struct stat *sb, int flag,
 			return -1;
 		}
 
-		if (sendfile(wfd, rfd, &offset, sb->st_size) == -1) {
+		/* tempfs reflink */
+		if (ioctl(wfd, FICLONE, rfd) == -1) {
 			pr_err("Fail to copy file %s, errno = %d\n", fpath, errno);
 			return -1;
 		}
