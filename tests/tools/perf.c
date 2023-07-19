@@ -19,264 +19,186 @@
 
 #include "zdtmtst.h"
 
-#define MAX 80
-#define PORT 11111
-#define INNER_PORT 11112
-#define SA struct sockaddr
-#define ZDTM_FAMILY	AF_INET6
-#define ZDTM_SRV_FAMILY AF_INET6
-
 #define idle_loop();	\
 while(1) {		\
 	sleep(1000000);	\
 }
 
-static void *udp_server(void *args)
+/* control the base set ombination of fds*/
+#define EVENTFD_NUMS 3
+#define EPOLL_NUMS 3
+#define EPOLL_PIPES 5
+#define UDS_NUMS 1
+#define INET_NUMS 1
+
+/* control the number of fds by multiplying the base set */
+int multi_factor = 1;
+
+/*
+ * control the pstree process numbers.
+ * NOTICE: we have 3 additional process by manual,
+ * so total process nums is PROCESS_FORKED + 3.
+ */
+#define PROCESS_FORKED 5
+
+int pid_index = 0;
+int port = 8888;
+
+struct pipe_pair
 {
-	int socket_desc;
-	struct sockaddr_in server_addr, client_addr;
-	char client_message[100];
-	char *msg = "Hi, I'm UDP server!";
-	int client_struct_length = sizeof(client_addr);
+	int pipefd[2];
+};
 
-	/* Clean buffers: */
-	memset(client_message, '\0', sizeof(client_message));
+struct uds_pair
+{
+	int udsfd[2];
+};
 
-	/* Create UDP socket: */
-	socket_desc = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-
-	if(socket_desc < 0){
-		printf("Error while creating socket\n");
-		exit(-1);
-	}
-
-	/* Set port and IP: */
-	server_addr.sin_family = AF_INET;
-	server_addr.sin_port = htons(2000);
-	server_addr.sin_addr.s_addr = inet_addr("0.0.0.0");
-
-	/* Bind to the set port and IP: */
-	if(bind(socket_desc, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0){
-		printf("Couldn't bind to the udp port\n");
-		exit(-1);
-	}
-
-
-	/* Receive client's message: */
-	int recv_size = recvfrom(socket_desc, client_message, sizeof(client_message), 0,
-			(struct sockaddr*)&client_addr, &client_struct_length);
-	if (recv_size <= 0) {
-		printf("Couldn't receive\n");
-		exit(-1);
-	}
-
-
-	/* Respond to client: */
-	if (sendto(socket_desc, msg, strlen(msg), 0,
-			(struct sockaddr*)&client_addr, client_struct_length) < 0){
-		printf("Can't send\n");
-		exit(-1);
-	}
-
+static void *thread_fn(void *args)
+{
 	idle_loop();
-
-	/* Close the socket: */
-	close(socket_desc);
-
-	return NULL;
 }
 
-static void *tcp_server(void *args)
+int prepare_threads(int thread_nums)
 {
-	uint16_t port = (uint16_t)(unsigned long)args;
-	int sockfd, connfd, len;
-	struct sockaddr_in servaddr, cli;
-	char buff[MAX];
-	char *resp = "Hi, I'm TCP server";
+	pthread_t tid;
+	int i;
 
-	/* socket create and verification */
-	sockfd = socket(AF_INET, SOCK_STREAM, 0);
-	if (sockfd == -1) {
-		printf("socket creation failed...\n");
-		exit(0);
-	}
-	bzero(&servaddr, sizeof(servaddr));
+	for (i = 0; i < thread_nums; i++)
+		pthread_create(&tid, NULL, thread_fn, NULL);
 
-	/* assign IP, PORT */
-	servaddr.sin_family = AF_INET;
-	servaddr.sin_addr.s_addr = htonl(INADDR_ANY);
-	servaddr.sin_port = htons(port);
-
-	/* Binding newly created socket to given IP and verification */
-	if ((bind(sockfd, (SA*)&servaddr, sizeof(servaddr))) != 0) {
-		printf("tcp socket bind failed...\n");
-		exit(0);
-	}
-
-	/* Now server is ready to listen and verification */
-	if ((listen(sockfd, 5)) != 0) {
-		printf("Listen failed...\n");
-		exit(0);
-	}
-	len = sizeof(cli);
-
-	/* Accept the data packet from client and verification */
-	connfd = accept(sockfd, (SA*)&cli, &len);
-	if (connfd < 0) {
-		printf("TCP server accept failed ...\n");
-		exit(-1);
-	}
-
-	/* Function for chatting between client and server */
-	bzero(buff, MAX);
-	read(connfd, buff, sizeof(buff));
-	write(connfd, resp, strlen(resp));
-
-	idle_loop();
-
-	/* After chatting close the socket */
-	close(sockfd);
+	return 0;
 }
 
-static void *tcp_client(void *args)
+int eventfds()
 {
-	uint16_t port = (uint16_t)(unsigned long)args;
-	int sockfd, connfd;
-	struct sockaddr_in servaddr, cli;
-	char buff[MAX];
-	char *msg = "Hi, I'm TCP client";
+	int *efd;
+	int i, eventfd_nums;
 
-	/* socket create and verification */
-	sockfd = socket(AF_INET, SOCK_STREAM, 0);
-	if (sockfd == -1) {
-		printf("socket creation failed...\n");
-		exit(0);
-	}
+	eventfd_nums = EVENTFD_NUMS * multi_factor;
+	efd = (int *)malloc(eventfd_nums * sizeof(int));
 
-	bzero(&servaddr, sizeof(servaddr));
+	for (i = 0; i < eventfd_nums; i++)
+		efd[i] = eventfd(0, 0);
 
-	/* assign IP, PORT */
-	servaddr.sin_family = AF_INET;
-	servaddr.sin_addr.s_addr = inet_addr("127.0.0.1");
-	servaddr.sin_port = htons(port);
-
-	/* connect the client socket to server socket */
-	if (connect(sockfd, (SA*)&servaddr, sizeof(servaddr))
-		!= 0) {
-		printf("connection with the server failed...\n");
-		exit(0);
-	}
-
-
-	/* function for chat */
-	bzero(buff, sizeof(buff));
-	write(sockfd, msg, strlen(msg));
-
-	while (read(sockfd, buff, sizeof(buff)) > 0) {
-	}
-
-	/* close the socket */
-	close(sockfd);
+	return 0;
 }
 
 int epoll()
 {
-	int epollfd1, fd;
-	struct epoll_event ev;
-	int i, ret;
+	int *epollfd;
+	struct epoll_event *ev;
+	int i, j, epoll_nums;
 
-	struct {
-		int pipefd[2];
-	} pipes[2];
+	epoll_nums = EPOLL_NUMS * multi_factor;
+	epollfd = (int *)malloc(epoll_nums * sizeof(int));
+	ev = (struct epoll_event *)malloc(epoll_nums * sizeof(struct epoll_event));
 
+	for (i = 0; i < epoll_nums; i++) {
+		struct pipe_pair pipes[EPOLL_PIPES];
 
-	epollfd1 = epoll_create(1);
-	if (epollfd1 < 0) {
-		pr_perror("epoll_create failed");
-		exit(1);
-	}
-
-	memset(&ev, 0, sizeof(ev));
-	ev.events = EPOLLIN | EPOLLOUT;
-
-	for (i = 0; i < ARRAY_SIZE(pipes); i++) {
-		if (pipe(pipes[i].pipefd)) {
-			pr_perror("Can't create pipe %d", i);
+		epollfd[i] = epoll_create(1);
+		if (epollfd[i] < 0) {
+			pr_perror("epoll_create failed");
 			exit(1);
 		}
 
-		if (i % 2) {
-			int nfd;
+		memset(&ev[i], 0, sizeof(ev[i]));
+		ev[i].events = EPOLLIN | EPOLLOUT;
 
-			nfd = dup2(pipes[i].pipefd[0], i + 700);
-			if (nfd < 0) {
-				pr_perror("dup2");
+		for (j = 0; j < ARRAY_SIZE(pipes); j++) {
+			if (pipe(pipes[j].pipefd)) {
+				pr_perror("Can't create pipe %d", j);
 				exit(1);
 			}
-			close(pipes[i].pipefd[0]);
-			pipes[i].pipefd[0] = nfd;
-		}
 
-		ev.data.u64 = i;
+			if (j % 2) {
+				int nfd;
 
-		if (epoll_ctl(epollfd1, EPOLL_CTL_ADD, pipes[i].pipefd[0], &ev)) {
-			pr_perror("Can't add pipe %d", pipes[i].pipefd[0]);
-			exit(1);
+				nfd = dup2(pipes[j].pipefd[0], j + 700 + i * EPOLL_PIPES);
+				if (nfd < 0) {
+					pr_perror("dup2");
+					exit(1);
+				}
+				close(pipes[j].pipefd[0]);
+				pipes[j].pipefd[0] = nfd;
+			}
+
+			ev[i].data.u64 = j;
+
+			if (epoll_ctl(epollfd[i], EPOLL_CTL_ADD, pipes[j].pipefd[0], &ev[i])) {
+				pr_perror("Can't add pipe %d", pipes[j].pipefd[0]);
+				exit(1);
+			}
 		}
 	}
-	return 0;
 
+	return 0;
 }
 
-int ipv6(int port)
+int inet()
 {
-	int fd, fd_s, clt;
-	uint32_t crc;
-	int val;
-	socklen_t optlen;
+	int *fd, *fd_s, *clt;
+	int i, j, inet_nums;
+	int family[2] = {AF_INET, AF_INET6};
+	int ports[2];
 
+	/* IPV4 and IPV6 */
+	inet_nums = INET_NUMS * multi_factor;
+	fd = (int *)malloc(2 * inet_nums * sizeof(int));
+	fd_s = (int *)malloc(2 * inet_nums * sizeof(int));
+	clt = (int *)malloc(2 * inet_nums * sizeof(int));
 
-	if ((fd_s = tcp_init_server(ZDTM_SRV_FAMILY, &port)) < 0) {
-		pr_err("initializing server failed\n");
-		return 1;
+	for (i = 0; i < inet_nums; i++) {
+		ports[0] = port + pid_index * inet_nums * 2 + i;
+		ports[1] = port + pid_index * inet_nums * 2 + inet_nums + i;
+		for (j = 0; j < 2; j++, i++) {
+			int index = i + j * inet_nums;
+			if ((fd_s[index] = tcp_init_server(family[j], &ports[j])) < 0) {
+				pr_err("initializing server failed\n");
+				return 1;
+			}
+
+			clt[index] = socket(family[j], SOCK_STREAM, 0);
+			if (clt < 0) {
+				pr_perror("socket");
+				return 1;
+			}
+
+			clt[index] = tcp_init_client_with_fd(clt[index], family[j], "localhost", ports[j]);
+			if (clt < 0)
+				return 1;
+
+			/* parent is server of TCP connection */
+			fd[index] = tcp_accept_server(fd_s[index]);
+			if (fd < 0) {
+				pr_err("can't accept client connection\n");
+				return 1;
+			}
+		}
 	}
 
-	/*
-	 *  Create a client socket before C/R to check that it can be connected
-	 *  after.
-	 */
-	clt = socket(ZDTM_FAMILY, SOCK_STREAM, 0);
-	if (clt < 0) {
-		pr_perror("socket");
-		return 1;
-	}
-
-	clt = tcp_init_client_with_fd(clt, ZDTM_FAMILY, "localhost", port);
-	if (clt < 0)
-		return 1;
-
-	/* parent is server of TCP connection */
-	fd = tcp_accept_server(fd_s);
-	if (fd < 0) {
-		pr_err("can't accept client connection\n");
-		return 1;
-	}
 	return 0;
 }
 
 int uds()
 {
+	int *uds_sk;
+	struct uds_pair* sv;
 
-	char *filename="zdtm_uds";
-	int ssk_icon[4];
 	struct sockaddr_un addr;
 	unsigned int addrlen;
-
 	char path[4096];
 	char buf[64];
 	char *cwd;
-
 	int ret;
+	int i, uds_nums;
+	int index;
+
+	char *filename="zdtm_uds";
+	uds_nums = UDS_NUMS * multi_factor;
+	uds_sk = (int *)malloc(3 * uds_nums * sizeof(int));
+	sv = (struct uds_pair *) malloc(uds_nums * sizeof(struct uds_pair));
 
 	cwd = get_current_dir_name();
 	if (!cwd) {
@@ -284,81 +206,81 @@ int uds()
 		exit(1);
 	}
 
-	snprintf(path, sizeof(path), "%s/%s", cwd, filename);
-	unlink(path);
+	for (i = 0; i < uds_nums; i++) {
+		index = pid_index * uds_nums + i;
+		snprintf(path, sizeof(path), "%s/%s-%d", cwd, filename, index);
+		unlink(path);
 
-	addr.sun_family = AF_UNIX;
-	addrlen = strlen(path);
-	if (addrlen >= sizeof(addr.sun_path))
-		return 1;
-	memcpy(addr.sun_path, path, addrlen);
-	addrlen += sizeof(addr.sun_family);
+		addr.sun_family = AF_UNIX;
+		addrlen = strlen(path);
+		if (addrlen >= sizeof(addr.sun_path))
+			return 1;
+		memcpy(addr.sun_path, path, addrlen);
+		addrlen += sizeof(addr.sun_family);
 
-	ssk_icon[0] = socket(AF_UNIX, SOCK_STREAM, 0);
-	ssk_icon[1] = socket(AF_UNIX, SOCK_DGRAM, 0);
-	ssk_icon[2] = socket(AF_UNIX, SOCK_SEQPACKET, 0);
-	if (ssk_icon[0] < 0 || ssk_icon[1] < 0 || ssk_icon[2] < 0) {
-		fail("socket");
-		exit(1);
+		uds_sk[i] = socket(AF_UNIX, SOCK_STREAM, 0);
+		uds_sk[uds_nums + i] = socket(AF_UNIX, SOCK_DGRAM, 0);
+		uds_sk[2 * uds_nums + i] = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+		if (uds_sk[i] < 0 || uds_sk[uds_nums + i] < 0 ||
+		    uds_sk[2 * uds_nums + i] < 0) {
+			fail("socket");
+			exit(1);
+		}
+
+		ret = bind(uds_sk[i], (struct sockaddr *)&addr, addrlen);
+		if (ret) {
+			fail("bind");
+			exit(1);
+		}
+
+		socketpair(AF_UNIX, SOCK_STREAM, 0, sv[i].udsfd);
 	}
 
-	ret = bind(ssk_icon[0], (struct sockaddr *)&addr, addrlen);
-	if (ret) {
-		fail("bind");
-		exit(1);
-	}
+	return 0;
+}
+
+int prepare_fds()
+{
+	eventfds();
+	epoll();
+	inet();
+	uds();
+
 	return 0;
 }
 
 int main(int argc, char **argv)
 {
-	pthread_t tid;
 	pid_t pid;
-	int pipe_fd1[2];
-	int sv[2];
-	int efd1,efd2;
-	efd1 = eventfd(0, 0);
-	efd2 = eventfd(0, 0);
-	epoll();
-	epoll();
-	epoll();
-	uds();
 
-	pthread_create(&tid, NULL, udp_server, NULL);
-	usleep(100000);
-
-	/* To ensure fd consistent, let udp server start first */
-	pthread_create(&tid, NULL, tcp_server, (void *)PORT);
-	usleep(100000);
-	pthread_create(&tid, NULL, tcp_server, (void *)INNER_PORT);
-	usleep(100000);
-
-	/* create shared fd */
-	pipe(pipe_fd1);
-	socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
-	ipv6(8880);
-	ipv6(8881);
-
-
+	prepare_threads(10);
 	/* The following fork many process */
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < PROCESS_FORKED; i++) {
+		pid_index++;
 		if(fork() == 0) {
+			prepare_fds();
 			idle_loop();
 		}
 	}
 
+	pid_index++;
 	pid = fork();
 	if (!pid) {
 		pid = fork();
 		/* grandchild process */
 		if (!pid) {
-			pthread_create(&tid, NULL, tcp_client, (void *)INNER_PORT);
+			prepare_fds();
+			prepare_threads(5);
 			idle_loop();
 		}
+		pid_index++;
+		prepare_fds();
 		idle_loop();
 	}
 
+	/* skip the pid_index taken by the above */
+	pid_index += 2;
+	prepare_fds();
 	idle_loop();
-
 	return 0;
 }
