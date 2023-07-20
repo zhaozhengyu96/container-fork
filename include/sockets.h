@@ -1,6 +1,11 @@
 #ifndef __CR_SOCKETS_H__
 #define __CR_SOCKETS_H__
 
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+
 #include "sk-opts.h"
 
 struct nlmsghdr;

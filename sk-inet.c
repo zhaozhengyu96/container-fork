@@ -622,9 +622,25 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	struct inet_sk_info *ii;
 	struct inet_sk_desc *isk;
 	int sk, yes = 1;
+	int outgoing, incoming;
 
 	ii = container_of(d, struct inet_sk_info, d);
 	isk = ii->isk;
+	outgoing = incoming = 0;
+
+	if (!memcmp(isk->src_addr, udat.tpid_addr_ip, sizeof(u32) * 4)) {
+		pr_info("Convert %s ", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
+		pr_info("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
+		memcpy(isk->src_addr, udat.addr_ip, sizeof(u32) * 4);
+		outgoing  = 1;
+	}
+
+	if (!memcmp(isk->dst_addr, udat.tpid_addr_ip, sizeof(u32) * 4)) {
+		pr_info("Convert %s", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
+		pr_info("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
+		memcpy(isk->dst_addr, udat.addr_ip, sizeof(u32) * 4);
+		incoming = 1;
+	}
 
 	if (switch_netns(udat.netns_fd))
 		return -1;
@@ -649,8 +665,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	if (restore_opt(sk, SOL_SOCKET, SO_REUSEPORT, &yes))
 		goto err;
 
-	if (tcp_connection(isk)) {
-		/* FIXME: only restore inner tcp connection */
+	if (tcp_connection(isk) && !incoming && !outgoing) {
 		if (restore_one_tcp(sk, ii)) {
 			goto err;
 		}
@@ -678,7 +693,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	 * Listen sockets are easiest ones -- simply
 	 * bind() and listen(), and that's all.
 	 */
-	if (isk->state == TCP_LISTEN) {
+	if (isk->state == TCP_LISTEN || incoming) {
 		if (isk->proto != IPPROTO_TCP) {
 			pr_err("Wrong socket in listen state %d\n", isk->proto);
 			goto err;
