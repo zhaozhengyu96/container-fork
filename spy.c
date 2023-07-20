@@ -32,103 +32,17 @@
 struct udata udat;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
-int get_host_ip(u32* addr)
-{
-        char hname[128];
-        struct hostent *hent;
-        int i;
-
-        gethostname(hname, sizeof(hname));
-
-        hent = gethostbyname(hname);
-	if(!hent) {
-		/* make addr invalid to avoid false judgement */
-		addr[0] = -1;
-		return -1;
-	}
-
-	/* Only consider one IP now */
-	memcpy(addr, hent->h_addr_list[0], sizeof(addr));
-        pr_info("find IP %s\n", inet_ntoa(*(struct in_addr *)addr));
-
-        return 0;
-}
-
-/*
- * We need to change uts namespace and mnt namespace to get right IP. Because
- * gethostname() is associated with the calling process's UTS namespace, and
- * gethostbyname() will read from file /etc/hosts.
- */
-int find_container_ip()
-{
-	int prev_root_fd;
-
-        prev_root_fd = open("/", O_RDONLY);
-
-	/* find template container IP */
-        if (setns(udat.tpid_utsns_fd, CLONE_NEWUTS)) {
-                pr_perror("setup uts ns failed");
-                return -1;
-        }
-        if (fchdir(udat.tpid_ns_root_fd) || chroot(".")) {
-                pr_perror("Unable to change root dir");
-                return -1;
-        }
-        get_host_ip((u32 *)&udat.tpid_addr_ip);
-
-
-	/* find forked container IP */
-        if (setns(udat.utsns_fd, CLONE_NEWUTS)) {
-                pr_perror("setup uts ns failed");
-                return -1;
-        }
-        if (fchdir(udat.ns_root_fd) || chroot(".")) {
-                pr_perror("Unable to change root dir");
-                return -1;
-        }
-        get_host_ip((u32 *)&udat.addr_ip);
-
-	/* revert the uts ns and rootfs changes */
-        if (fchdir(prev_root_fd) || chroot(".")) {
-                pr_perror("Unable to change root dir");
-                return -1;
-        }
-        if (setns(udat.host_utsns_fd, CLONE_NEWUTS)) {
-                pr_perror("setup uts ns failed");
-                return -1;
-        }
-
-	return 0;
-}
-
-int get_utsns_fd(pid_t pid)
-{
-	char buf[128];
-	int ns;
-
-	sprintf(buf, "/proc/%d/ns/uts", pid);
-	ns = open(buf, O_RDONLY);
-	if (ns < 0) {
-		pr_perror("open uts ns for %d failed", pid);
-		return -1;
-	}
-	return ns;
-}
-
 static void init_dst_ppid_data(int dst_ppid)
 {
 	udat.ns_root_fd = get_root_fd(dst_ppid);
-	udat.utsns_fd = get_utsns_fd(dst_ppid);
 	udat.netns_fd = get_netns_fd(dst_ppid);
 }
 
 void init_tpid_data(int tpid)
 {
 	udat.tpid_netns_fd = get_netns_fd(tpid);
-	udat.tpid_utsns_fd = get_utsns_fd(tpid);
 	udat.tpid_ns_root_fd = get_root_fd(tpid);
 	udat.host_netns_fd = get_netns_fd(getpid());
-	udat.host_utsns_fd = get_utsns_fd(getpid());
 }
 
 static void init_pid_pair_hash(void)

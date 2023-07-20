@@ -5,8 +5,10 @@
 #include <netdb.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <sys/ioctl.h>
 
 #include "sk-opts.h"
+#include "int.h"
 
 struct nlmsghdr;
 struct ns_id;
@@ -33,5 +35,7 @@ extern int do_restore_opt(int sk, int level, int name, void *val, int len);
 
 extern int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns);
 extern int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg);
+extern int get_local_ip(u32 *addr);
+extern int find_container_ip();
 
 #endif /* __CR_SOCKETS_H__ */

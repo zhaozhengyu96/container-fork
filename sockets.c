@@ -677,3 +677,71 @@ int dump_socket_opts(int sk, struct sk_opts_entry *soe)
 	return ret;
 }
 
+int get_local_ip(u32 *addr)
+{
+	int sd;
+	struct sockaddr_in *sin;
+	struct ifconf ifc;
+	struct ifreq *ifr;
+	char buf[256];
+	int count, i;
+	int found = 0;
+
+	sd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (sd == -1) {
+		pr_err("socket error: %s\n", strerror(errno));
+		return -1;
+	}
+
+	ifc.ifc_len = sizeof(buf);
+	ifc.ifc_buf = buf;
+	if (ioctl(sd, SIOCGIFCONF, &ifc) == -1) {
+		pr_err("failed to get interface list: %s\n", strerror(errno));
+		close(sd);
+		return -1;
+	}
+
+	ifr = ifc.ifc_req;
+	count = ifc.ifc_len / sizeof(struct ifreq);
+	for (i = 0; i < count; i++) {
+		/* Only consider eth0 IP now */
+		if (memcmp(ifr[i].ifr_name, "eth0", 4))
+			continue;
+
+		if (ioctl(sd, SIOCGIFADDR, &ifr[i]) == -1) {
+			pr_err("failed to get IP address: %s\n", strerror(errno));
+			close(sd);
+			return -1;
+		}
+
+		sin = (struct sockaddr_in *)&ifr[i].ifr_addr;
+		memcpy(addr, &(sin->sin_addr.s_addr), sizeof(addr));
+		pr_info("find IP %s\n", inet_ntoa(sin->sin_addr));
+		found = 1;
+		break;
+	}
+
+	/* make addr invalid to avoid false judgement */
+	if (!found)
+		addr[0] = -1;
+
+	close(sd);
+
+	return 0;
+}
+
+int find_container_ip()
+{
+	/* find template container IP */
+        switch_netns(udat.tpid_netns_fd);
+        get_local_ip((u32 *)&udat.tpid_addr_ip);
+
+	/* find forked container IP */
+        switch_netns(udat.netns_fd);
+        get_local_ip((u32 *)&udat.addr_ip);
+
+	/* switch to host netns */
+        switch_netns(udat.host_netns_fd);
+
+	return 0;
+}
