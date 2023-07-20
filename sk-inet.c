@@ -705,8 +705,12 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		}
 	}
 
-	if (isk->dst_port && inet_connect(sk, ii))
-		goto err;
+	if (isk->dst_port) {
+		if (outgoing && !udat.external_tcp)
+			goto err;
+		if (inet_connect(sk, ii))
+			goto err;
+	}
 done:
 	if (set_fd_flags(sk, d->flags) < 0)
 		goto err;

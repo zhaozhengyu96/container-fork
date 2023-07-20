@@ -21,7 +21,7 @@
 /*
  * Command line options (see usage()).
  */
-char *cli_flags = "hvt:d:i:";
+char *cli_flags = "hvt:d:i:e";
 
 int vflag;
 int tflag;
@@ -40,7 +40,8 @@ static void usage(char *cmd)
 		"			already opened via an existing RES, which can be:\n"
 		"			    pipe[inode]\n"
 		"			    file[mnt_id:inode]\n"
-		"			    path/to/file\n");
+		"			    path/to/file\n"
+		"  -e|--external-tcp	reconnect to external tcp server automatically\n");
 }
 
 static void *init_one_task(void *arg)
@@ -212,6 +213,10 @@ int main (int argc, char **argv)
 				break;
 
 			case 'i':
+				break;
+
+			case 'e':
+				udat.external_tcp = 1;
 				break;
 
 			default:

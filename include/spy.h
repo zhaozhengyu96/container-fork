@@ -13,6 +13,7 @@ struct udata {
 	int host_utsns_fd;
 	int tpid_ns_root_fd;
 	int *nr_fds;
+	int external_tcp;
 };
 
 struct parasite_ctl;
