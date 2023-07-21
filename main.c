@@ -210,6 +210,7 @@ int main (int argc, char **argv)
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
 		{"verbose", no_argument, 0, 'v'},
+		{"external-tcp", no_argument, 0, 'e'},
 		{"template-pid", required_argument, 0, 't'},
 		{"dst-ppid", required_argument, 0, 'd'},
 		{"inherit-fd", required_argument, 0, 'i'},
