@@ -43,6 +43,7 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 		lfd = open_as_lfd(rfi->d.pid, rfi->d.fd);
 		if (lfd < 0) {
 			pr_perror("Can't create local fd for  ghost symbol %s", path);
+			close(lfd);
 			return -1;
 		}
 
@@ -54,6 +55,7 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 
 		pathbuf[ret] = 0;
 		rfi->symlnk_target = xstrdup(pathbuf);
+		close(lfd);
 	}
 
 	return 0;

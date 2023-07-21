@@ -125,11 +125,11 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino);
 	if (IS_ERR_OR_NULL(sk)) {
 		pr_err("Unix socket %d not found\n", (int)p->stat.st_ino);
-		goto err;
+		return -1;
 	}
 
 	if (!can_dump_unix_sk(sk))
-		goto err;
+		return -1;
 
 	ui->usk = sk;
 	skopts = &sk->opts;
@@ -170,9 +170,11 @@ dump:
 	pr_info("Dumping unix socket at %d\n", p->fd);
 	show_one_unix("Dumping", sk);
 
+	close(lfd);
 	return 0;
 
 err:
+	close(lfd);
 	return -1;
 }
 

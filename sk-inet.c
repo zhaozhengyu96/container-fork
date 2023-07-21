@@ -453,7 +453,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 	lfd = open_as_lfd(d->pid, d->fd);
 	if (lfd < 0) {
 		pr_perror("Can't create local fd for inet socket");
-		goto err;
+		return -1;
 	}
 
 	ret = do_dump_opt(lfd, SOL_SOCKET, SO_PROTOCOL, &proto, sizeof(proto));
@@ -484,7 +484,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 	case IPPROTO_UDP:
 	case IPPROTO_UDPLITE:
 		if (dump_opt(lfd, SOL_UDP, UDP_CORK, &aux))
-			return -1;
+			goto err;
 		if (aux) {
 			/*
 			 * FIXME: it is possible to dump a corked socket with
@@ -556,6 +556,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 	}
 
 err:
+	close(lfd);
 	return err;
 }
 
