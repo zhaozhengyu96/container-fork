@@ -2,10 +2,13 @@
 #include <assert.h>
 #include <string.h>
 #include <dirent.h>
+#include <unistd.h>
+#include <sys/syscall.h>
 #include <sys/stat.h>
 #include <stdlib.h>
 #include <limits.h>
 
+#include <compel/plugins/std/syscall-codes-64.h>
 #include "pstree.h"
 #include "pr.h"
 
@@ -190,6 +193,9 @@ static void collect_pstree(int pid, int ppid)
 	p = alloc_pid_info();
 	p->pid = pid;
 	p->ppid = ppid;
+	p->pidfd = syscall(SYS_pidfd_open, pid, 0);
+	if (p->pidfd < 0)
+		pr_err("Can't get pidfd %d\n", pid);
 	parse_virt_cred(pid, p);
 	hlist_add_head(&p->hash, &pid_hash[pid % PID_HASH_SIZE]);
 	nr_pids++;

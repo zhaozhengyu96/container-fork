@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <ftw.h>
 
+#include "pstree.h"
 #include "files.h"
 #include "common/list.h"
 #include "common/lock.h"
@@ -570,26 +571,42 @@ struct fd_desc *alloc_fd_desc(int type)
 	return d;
 }
 
-int open_as_lfd(int pid, int fd)
+static int get_pidfd(int pid, int *new_fd)
 {
+	struct pid_info *p;
 	int pidfd;
 
+	p = get_pid_info(pid);
+	if (!p) {
+		pidfd = syscall(SYS_pidfd_open, pid, 0);
+		if (pidfd >= 0)
+			*new_fd = 1;
+	} else {
+		pidfd = p->pidfd;
+	}
+
+	return pidfd;
+}
+
+int open_as_lfd(int pid, int fd)
+{
+	int pidfd, lfd;
+	int new_fd = 0;
+
+	pidfd = get_pidfd(pid, &new_fd);
+	if (pidfd < 0) {
+		pr_err("Can't get pidfd %d\n", pid);
+		return -1;
+	}
 	/*
 	 * Don't open fd in other process by path "/proc/<pid>/fd/<fd>",
 	 * because we will get a "No such file or device" error if the
 	 * path is a socket.
 	 */
-	pidfd = syscall(SYS_pidfd_open, pid, 0);
-	if (pidfd == -1) {
-		pr_err("Can't get pidfd %d\n", pid);
-		/*
-		 * If pidfd_open is not supported then pidfd_getfd
-		 * will not be supported as well.
-		 */
-		return -1;
-	}
-
-	return syscall(SYS_pidfd_getfd, pidfd, fd, 0);
+	lfd = syscall(SYS_pidfd_getfd, pidfd, fd, 0);
+	if (new_fd)
+		close(pidfd);
+	return lfd;
 }
 
 /**

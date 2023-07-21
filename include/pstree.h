@@ -7,6 +7,7 @@
 struct pid_info {
 	int pid;
 	int ppid;
+	int pidfd;
 
 	/* cred in pid namespace */
 	int vtgid;
