@@ -87,7 +87,7 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 	vprintf(fmt, parms);
 }
 
-static void init_in_parallel(int src_nspid, int dst_nspid)
+static void init_in_parallel(int src_nspid)
 {
 	int p, i;
 	pthread_t *th;
@@ -130,7 +130,6 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 		args[i].tpid = p;
 		args[i].pid_idx = i;
 		args[i].src_nspid = src_nspid;
-		args[i].dst_nspid = dst_nspid;
 		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
 	}
 
@@ -150,7 +149,7 @@ static void init_in_parallel(int src_nspid, int dst_nspid)
 /*
  * Do any common initialize work
  */
-static void pre_fork(int tpid, int dst_ppid)
+static void pre_fork(int tpid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -159,7 +158,7 @@ static void pre_fork(int tpid, int dst_ppid)
 	kerndat_init();
 	init_tpid_data(tpid);
 	init_pstree(tpid);
-	init_in_parallel(tpid, dst_ppid);
+	init_in_parallel(tpid);
 	cleanup_injected_fd();
 	parse_anon_shmems();
 
@@ -230,7 +229,7 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	pre_fork(tpid, dst_ppid);
+	pre_fork(tpid);
 	do_fork(tpid, dst_ppid);
 	post_fork(dst_ppid);
 
