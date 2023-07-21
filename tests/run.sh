@@ -32,16 +32,45 @@ prepare_lowdir() {
 	docker export $debian_id | tar -C $lowdir -xvf - >/dev/null 2>&1
 }
 
+create_target_containers() {
+	lowdir=$LOWDIR
+	testdir=$TEST_DIR
+	nr=$batch
+
+	if [ -z $batch ]; then
+		nr=1
+	fi
+
+	for i in $(seq $nr); do
+		oldpath=`pwd`
+		cpath=$FORK_CPATH"."$i
+		cname=$FORK$i
+		umount $testdir/$cpath/rootfs
+
+		# prepare rootfs for forked-container
+		cd $testdir
+		rm $cpath -rf
+		mkdir $cpath
+		cd $cpath
+		mkdir work rootfs
+		cp -r -p $testdir/$TMPL_CPATH/upper $testdir/$cpath/
+		mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
+		cp $TEST_SRC/configs/forked_config.json config.json
+		sed -i -e "s/forked/${cname}/g" config.json
+		runc run -d $cname
+		cd $oldpath
+	done
+}
+
 create_container() {
-	lowdir=$1
-	testdir=$2
+	lowdir=$LOWDIR
+	testdir=$TEST_DIR
 	oldpath=`pwd`
 
 	umount $testdir/$TMPL_CPATH/rootfs
-	umount $testdir/$FORK_CPATH/rootfs
 	mkdir -p $testdir
 	cd $testdir
-	rm $TMPL_CPATH $FORK_CPATH -rf
+	rm $TMPL_CPATH -rf
 
 	# prepare rootfs for template-container
 	mkdir $TMPL_CPATH
@@ -52,27 +81,17 @@ create_container() {
 	sed -i -e "s/template/${TMPL}/g" config.json
 	cp $TEST_BIN rootfs/usr/bin/victim
 	runc run -d $TMPL
+	cd $oldpath
 
 	# wait for template containers complete creating files in upper
 	sleep 1
 
-	# prepare rootfs for forked-container
-	cd $testdir
-	mkdir $FORK_CPATH
-	cd $FORK_CPATH
-	mkdir work rootfs
-	cp -r -p $testdir/$TMPL_CPATH/upper $testdir/$FORK_CPATH/
-	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
-	cp $TEST_SRC/configs/forked_config.json config.json
-	sed -i -e "s/forked/${FORK}/g" config.json
-	runc run -d $FORK
-
 	# wait util container are fully started
+	create_target_containers
 	sleep 0.5
 
 	# show containers
 	runc list | grep -e $TMPL -e $FORK
-	cd $oldpath
 }
 
 show_pstree() {
@@ -81,9 +100,34 @@ show_pstree() {
 		pstree -p $tmpl_cpid
 	fi
 
-	if [ $fork_cpid -ne 0 ]; then
-		pstree -p $fork_cpid
+	for pid in $fork_cpid; do
+		pstree -p $pid
+	done
+}
+
+pstree_fork() {
+	if [ -z $batch ]; then
+		$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid
+		return
 	fi
+
+
+	# batch mode
+	pid_file=$TEST_DIR/pid_file
+	rm -rf $pid_file
+	for pid in $fork_cpid; do
+		echo $pid >> $pid_file
+	done
+
+	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -b $pid_file
+}
+
+send_sigusr1() {
+	for pid in $fork_cpid; do
+		forked_victim=`ps -ef | grep -w $pid | grep victim | awk '{print $2}'`
+		echo -e "\nSending SIGUSR1 to newly forked process $forked_victim"
+		kill -SIGUSR1 $forked_victim
+	done
 }
 
 usage() {
@@ -102,13 +146,16 @@ else
 	exit
 fi
 
-while getopts "sp" o; do
+while getopts "spb:" o; do
 	case "${o}" in
 	s)
 		skip=true
 		;;
 	p)
 		perf=true
+		;;
+	b)
+		batch=$OPTARG
 		;;
 	*)
 		usage
@@ -155,15 +202,12 @@ if [ ! -f $TEST_BIN ]; then
 fi
 
 kill_container
-create_container $LOWDIR $TEST_DIR
+create_container
 
 tmpl_cpid=`sudo runc list | grep $TMPL | awk '{print $2}'`
 fork_cpid=`sudo runc list | grep $FORK | awk '{print $2}'`
 
-$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid
+pstree_fork
 show_pstree
-
 # kick victim to let test go
-forked_victim=`ps -ef | grep -w $fork_cpid | grep victim | awk '{print $2}'`
-echo -e "\nSending SIGUSR1 to newly forked process $forked_victim"
-kill -SIGUSR1 $forked_victim
+send_sigusr1
