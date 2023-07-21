@@ -21,11 +21,14 @@
 /*
  * Command line options (see usage()).
  */
-char *cli_flags = "hvt:d:i:e";
+char *cli_flags = "hvt:d:i:eb:";
 
 int vflag;
 int tflag;
 int iflag;
+
+int dst_ppid_arr[512];
+int nr_used = 0;
 
 static void usage(char *cmd)
 {
@@ -41,7 +44,40 @@ static void usage(char *cmd)
 		"			    pipe[inode]\n"
 		"			    file[mnt_id:inode]\n"
 		"			    path/to/file\n"
-		"  -e|--external-tcp	reconnect to external tcp server automatically\n");
+		"  -e|--external-tcp	reconnect to external tcp server automatically\n"
+		"  -b|--batch-dst-ppid	store batch of dst-ppid in file, will fork\n"
+		"			process tree for every dst-ppid\n");
+}
+
+static int parse_pid_file(const char *fname)
+{
+	char buf[32];
+	FILE *f;
+	int pid;
+
+	f = fopen(fname, "r");
+	if (!f) {
+		pr_err("fopen %s failed\n", fname);
+		return -1;
+	}
+
+	while(fgets(buf, sizeof(buf), f) != NULL) {
+		pid = atoi(buf);
+		if (pid <= 0) {
+			pr_err("Invalid pid value: pid = %s\n", buf);
+			return -1;
+		}
+
+		if (nr_used > 512) {
+			pr_err("Too may dst_ppids\n");
+			return -1;
+		}
+
+		dst_ppid_arr[nr_used++] = pid;
+	}
+
+	fclose(f);
+	return 0;
 }
 
 static void *init_one_task(void *arg)
@@ -168,9 +204,8 @@ static void pre_fork(int tpid)
 
 int main (int argc, char **argv)
 {
-	int c;
+	int i, c, pid;
 	int tpid = 0;
-	int dst_ppid = 0;
 
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
@@ -178,6 +213,7 @@ int main (int argc, char **argv)
 		{"template-pid", required_argument, 0, 't'},
 		{"dst-ppid", required_argument, 0, 'd'},
 		{"inherit-fd", required_argument, 0, 'i'},
+		{"batch-dst-ppid", required_argument, 0, 'b'},
 		{0, 0, 0, 0}
 	};
 
@@ -206,8 +242,9 @@ int main (int argc, char **argv)
 					goto bad_arg;
 				break;
 			case 'd':
-				dst_ppid = atoi(optarg);
-				if (dst_ppid <= 0)
+				pid = atoi(optarg);
+				dst_ppid_arr[nr_used++] = pid;
+				if (pid <= 0)
 					goto bad_arg;
 				break;
 
@@ -218,20 +255,28 @@ int main (int argc, char **argv)
 				udat.external_tcp = 1;
 				break;
 
+			case 'b':
+				if(parse_pid_file(optarg))
+					exit(-1);
+				break;
+
 			default:
 				usage(argv[0]);
 				abort();
 		}
 	}
 
-	if (tpid == 0 || dst_ppid == 0) {
-		printf("Both -t and -d arguments must be supplied!\n");
+	if (tpid == 0 || nr_used == 0) {
+		printf("Both -t and -d/-b arguments must be supplied!\n");
 		return -1;
 	}
 
 	pre_fork(tpid);
-	do_fork(tpid, dst_ppid);
-	post_fork(dst_ppid);
+
+	for (i = 0; i < nr_used; i++) {
+		do_fork(tpid, dst_ppid_arr[i]);
+		post_fork(dst_ppid_arr[i]);
+	}
 
 	return 0;
 
