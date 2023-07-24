@@ -9,6 +9,9 @@ struct pid_info {
 	int ppid;
 	int pidfd;
 
+	/* is parasite initialized */
+	int initialized;
+
 	/* cred in pid namespace */
 	int vtgid;
 	int vpid;

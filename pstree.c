@@ -21,7 +21,7 @@ static struct pid_info *alloc_pid_info(void)
 {
 	struct pid_info *p;
 
-	p = malloc(sizeof(*p));
+	p = calloc(1, sizeof(*p));
 	p->used = 0;
 	p->capacity = 16;
 	p->children = malloc(16 * sizeof(int));
