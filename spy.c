@@ -179,26 +179,50 @@ static void resume_task(struct parasite_ctl *ctl)
 	}
 }
 
+static void *do_finish_thread(void *arg)
+{
+	struct thread_arg *ta = arg;
+	struct done_args *args;
+
+	args = compel_parasite_args(ctl_arr[ta->pid_idx], *args);
+	memcpy(&args->c, ta->c, sizeof(*ta->c));
+
+	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[ta->pid_idx])) {
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
+	}
+}
+
 /*
  * Noitfy template process that child process has finished post_fork
  * stage.
  */
 static void finish_fork(int dst_ppid)
 {
-	int p;
-	int i;
+	int p, i;
 	capability_t c;
-	struct done_args *args;
+	pthread_t *th;
+	struct thread_arg *args;
+
+	th = malloc(sizeof(*th) * nr_pids);
+	if (!th)
+		return;
+
+	args = malloc(sizeof(*args) * nr_pids);
+	if (!args)
+		return;
 
 	parse_capability(dst_ppid, &c);
 
 	for_each_pid_no_first(p, i) {
-		args = compel_parasite_args(ctl_arr[i], *args);
-		memcpy(&args->c, &c, sizeof(c));
+		args[i].tpid = p;
+		args[i].pid_idx = i;
+		args[i].c = &c;
+		pthread_create(&th[i], NULL, &do_finish_thread, &args[i]);
+	}
 
-		if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[i])) {
-			pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
-		}
+	for_each_pid_no_first(p, i) {
+		pthread_join(th[i], NULL);
+		pr_debug("finish_fork thread %d finished\n", i);
 	}
 }
 

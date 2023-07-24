@@ -703,6 +703,10 @@ static int reparent_handle(struct reparent_args *args)
 
 static int done_handle(struct done_args *args)
 {
+	/*
+	 * For kernel disallows to reparent process with multi-thread,
+	 * this cmd should be invoked after PARASITE_CMD_REPARENT.
+	 */
 	clone_threads(&args->c);
 	drop_capability(&args->c);
 

@@ -6,6 +6,7 @@ struct thread_arg {
 	int pid_idx;
 	int src_nspid;
 	int dst_nspid;
+	capability_t *c;
 };
 
 #ifdef PERF_TEST
