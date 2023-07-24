@@ -187,8 +187,7 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-/* dst_nspid identifies the namespaces to be joined */
-static int init_template_process(int pid_idx, int src_nspid, int dst_nspid)
+static int init_template_process(int pid_idx, int src_nspid)
 {
 	int ret, tsock;
 	int fds[2];
@@ -204,8 +203,6 @@ static int init_template_process(int pid_idx, int src_nspid, int dst_nspid)
 	fds[1] = get_root_fd(src_nspid);
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
-	args->dst_nspid = dst_nspid;
-
 	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, FS_MAX_LEN - 1);
 	strncpy(args->root, fs_array[pid_idx].root + 1, FS_MAX_LEN - 1);
 
@@ -232,11 +229,12 @@ static int init_template_process(int pid_idx, int src_nspid, int dst_nspid)
 	return 0;
 }
 
-static int fork_one_process(struct parasite_ctl *ctl)
+static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
+	args->dst_nspid = dst_nspid;
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
@@ -533,8 +531,8 @@ static void *do_fork_thread(void *arg)
 
 	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
-	init_template_process(i, ta->src_nspid, ta->dst_nspid);
-	fork_one_process(ctl_arr[i]);
+	init_template_process(i, ta->src_nspid);
+	fork_one_process(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	replace_fds(i);
 	fix_mappings(i);

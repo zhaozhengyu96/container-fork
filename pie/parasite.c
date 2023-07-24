@@ -102,8 +102,6 @@ char tmpl_root[FS_MAX_LEN] = { 0 };
 /* tempalte pid */
 int tpid = -1;
 int tpid_ns = -1;
-int dst_nspid = -1;
-int dst_pidns = -1;
 struct robust_list_head *futex_head = NULL;
 size_t futex_len = 0;
 int pdeath_signal = 0;
@@ -137,7 +135,6 @@ static int init_handle(struct init_args *args)
 	/* init common args area */
 	futex_set(&c->kick_parent, 0);
 	futex_set(&c->kick_child, 0);
-	dst_nspid = args->dst_nspid;
 	memcpy(tmpl_cwd, args->cwd, FS_MAX_LEN);
 	memcpy(tmpl_root, args->root, FS_MAX_LEN);
 	nr_private = args->nr_private;
@@ -152,13 +149,6 @@ static int init_handle(struct init_args *args)
 	tpid_ns = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
 		pr_err("open tmpl pidns %s fail, ret = %d\n", path, tpid_ns);
-		return -1;
-	}
-
-	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
-	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
-	if (dst_pidns < 0) {
-		pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
 		return -1;
 	}
 
@@ -647,8 +637,12 @@ static int clone_threads(capability_t *c)
 static int fork_handle(struct fork_args *args)
 {
 	int pid;
+	int dst_nspid;
+	int dst_pidns;
+	char path[32];
 
 	futex_set(&args->notify, 0);
+	dst_nspid = args->dst_nspid;
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -660,6 +654,13 @@ static int fork_handle(struct fork_args *args)
 	if (!pid) {
 		attach_cgroups(dst_nspid);
 		join_namespaces(dst_nspid);
+
+		std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
+		dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
+		if (dst_pidns < 0) {
+			pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
+			return -1;
+		}
 
 		/*
 		 * Reparent to init process firstly, so we don't need to worry

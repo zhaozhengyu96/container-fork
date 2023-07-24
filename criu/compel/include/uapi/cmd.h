@@ -33,7 +33,6 @@ typedef struct {
 
 struct init_args {
 	common_t common;
-	int dst_nspid;
 	char cwd[FS_MAX_LEN];
 	char root[FS_MAX_LEN];
 	int nr_private;
@@ -44,6 +43,7 @@ struct init_args {
 struct fork_args {
 	common_t common;
 	futex_t notify;
+	int dst_nspid;
 	int child_pid;
 };
 
