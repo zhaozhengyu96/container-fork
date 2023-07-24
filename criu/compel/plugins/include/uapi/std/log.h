@@ -7,6 +7,7 @@
 #define STD_LOG_SIMPLE_CHUNK 256
 
 extern void std_log_set_fd(int fd);
+extern void std_log_close_fd(void);
 extern void std_log_set_loglevel(enum __compel_log_levels level);
 extern void std_log_set_start(struct timeval *tv);
 

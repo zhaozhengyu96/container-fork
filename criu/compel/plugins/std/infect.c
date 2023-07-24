@@ -95,7 +95,7 @@ static int fini(void)
 	pr_debug("%ld: new_sp=%lx ip %lx\n", sys_gettid(), new_sp, RT_SIGFRAME_REGIP(sigframe));
 
 	sys_close(tsock);
-	std_log_set_fd(-1);
+	std_log_close_fd();
 
 	fini_sigreturn(new_sp);
 

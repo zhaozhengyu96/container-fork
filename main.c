@@ -275,6 +275,7 @@ int main (int argc, char **argv)
 	pre_fork(tpid);
 
 	for (i = 0; i < nr_used; i++) {
+		pr_debug("\npstree_fork iterate: %d\n\n", i);
 		do_fork(tpid, dst_ppid_arr[i]);
 		post_fork(dst_ppid_arr[i]);
 	}
