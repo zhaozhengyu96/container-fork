@@ -303,7 +303,7 @@ static int replace_fds(int pid_idx)
 	return 0;
 }
 
-static int eventpoll_retore_tfd(void)
+static int eventpoll_restore_tfd(void)
 {
 	struct fd_desc *d;
 	struct eventpoll_info *info;
@@ -508,6 +508,7 @@ int do_fork(int tpid, int dst_ppid)
 	copy_tmpfs();
 	rebuild_fds();
 	fork_in_parallel(tpid, dst_ppid);
+	eventpoll_restore_tfd();
 	reparent();
 	close_rebuild_fds();
 	logtime();
@@ -522,7 +523,6 @@ void post_fork(int dst_ppid)
 	int index = 0;
 
 	logtime();
-	eventpoll_retore_tfd();
 	finish_fork(dst_ppid);
 	logtime();
 	show_time_traces("post_fork", timestamp, index);
