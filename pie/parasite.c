@@ -274,15 +274,20 @@ static int replace_fd_handle(struct replace_args *args)
 
 static int fix_epoll_handle(struct epoll_args *args)
 {
-	int i;
+	int i, j;
 	struct epoll_event event;
+	epoll_info_t *ei;
 	tfd_entry_t *e;
 
-	for (i = 0; i < args->nr_tfd; i++) {
-		e = &args->e[i];
-		event.events = e->events;
-		event.data.u64 = e->data;
-		sys_epoll_ctl(args->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+	for (i = 0; i < args->nr_epoll; i++) {
+		ei = &args->epoll[i];
+
+		for (j = 0; j < ei->nr_tfd; j++) {
+			e = args->e + (ei->offset + j);
+			event.events = e->events;
+			event.data.u64 = e->data;
+			sys_epoll_ctl(ei->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+		}
 	}
 
 	return 0;

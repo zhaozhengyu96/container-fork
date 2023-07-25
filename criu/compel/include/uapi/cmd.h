@@ -65,10 +65,16 @@ typedef struct {
 	uint32_t dev;
 } tfd_entry_t;
 
-struct epoll_args {
-	common_t common;
+typedef struct {
 	int epoll_fd;
 	int nr_tfd;
+	int offset;		/* offset of tfd_entry_t array */
+} epoll_info_t;
+
+struct epoll_args {
+	common_t common;
+	int nr_epoll;
+	epoll_info_t epoll[64];
 	tfd_entry_t e[0];
 };
 

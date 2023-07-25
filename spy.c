@@ -332,24 +332,35 @@ static int epoll_restore_tfd(int pid_idx)
 	struct fd_desc *d;
 	struct eventpoll_info *info;
 	struct epoll_args *args;
-	int size;
+	epoll_info_t *ei;
+	int i = 0;
+	int offset = 0;
+	int size = 0;
+	int total_size = 0;
 
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
 	hlist_for_each_entry(d, &epoll_list, node) {
 		if (d->pid_idx != pid_idx)
 			continue;
 
 		info = container_of(d, struct eventpoll_info, d);
-		args = compel_parasite_args(ctl_arr[pid_idx], *args);
-		args->epoll_fd = d->fd;
-		args->nr_tfd = info->nr_tfd;
+		ei = &args->epoll[i];
+		ei->epoll_fd = d->fd;
+		ei->nr_tfd = info->nr_tfd;
+		ei->offset = offset;
 
 		size = info->nr_tfd * sizeof(struct tfd_entry);
-		BUG_ON(sizeof(*args) + size > PARASITE_ARG_SIZE);
-		memcpy(args->e, info->e, info->nr_tfd * sizeof(struct tfd_entry));
-
-		if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[pid_idx]))
-			pr_err("Can't run parasite command %d\n", PARASITE_CMD_FIX_EPOLL);
+		memcpy(args->e + offset, info->e, size);
+		offset += info->nr_tfd;
+		total_size += size;
+		i++;
 	}
+
+	args->nr_epoll = i;
+	BUG_ON(i > 64 || sizeof(*args) + total_size > PARASITE_ARG_SIZE);
+
+	if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[pid_idx]))
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FIX_EPOLL);
 }
 
 static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
