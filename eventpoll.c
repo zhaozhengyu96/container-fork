@@ -22,7 +22,7 @@
  *     NOTE: we restore tfd in parasite, refer PARASITE_CMD_FIX_EPOLL.
  */
 
-static HLIST_HEAD(epoll_list);
+HLIST_HEAD(epoll_list);
 typedef struct tfd_entry toff_t;
 
 static int toff_cmp(const void *a, const void *b)

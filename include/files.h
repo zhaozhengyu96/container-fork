@@ -180,6 +180,7 @@ extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 		hlist_for_each_entry(d, &fd_desc_hash[__i], hash)
 
 extern struct task_fs *fs_array;
+extern struct hlist_head epoll_list;
 
 extern const struct fd_ops pipe_fd_ops;
 extern const struct fd_ops fifo_fd_ops;
