@@ -25,9 +25,9 @@ while(1) {		\
 }
 
 /* control the base set ombination of fds*/
-#define EVENTFD_NUMS 3
-#define EPOLL_NUMS 3
-#define EPOLL_PIPES 5
+#define EVENTFD_NUMS 9
+#define EPOLL_NUMS 5
+#define EPOLL_PIPES 4
 #define UDS_NUMS 1
 #define TCP_NUMS 1
 #define UDP_NUMS 1
