@@ -29,11 +29,48 @@ while(1) {		\
 #define EPOLL_NUMS 3
 #define EPOLL_PIPES 5
 #define UDS_NUMS 1
-#define INET_NUMS 1
+#define TCP_NUMS 1
+#define UDP_NUMS 1
 #define FILE_NUMS 3
 #define SHM_NUMS 2
 #define MEMFD_NUMS 1
 #define FIFO_NUMS 2
+
+union sockaddr_inet {
+	struct sockaddr_in v4;
+	struct sockaddr_in6 v6;
+};
+
+static int udp_init_server(int family, int port)
+{
+	union sockaddr_inet addr;
+	int sockfd;
+
+	sockfd = socket(family, SOCK_DGRAM, 0);
+	if (sockfd < 0) {
+		pr_perror("UDP socket creation failed");
+		return -1;
+	}
+
+	memset(&addr, 0, sizeof(addr));
+	if (family == AF_INET) {
+		addr.v4.sin_family = family;
+		inet_pton(family, "0.0.0.0", &(addr.v4.sin_addr));
+		addr.v4.sin_port = htons(port);
+	} else if (family == AF_INET6) {
+		addr.v6.sin6_family = family;
+		inet_pton(family, "::0", &(addr.v6.sin6_addr));
+		addr.v6.sin6_port = htons(port);
+	} else
+		return -1;
+
+	if (bind(sockfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+		pr_perror("bind port %d failed", port);
+		return -1;
+	}
+
+	return sockfd;
+}
 
 static void touch_file(int fd, int n_pages)
 {
@@ -199,7 +236,7 @@ int inet()
 	int ports[2];
 
 	/* IPV4 and IPV6 */
-	inet_nums = INET_NUMS * multi_factor;
+	inet_nums = TCP_NUMS * multi_factor;
 	fd = (int *)malloc(2 * inet_nums * sizeof(int));
 	fd_s = (int *)malloc(2 * inet_nums * sizeof(int));
 	clt = (int *)malloc(2 * inet_nums * sizeof(int));
@@ -229,6 +266,23 @@ int inet()
 			if (fd < 0) {
 				pr_err("can't accept client connection\n");
 				return 1;
+			}
+		}
+	}
+
+	/* UDP v4 and v6 */
+	for (i = 0; i < UDP_NUMS; i++) {
+		ports[0] = port + pid_index * UDP_NUMS * 2 + i;
+		ports[1] = port + pid_index * UDP_NUMS * 2 + i + UDP_NUMS;
+		for (j = 0; j < 2; j++) {
+			if (udp_init_server(family[j], ports[j]) < 0) {
+				perror("UDP server creation failed");
+				return -1;
+			}
+
+			if (socket(family[j], SOCK_DGRAM, 0) < 0) {
+				perror("UDP client creation failed");
+				return -1;
 			}
 		}
 	}
