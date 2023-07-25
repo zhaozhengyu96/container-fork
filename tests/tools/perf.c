@@ -29,6 +29,36 @@ while(1) {		\
 #define EPOLL_PIPES 5
 #define UDS_NUMS 1
 #define INET_NUMS 1
+#define FILE_NUMS 3
+#define SHM_NUMS 2
+
+static void touch_file(int fd, int n_pages)
+{
+	unsigned char buffer[PAGE_SIZE];
+	static int random_fd = 0;
+	ssize_t bytes;
+	int i;
+
+	random_fd = open("/dev/urandom", O_RDONLY);
+	if (random_fd == -1) {
+		perror("Failed to open /dev/random");
+		return;
+	}
+
+	for (i = 0; i < n_pages; i++) {
+		bytes = read(random_fd, buffer, PAGE_SIZE);
+		if (bytes != PAGE_SIZE) {
+			pr_perror("read random file %d %s\n");
+			continue;
+		}
+
+		bytes = write(fd, buffer, PAGE_SIZE);
+		if (bytes != PAGE_SIZE)
+			pr_perror("write to fd %d", fd);
+	}
+
+	close(random_fd);
+}
 
 /* control the number of fds by multiplying the base set */
 int multi_factor = 1;
@@ -227,8 +257,55 @@ int uds()
 	return 0;
 }
 
+int regular(void)
+{
+	char path[128];
+	int i, fd;
+	int pid = getpid();
+
+	/* open shared regular files */
+	for (i = 0; i < FILE_NUMS; i++) {
+		sprintf(path, "regfile_%d", i);
+		fd = open(path, O_RDWR);
+		if (fd < 0) {
+			printf("open regular file");
+			continue;
+		}
+	}
+
+	/* open per-process regular files */
+	for (i = 0; i < FILE_NUMS; i++) {
+		sprintf(path, "regfile_%d_%d", pid, i);
+		fd = open(path, O_CREAT | O_RDWR);
+		if (fd < 0) {
+			printf("open regular file");
+			continue;
+		}
+
+		if (ftruncate(fd, (i + 1) * PAGE_SIZE)) {
+			pr_perror("truncate regular file");
+			continue;
+		}
+
+		touch_file(fd, i + 1);
+	}
+
+	/* open /dev/shm/ files */
+	for (i = 0; i < SHM_NUMS; i++) {
+		sprintf(path, "/dev/shm/shm_%d", i);
+		fd = open(path, O_RDWR);
+		if (fd < 0) {
+			pr_perror("open shm file %m\n");
+			continue;
+		}
+	}
+
+	return 0;
+}
+
 int prepare_fds()
 {
+	regular();
 	eventfds();
 	epoll();
 	inet();
@@ -237,10 +314,58 @@ int prepare_fds()
 	return 0;
 }
 
+int prepare_files(void)
+{
+	char path[128];
+	int fd, i;
+
+
+	/* prepare regular files shared by all process */
+	for (i = 0; i < FILE_NUMS; i++) {
+		sprintf(path, "regfile_%d", i);
+		fd = open(path, O_CREAT | O_RDWR);
+		if (fd < 0) {
+			pr_perror("create regular file");
+			continue;
+		}
+
+		if (ftruncate(fd, (i + 1) * PAGE_SIZE * 1024)) {
+			pr_perror("truncate regular file");
+			close(fd);
+			continue;
+		}
+
+		touch_file(fd, (i + 1) * 1024);
+		close(fd);
+	}
+
+	/* prepare /dev/shm file */
+	for (i = 0; i < SHM_NUMS; i++) {
+		sprintf(path, "/dev/shm/shm_%d", i);
+		fd = open(path, O_CREAT | O_RDWR);
+		if (fd < 0) {
+			pr_perror("create shm file");
+			continue;
+		}
+
+		if (ftruncate(fd, (i + 1) * PAGE_SIZE * 2048)) {
+			pr_perror("truncate shm file");
+			close(fd);
+			continue;
+		}
+
+		touch_file(fd, (i + 1) * 2048);
+		close(fd);
+	}
+
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	pid_t pid;
 
+	prepare_files();
 	prepare_threads(10);
 	/* The following fork many process */
 	for (int i = 0; i < PROCESS_FORKED; i++) {
