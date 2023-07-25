@@ -1,4 +1,3 @@
-#include <unistd.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,10 +9,10 @@
 #include <sys/epoll.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/types.h>
-#include <unistd.h>
 #include <sys/eventfd.h>
 #include <sys/un.h>
 
@@ -89,14 +88,20 @@ int epoll()
 	int *epollfd;
 	struct epoll_event *ev;
 	int i, j, epoll_nums;
+	struct pipe_pair pipes[EPOLL_PIPES];
 
 	epoll_nums = EPOLL_NUMS * multi_factor;
 	epollfd = (int *)malloc(epoll_nums * sizeof(int));
 	ev = (struct epoll_event *)malloc(epoll_nums * sizeof(struct epoll_event));
 
-	for (i = 0; i < epoll_nums; i++) {
-		struct pipe_pair pipes[EPOLL_PIPES];
+	for (j = 0; j < ARRAY_SIZE(pipes); j++) {
+		if (pipe(pipes[j].pipefd)) {
+			pr_perror("Can't create pipe %d", j);
+			exit(1);
+		}
+	}
 
+	for (i = 0; i < epoll_nums; i++) {
 		epollfd[i] = epoll_create(1);
 		if (epollfd[i] < 0) {
 			pr_perror("epoll_create failed");
@@ -107,24 +112,7 @@ int epoll()
 		ev[i].events = EPOLLIN | EPOLLOUT;
 
 		for (j = 0; j < ARRAY_SIZE(pipes); j++) {
-			if (pipe(pipes[j].pipefd)) {
-				pr_perror("Can't create pipe %d", j);
-				exit(1);
-			}
-
-			if (j % 2) {
-				int nfd;
-
-				nfd = dup2(pipes[j].pipefd[0], j + 700 + i * EPOLL_PIPES);
-				if (nfd < 0) {
-					pr_perror("dup2");
-					exit(1);
-				}
-				close(pipes[j].pipefd[0]);
-				pipes[j].pipefd[0] = nfd;
-			}
-
-			ev[i].data.u64 = j;
+			ev[i].data.u64 = pipes[j].pipefd[0];
 
 			if (epoll_ctl(epollfd[i], EPOLL_CTL_ADD, pipes[j].pipefd[0], &ev[i])) {
 				pr_perror("Can't add pipe %d", pipes[j].pipefd[0]);
@@ -152,7 +140,7 @@ int inet()
 	for (i = 0; i < inet_nums; i++) {
 		ports[0] = port + pid_index * inet_nums * 2 + i;
 		ports[1] = port + pid_index * inet_nums * 2 + inet_nums + i;
-		for (j = 0; j < 2; j++, i++) {
+		for (j = 0; j < 2; j++) {
 			int index = i + j * inet_nums;
 			if ((fd_s[index] = tcp_init_server(family[j], &ports[j])) < 0) {
 				pr_err("initializing server failed\n");
