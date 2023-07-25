@@ -33,6 +33,7 @@ while(1) {		\
 #define FILE_NUMS 3
 #define SHM_NUMS 2
 #define MEMFD_NUMS 1
+#define FIFO_NUMS 2
 
 static void touch_file(int fd, int n_pages)
 {
@@ -150,6 +151,40 @@ int epoll()
 				pr_perror("Can't add pipe %d", pipes[j].pipefd[0]);
 				exit(1);
 			}
+		}
+	}
+
+	return 0;
+}
+
+int fifo(void)
+{
+	char path[128];
+	int i, fd;
+	int pid = getpid();
+
+	/* open shared fifo file */
+	for (i = 0; i < FIFO_NUMS; i++) {
+		sprintf(path, "myfifo_%d", i);
+		fd = open(path, O_RDWR);
+		if (fd < 0) {
+			printf("open fifo file");
+			continue;
+		}
+	}
+
+	/* open per-process fifo file */
+	for (i = 0; i < FIFO_NUMS; i++) {
+		sprintf(path, "myfifo_%d_%d", pid, i);
+		if (mkfifo(path, 0666)) {
+			pr_perror("create fifo %d", i);
+			continue;
+		}
+
+		fd = open(path, O_RDWR);
+		if (fd < 0) {
+			printf("open fifo file");
+			continue;
 		}
 	}
 
@@ -333,6 +368,7 @@ int prepare_fds()
 	regular();
 	eventfds();
 	epoll();
+	fifo();
 	inet();
 	uds();
 	memfd();
@@ -385,6 +421,13 @@ int prepare_files(void)
 	}
 
 	memfd();
+
+	/* prepare fifo file shared by all process */
+	for (i = 0; i < FIFO_NUMS; i++) {
+		sprintf(path, "myfifo_%d", i);
+		if (mkfifo(path, 0666))
+			pr_perror("create fifo %d", i);
+	}
 
 	return 0;
 }
