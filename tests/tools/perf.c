@@ -14,6 +14,7 @@
 #include <netinet/in.h>
 #include <sys/types.h>
 #include <sys/eventfd.h>
+#include <sys/mman.h>
 #include <sys/un.h>
 
 #include "zdtmtst.h"
@@ -31,6 +32,7 @@ while(1) {		\
 #define INET_NUMS 1
 #define FILE_NUMS 3
 #define SHM_NUMS 2
+#define MEMFD_NUMS 1
 
 static void touch_file(int fd, int n_pages)
 {
@@ -303,6 +305,29 @@ int regular(void)
 	return 0;
 }
 
+int memfd(void)
+{
+       int i, fd;
+
+       for (i = 0; i < MEMFD_NUMS; i++) {
+               fd = memfd_create("somename", MFD_ALLOW_SEALING);
+               if (fd < 0) {
+                       pr_perror("create memfd");
+                       continue;
+               }
+
+	       if (ftruncate(fd, (i + 1) * PAGE_SIZE)) {
+			pr_perror("truncate memfd file");
+			close(fd);
+			continue;
+		}
+
+	       touch_file(fd, (i + 1));
+       }
+
+       return 0;
+}
+
 int prepare_fds()
 {
 	regular();
@@ -310,6 +335,7 @@ int prepare_fds()
 	epoll();
 	inet();
 	uds();
+	memfd();
 
 	return 0;
 }
@@ -357,6 +383,8 @@ int prepare_files(void)
 		touch_file(fd, (i + 1) * 2048);
 		close(fd);
 	}
+
+	memfd();
 
 	return 0;
 }
