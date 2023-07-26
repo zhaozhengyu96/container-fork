@@ -292,11 +292,10 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	if (!id)
 		return -ENOMEM;
 
-	if (is_new_id) {
-		dump_fd(pid, fd, -1, id, &s, path, pid_idx);
-	} else {
+	if (is_new_id)
+		add_new_fd(pid, fd, id, &s, path, pid_idx);
+	else
 		add_shared_fd(pid, fd, id, pid_idx);
-	}
 
 	return 0;
 }
@@ -421,7 +420,6 @@ void fdtree_init(void)
 		build_fdtree(p, i);
 	}
 
-	flush_eventpoll_dinfo_queue();
 	fdtree_dump();
 }
 

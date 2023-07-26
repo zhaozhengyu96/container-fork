@@ -101,20 +101,47 @@ static void *init_one_task(void *arg)
 	return NULL;
 }
 
+static void *dump_fd_thread(void *arg)
+{
+	enum fd_type type = (int)(unsigned long)arg;
+	struct fd_desc *d;
+
+	for_each_fd_desc(d) {
+		if (d->fd_type == type) {
+			if (parse_fdinfo(d->pid, d->fd, d)) {
+				pr_err("pid=%d get fd=%d fdinfo failed\n", d->pid, d->fd);
+				continue;
+			}
+			if (d->ops)
+				d->ops->dump(-1, d);
+		}
+	}
+}
+
 static void *init_fdtree_thread(void *arg)
 {
+	pthread_t th[FD_TYPES__MAX];
 	futex_t *sk_collected = arg;
-	struct fd_desc *d;
+	enum fd_type type;
 
 	fdtree_init();
 
-	/* dump sockets */
-	futex_wait_while(sk_collected, 0);
-	for_each_fd_desc(d) {
-		if (is_socket_file(d) && d->ops)
-			d->ops->dump(-1, d);
+	for (type = 0; type < FD_TYPES__MAX; type++) {
+		if (!is_socket_type(type))
+			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
 	}
 
+	/* dump sockets */
+	futex_wait_while(sk_collected, 0);
+	for (type = 0; type < FD_TYPES__MAX; type++) {
+		if (is_socket_type(type))
+			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
+	}
+
+	for (type = 0; type < FD_TYPES__MAX; type++)
+		pthread_join(th[type], NULL);
+
+	flush_eventpoll_dinfo_queue();
 	return NULL;
 }
 

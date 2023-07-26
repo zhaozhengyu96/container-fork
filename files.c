@@ -326,7 +326,8 @@ int mkdirs_at(int fd, char *path)
 	return 0;
 }
 
-int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int pid_idx)
+int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
+	       int pid_idx)
 {
 	struct fd_desc *d;
 	struct statfs fsbuf;
@@ -346,10 +347,6 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 
 	/* allocate memory based on fd type */
 	d = alloc_fd_desc(fd_type);
-	if (parse_fdinfo(pid, fd, d)) {
-		pr_err("pid=%d get fd=%d fdinfo failed\n", pid, fd);
-		return -1;
-	}
 
 	d->pid = pid;
 	d->pid_idx = pid_idx;
@@ -361,9 +358,6 @@ int dump_fd(int pid, int fd, int lfd, int id, struct stat *s, char *fd_path, int
 	d->flags &= ~O_CLOEXEC;
 	d->peer = NULL;
 	d->rebuild_fd = -1;
-
-	if (!is_socket_file(d) && d->ops)
-		d->ops->dump(-1, d);
 
 	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
 
@@ -478,7 +472,7 @@ static int get_socket_type(int pid, int fd)
 
 int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 {
-	int type;
+	int type = -1;
 	int ret;
 	char link[32];
 

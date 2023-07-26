@@ -47,18 +47,7 @@ enum fd_type {
 	FD_TYPES__UNIXSK = 5,
 	FD_TYPES__EVENTFD = 6,
 	FD_TYPES__EVENTPOLL = 7,
-	//FD_TYPES__INOTIFY = 8,
-	//FD_TYPES__SIGNALFD = 9,
-	//FD_TYPES__PACKETSK = 10,
-	//FD_TYPES__TTY = 11,
-	//FD_TYPES__FANOTIFY = 12,
-	//FD_TYPES__NETLINKSK = 13,
-	//FD_TYPES__NS = 14,
-	//FD_TYPES__TUNF = 15,
-	//FD_TYPES__EXT = 16,
-	//FD_TYPES__TIMERFD = 17,
-	FD_TYPES__MEMFD = 18,
-	//FD_TYPES__BPFMAP = 19,
+	FD_TYPES__MEMFD = 8,
 	/*
 	 * Any number above the real used. Not supported by pstree-fork!
 	 */
@@ -198,8 +187,8 @@ extern int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d);
 extern int parse_capability(int pid, capability_t *c);
 extern int get_root_fd(int pid);
 extern int mkdirs_at(int fd, char *path);
-extern int dump_fd(int pid, int fd, int lfd, int id, struct stat *s,
-		char *fd_path, int pid_idx);
+extern int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
+		      int pid_idx);
 extern int add_shared_fd(int pid, int fd, int id, int pid_idx);
 extern int rebuild_fds(void);
 extern void close_rebuild_fds(void);
@@ -265,9 +254,9 @@ static inline bool is_pipe_file(struct fd_desc *d)
               (d->fs_type == PIPEFS_MAGIC);
 }
 
-static inline bool is_socket_file(struct fd_desc *d)
+static inline bool is_socket_type(enum fd_type type)
 {
-	return (d->fd_type == FD_TYPES__INETSK) || (d->fd_type == FD_TYPES__UNIXSK);
+	return (type == FD_TYPES__INETSK) || (type == FD_TYPES__UNIXSK);
 }
 
 #endif /* __CR_FILES_H__ */
