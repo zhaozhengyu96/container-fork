@@ -23,14 +23,22 @@ struct pid_info {
 	/* child process */
 	int nr_child;
 	int *children;
+
+	/* child thread (excluding main thread) */
+	int nr_thread;
+	int *threads;
 };
 
 extern int *pid_array;
 extern int nr_pids;
 
-#define for_each_child(p, c)		\
-	struct pid_info *(__##p) = get_pid_info(p);		\
-	for (int __i = 0; __i < (__##p)->nr_child && (c = (__##p)->children[__i]); __i++)
+#define for_each_child(pi, p, c)		\
+	pi = get_pid_info(p);			\
+	for (int __i = 0; __i < pi->nr_child && (c = pi->children[__i]); __i++)
+
+#define for_each_thread(pi, p, t)		\
+	pi = get_pid_info(p);			\
+	for (int __i = 0; __i < pi->nr_thread && (t = pi->threads[__i]); __i++)
 
 #define for_each_pid(p, i) 		\
 	for (i = 0; i < nr_pids && (p = pid_array[i]); i++)

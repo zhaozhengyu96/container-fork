@@ -125,6 +125,58 @@ static void find_children(struct pid_info *parent)
 	closedir(dir);
 }
 
+static void find_threads(struct pid_info *self)
+{
+	char path[64];
+	DIR *dir;
+	struct dirent *dirent;
+	int *array = NULL;
+	int batch = 32;
+	int capacity;
+	int nr = 0;
+
+	sprintf(path, "/proc/%d/task", self->pid);
+	dir = opendir(path);
+	if (!dir) {
+		pr_err("Open dir %s error...", path);
+		exit(-1);
+	}
+
+	while ((dirent = readdir(dir))) {
+		int *tmp;
+		int th;
+
+		/* We expect numbers only here */
+		if (dirent->d_name[0] == '.')
+			continue;
+
+		/* exclude self */
+		th = atoi(dirent->d_name);
+		if (th == self->pid)
+			continue;
+
+		if (nr == 0) {
+			capacity = batch;
+			array = malloc(capacity * sizeof(int));
+		} else if (nr == capacity) {
+			capacity += batch;
+			tmp = realloc(array, capacity * sizeof(int));
+			if (!tmp) {
+				free(array);
+				closedir(dir);
+				exit(-1);
+			}
+			array = tmp;
+		}
+
+		array[nr++] = th;
+	}
+
+	self->threads = array;
+	self->nr_thread = nr;
+	closedir(dir);
+}
+
 static inline int parse_cred_id(char *str)
 {
 	char *last;
@@ -195,6 +247,7 @@ static void collect_pstree(int pid, int ppid)
 	nr_pids++;
 
 	find_children(p);
+	find_threads(p);
 
 	for (i = 0; i < p->nr_child; i++) {
 		collect_pstree(p->children[i], pid);
