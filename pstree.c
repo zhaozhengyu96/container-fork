@@ -17,32 +17,6 @@ int nr_pids;
 int *pid_array;
 
 
-static struct pid_info *alloc_pid_info(void)
-{
-	struct pid_info *p;
-
-	p = calloc(1, sizeof(*p));
-	p->used = 0;
-	p->capacity = 16;
-	p->children = malloc(16 * sizeof(int));
-
-	return p;
-}
-
-static int expand_capacity(struct pid_info *p)
-{
-	int *tmp;
-
-	tmp = malloc((p->capacity + 16) * sizeof(int));
-	memcpy(tmp, p->children, p->capacity * sizeof(int));
-
-	free(p->children);
-	p->capacity += 16;
-	p->children = tmp;
-
-	return 0;
-}
-
 static void init_pid_hash(void)
 {
 	int i;
@@ -100,35 +74,54 @@ static void find_children(struct pid_info *parent)
 	struct dirent *dirent;
 	int child_pid;
 	int pid = parent->pid;
+	int *array = NULL;
+	int batch = 32;
+	int capacity;
+	int nr = 0;
 
 	sprintf(path, "/proc/%d/task", pid);
 
 	if ((dir = opendir(path)) == NULL) {
-		printf("Open dir error...");
-		exit(1);
+		pr_err("Open dir error...");
+		exit(-1);
 	}
 
 	while ((dirent = readdir(dir)) != NULL) {
 		FILE *fp;
+		int *tmp;
 
-		if (strcmp(dirent->d_name, ".") == 0 || strcmp(dirent->d_name, "..") == 0) 
+		if (dirent->d_name[0] == '.')
 			continue;
 
 		sprintf(path, "/proc/%d/task/%s/children", pid, dirent->d_name);
 		fp = fopen(path, "r");
 		if (fp == NULL) {
-			printf("fopen %s fail\n", path);
-			exit(0);
+			pr_err("fopen %s fail\n", path);
+			exit(-1);
 		}
 
 		while (fscanf(fp, "%d", &child_pid) != EOF) {
-			if (parent->used == parent->capacity)
-				expand_capacity(parent);
-			parent->children[parent->used++] = child_pid;
+			if (nr == 0) {
+				capacity = batch;
+				array = malloc(capacity * sizeof(int));
+			} else if (nr == capacity) {
+				capacity += batch;
+				tmp = realloc(array, capacity * sizeof(int));
+				if (!tmp) {
+					free(array);
+					closedir(dir);
+					exit(-1);
+				}
+				array = tmp;
+			}
+
+			array[nr++] = child_pid;
 		}
 		fclose(fp);
 	}
 
+	parent->children = array;
+	parent->nr_child = nr;
 	closedir(dir);
 }
 
@@ -190,7 +183,8 @@ static void collect_pstree(int pid, int ppid)
 	struct pid_info *p;
 	int i;
 
-	p = alloc_pid_info();
+	p = malloc(sizeof(*p));
+	p->initialized = 0;
 	p->pid = pid;
 	p->ppid = ppid;
 	p->pidfd = syscall(SYS_pidfd_open, pid, 0);
@@ -202,7 +196,7 @@ static void collect_pstree(int pid, int ppid)
 
 	find_children(p);
 
-	for (i = 0; i < p->used; i++) {
+	for (i = 0; i < p->nr_child; i++) {
 		collect_pstree(p->children[i], pid);
 	}
 }
@@ -229,7 +223,7 @@ static void build_pid_array(int pid)
 	while (1) {
 		int j;
 
-		for (j = 0; j < p->used; j++) {
+		for (j = 0; j < p->nr_child; j++) {
 			pid_array[i++] = p->children[j];
 		}
 
