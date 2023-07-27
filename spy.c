@@ -252,6 +252,24 @@ int setup_alarm_handler(void)
 
 void infect_one_task(int tpid, int pid_idx)
 {
+	struct pid_info *pi;
+	int t;
+	int status;
+	int ret;
+
+	for_each_thread(pi, tpid, t) {
+		if (compel_interrupt_task(t) != 0)
+			exit(-1);
+	}
+
+	for_each_thread(pi, tpid, t) {
+		ret = wait4(t, &status, __WALL, NULL);
+		if (ret < 0) {
+			pr_err("Unable to stop thread %d\n", t);
+			exit(-1);
+		}
+	}
+
 	ctl_arr[pid_idx] = do_infection(tpid);
 	if (!ctl_arr[pid_idx])
 		exit(-1);
