@@ -1,12 +1,16 @@
 #ifndef __PERF_H__
 #define __PERF_H__
 
+#include "common/lock.h"
+
 struct thread_arg {
 	int tpid;
 	int pid_idx;
 	int src_nspid;
 	int dst_nspid;
 	capability_t *c;
+	futex_t stop;
+	futex_t resume;
 };
 
 #ifdef PERF_TEST

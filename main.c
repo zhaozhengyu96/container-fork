@@ -30,6 +30,9 @@ int iflag;
 int dst_ppid_arr[512];
 int nr_used = 0;
 
+pthread_t *per_task_th;
+struct thread_arg *th_args;
+
 static void usage(char *cmd)
 {
 	printf("Usage: %s [%s]\n", cmd, cli_flags);
@@ -87,6 +90,13 @@ static void *init_one_task(void *arg)
 	collect_mappings(ta->tpid, ta->pid_idx);
 	dump_task_fs(ta->tpid, ta->pid_idx);
 	infect_one_task(ta->tpid, ta->pid_idx);
+	futex_set_and_wake(&ta->stop, 1);
+
+	/*
+	 * Don't exit! otherwise, template process will exit ptrace mode
+	 * and continue to run.
+	 */
+	futex_wait_while(&ta->resume, 0);
 
 	return NULL;
 }
@@ -126,11 +136,9 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 static void init_in_parallel(int src_nspid)
 {
 	int p, i;
-	pthread_t *th;
 	pthread_t fdtree_th;
 	pthread_t socket_th;
 	futex_t sk_collected;
-	struct thread_arg *args;
 
 	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
 	if (!vml_array)
@@ -144,12 +152,12 @@ static void init_in_parallel(int src_nspid)
 	if(!fs_array)
 		return;
 
-	th = malloc(sizeof(*th) * nr_pids);
-	if (!th)
+	per_task_th = malloc(sizeof(*per_task_th) * nr_pids);
+	if (!per_task_th)
 		return;
 
-	args = malloc(sizeof(*args) * nr_pids);
-	if (!args)
+	th_args = malloc(sizeof(*th_args) * nr_pids);
+	if (!th_args)
 		return;
 
 #ifndef PERF_TEST
@@ -163,23 +171,23 @@ static void init_in_parallel(int src_nspid)
 	pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected);
 	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected);
 	for_each_pid_no_first(p, i) {
-		args[i].tpid = p;
-		args[i].pid_idx = i;
-		args[i].src_nspid = src_nspid;
-		pthread_create(&th[i], NULL, &init_one_task, &args[i]);
+		th_args[i].tpid = p;
+		th_args[i].pid_idx = i;
+		th_args[i].src_nspid = src_nspid;
+		futex_init(&th_args[i].stop);
+		futex_init(&th_args[i].resume);
+		pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i]);
 	}
 
 	pthread_join(socket_th, NULL);
 	pthread_join(fdtree_th, NULL);
 	for_each_pid_no_first(p, i) {
-		pthread_join(th[i], NULL);
+		futex_wait_while(&th_args[i].stop, 0);
 		pr_debug("thread %d finished\n", i);
 	}
 
 	alarm(0);
 	dump_mappings();
-	free(th);
-	free(args);
 }
 
 /*
