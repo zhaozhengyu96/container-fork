@@ -33,6 +33,19 @@ int nr_used = 0;
 pthread_t *per_task_th;
 struct thread_arg *th_args;
 
+/*
+ * When storing pipe data and rebuilding fds for the target container, we
+ * opens a large number of fds. This makes the kernel spend a lot of time
+ * expanding the file descriptor table.
+ *
+ * Preallocate a large fd table to improve performance.
+ */
+static inline void expand_fdtable(void)
+{
+	dup2(0, 2048);
+	close(2048);
+}
+
 static void usage(char *cmd)
 {
 	printf("Usage: %s [%s]\n", cmd, cli_flags);
@@ -226,6 +239,7 @@ static void pre_fork(int tpid)
 	int index = 0;
 
 	logtime();
+	expand_fdtable();
 	kerndat_init();
 	init_tpid_data(tpid);
 	init_pstree(tpid);
