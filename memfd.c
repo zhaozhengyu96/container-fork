@@ -4,6 +4,8 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #include "common/compiler.h"
 #include "kerndat.h"
@@ -18,6 +20,21 @@
  */
 #define MFD_NAME_PREFIX "/memfd:"
 #define MFD_NAME_PREFIX_LEN (sizeof(MFD_NAME_PREFIX) - 1)
+
+#ifndef F_LINUX_SPECIFIC_BASE
+#define F_LINUX_SPECIFIC_BASE 1024
+#endif
+
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS (F_LINUX_SPECIFIC_BASE + 9)
+#define F_GET_SEALS (F_LINUX_SPECIFIC_BASE + 10)
+#define MFD_ALLOW_SEALING 2U
+
+static int memfd_create(const char *name, unsigned int flags)
+{
+        return syscall(SYS_memfd_create, name, flags);
+}
+#endif
 
 struct memfd_info {
 	struct fd_desc d;

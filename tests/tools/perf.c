@@ -16,8 +16,25 @@
 #include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <sys/un.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #include "zdtmtst.h"
+
+#ifndef F_LINUX_SPECIFIC_BASE
+#define F_LINUX_SPECIFIC_BASE 1024
+#endif
+
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS (F_LINUX_SPECIFIC_BASE + 9)
+#define F_GET_SEALS (F_LINUX_SPECIFIC_BASE + 10)
+#define MFD_ALLOW_SEALING 2U
+
+static int memfd_create(const char *name, unsigned int flags)
+{
+        return syscall(SYS_memfd_create, name, flags);
+}
+#endif
 
 #define idle_loop();	\
 while(1) {		\
