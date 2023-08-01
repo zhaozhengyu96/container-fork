@@ -255,7 +255,10 @@ int main (int argc, char **argv)
 {
 	int i, c, pid;
 	int tpid = 0;
+	struct timeval timestamp[2];
+	int index = 0;
 
+	logtime();
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
 		{"verbose", no_argument, 0, 'v'},
@@ -329,6 +332,8 @@ int main (int argc, char **argv)
 		post_fork(dst_ppid_arr[i]);
 	}
 
+	logtime();
+	show_time_traces("total time", timestamp, index);
 	return 0;
 
 bad_arg:
