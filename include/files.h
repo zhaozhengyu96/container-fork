@@ -48,6 +48,7 @@ enum fd_type {
 	FD_TYPES__EVENTFD = 6,
 	FD_TYPES__EVENTPOLL = 7,
 	FD_TYPES__MEMFD = 8,
+	FD_TYPES__TIMERFD = 9,
 	/*
 	 * Any number above the real used. Not supported by pstree-fork!
 	 */
@@ -147,6 +148,18 @@ struct reg_file_info {
 	bool deleted;
 };
 
+struct timerfd_info {
+	struct fd_desc d;
+	uint32_t flags;
+	uint32_t clockid;
+	uint64_t ticks;
+	uint32_t settime_flags;
+	uint64_t vsec;
+	uint64_t vnsec;
+	uint64_t isec;
+	uint64_t insec;
+};
+
 struct task_fs {
 	bool cwd_deleted;
 	bool root_deleted;
@@ -179,6 +192,7 @@ extern const struct fd_ops eventpoll_fd_ops;
 extern const struct fd_ops inet_fd_ops;
 extern const struct fd_ops memfd_fd_ops;
 extern const struct fd_ops reg_fd_ops;
+extern const struct fd_ops timer_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
@@ -232,6 +246,11 @@ static inline int is_eventfd_link(char *link)
 static inline int is_eventpoll_link(char *link)
 {
 	return is_anon_link_type(link, "[eventpoll]");
+}
+
+static inline int is_timerfd_link(char *link)
+{
+	return is_anon_link_type(link, "[timerfd]");
 }
 
 static inline int is_memfd(dev_t dev)

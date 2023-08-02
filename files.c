@@ -100,6 +100,43 @@ int dump_fdlink(struct fd_desc *d)
 }
 
 #define fdinfo_field(str, field) !strncmp(str, field ":", sizeof(field))
+
+int parse_timer_fdinfo(struct timerfd_info *ti, char *buf, int buf_len, FILE *f)
+{
+	if (sscanf(buf, "clockid: %d", &ti->clockid) != 1)
+		goto parse_err;
+	if (!fgets(buf, buf_len, f))
+		goto parse_err;
+	if (sscanf(buf, "ticks: %llu", (unsigned long long *)&ti->ticks) != 1)
+		goto parse_err;
+	if (!fgets(buf, buf_len, f))
+		goto parse_err;
+	if (sscanf(buf, "settime flags: 0%o", &ti->settime_flags) != 1)
+		goto parse_err;
+	if (!fgets(buf, buf_len, f))
+		goto parse_err;
+	if (sscanf(buf, "it_value: (%llu, %llu)", (unsigned long long *)&ti->vsec,
+			(unsigned long long *)&ti->vnsec) != 2)
+		goto parse_err;
+	if (!fgets(buf, buf_len, f))
+		goto parse_err;
+	if (sscanf(buf, "it_interval: (%llu, %llu)", (unsigned long long *)&ti->isec,
+			(unsigned long long *)&ti->insec) != 2)
+		goto parse_err;
+
+	pr_info("Parsed: clockid %d settime_flags %x ticks %llu "
+		"it_value(%llu, %llu) it_interval(%llu, %llu)\n",
+		ti->clockid, ti->settime_flags, (unsigned long long)ti->ticks,
+		(unsigned long long)ti->vsec, (unsigned long long)ti->vnsec, (unsigned long long)ti->isec,
+		(unsigned long long)ti->insec);
+
+	return 0;
+
+parse_err:
+	pr_perror("Timerfd Format error");
+	return -1;
+}
+
 int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 {
 	unsigned long long val;
@@ -158,6 +195,15 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 					(long *)&e->inode, &e->dev);
 			if (ret != 6)
 				return -1;
+			continue;
+		}
+
+		if (fdinfo_field(buf, "clockid")) {
+			struct timerfd_info *ti;
+			ti = container_of(d, struct timerfd_info, d);
+			ret = parse_timer_fdinfo(ti, buf, 256, f);
+			if (ret)
+				return ret;
 			continue;
 		}
 
@@ -492,6 +538,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 			type = FD_TYPES__EVENTFD;
 		} else if (is_eventpoll_link(link)) {
 			type = FD_TYPES__EVENTPOLL;
+		} else if (is_timerfd_link(link)) {
+			type = FD_TYPES__TIMERFD;
 		} else {
 			pr_err("Unknow anon fd type, link=%s\n", link);
 			return -1;
@@ -551,6 +599,9 @@ struct fd_desc *alloc_fd_desc(int type)
 			break;
 		case FD_TYPES__MEMFD:
 			ops = &memfd_fd_ops;
+			break;
+		case FD_TYPES__TIMERFD:
+			ops = &timer_fd_ops;
 			break;
 		default:
 			break;
