@@ -1,17 +1,12 @@
 #include <sys/types.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include <unistd.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include "common/compiler.h"
-#include "kerndat.h"
 #include "files.h"
-#include "log.h"
-#include "int.h"
 #include "pr.h"
 
 /*
@@ -32,7 +27,7 @@
 
 static int memfd_create(const char *name, unsigned int flags)
 {
-        return syscall(SYS_memfd_create, name, flags);
+	return syscall(SYS_memfd_create, name, flags);
 }
 #endif
 
@@ -68,7 +63,7 @@ int dump_one_memfd_shmem(struct memfd_info *info, int fd, unsigned long shmid,
 {
 	void *addr;
 
-	if (size == 0)
+	if (!size)
 		return 0;
 
 	addr = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -85,7 +80,7 @@ int dump_one_memfd_shmem(struct memfd_info *info, int fd, unsigned long shmid,
 static int dump_memfd_inode(struct memfd_info *info)
 {
 	struct fd_desc *d = &info->d;
-	int fd;
+	int fd, ret = -1;
 
 	fd = open_as_lfd(d->pid, d->fd);
 	if (fd < 0) {
@@ -94,17 +89,20 @@ static int dump_memfd_inode(struct memfd_info *info)
 	}
 
 	if (dump_one_memfd_shmem(info, fd, d->stat.st_ino, d->stat.st_size) < 0)
-		return -1;
+		goto err;
 
 	info->seals = fcntl(fd, F_GET_SEALS);
-	close(fd);
+
 	if (info->seals == -1) {
 		pr_perror("failed to get seals for memfd=%s",
 			  d->link->name + 1);
-		return -1;
+		goto err;
 	}
+	ret = 0;
 
-	return 0;
+err:
+	close(fd);
+	return ret;
 }
 
 static int dump_one_memfd(int lfd, struct fd_desc *d)
@@ -149,7 +147,7 @@ int restore_memfd_shmem_content(struct memfd_info *info, int fd,
 {
 	void *addr;
 
-	if (size == 0)
+	if (!size)
 		return 0;
 
 	if (ftruncate(fd, size) < 0) {
@@ -234,7 +232,7 @@ static int open_memfd(struct fd_desc *d, int *new_fd)
 		goto err_out;
 	}
 	close(fd);
-	fd =tmpfd;
+	fd = tmpfd;
 
 	if (lseek(fd, d->pos, SEEK_SET) < 0) {
 		pr_perror("Can't set file offset=%llu", tmp->d.pos);
@@ -246,8 +244,12 @@ static int open_memfd(struct fd_desc *d, int *new_fd)
 
 	return 0;
 err_out:
+	list_for_each_entry(tmp, &info->memfd_list, memfd_list) {
+		if (tmp->d.rebuild_fd >= 0)
+			close(tmp->d.rebuild_fd);
+	}
 	close(fd);
-	return 1;
+	return -1;
 }
 
 static char *memfd_d_name(struct fd_desc *d, char *buf, size_t s)
