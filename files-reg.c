@@ -2,23 +2,15 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/prctl.h>
-#include <ctype.h>
-#include <sys/sendfile.h>
-#include <sched.h>
-#include <sys/capability.h>
-#include <sys/mount.h>
-#include <elf.h>
 
 #include "files.h"
 #include "pr.h"
 #include "spy.h"
 #include "common/xmalloc.h"
+
+struct task_fs *fs_array;
 
 static bool should_check_size(int flags)
 {
@@ -32,10 +24,9 @@ static bool should_check_size(int flags)
 static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 {
 	char pathbuf[PATH_MAX];
-	int lfd;
-	int ret;
+	int lfd, ret;
 
-	pr_info("dump deleted file or dir %s\n", path);
+	pr_debug("dump deleted file or dir %s\n", path);
 
 	rfi->deleted = true;
 
@@ -43,13 +34,13 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 		lfd = open_as_lfd(rfi->d.pid, rfi->d.fd);
 		if (lfd < 0) {
 			pr_perror("Can't create local fd for  ghost symbol %s", path);
-			close(lfd);
 			return -1;
 		}
 
 		ret = readlinkat(lfd, "", pathbuf, sizeof(pathbuf) - 1);
 		if (ret < 0) {
 			pr_perror("Can't readlinkat ghost symbol %s", path);
+			close(lfd);
 			return -1;
 		}
 
@@ -97,7 +88,8 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 
 	if (rfi->d.stat.st_nlink == 0) {
 		if (file_exist) {
-			pr_err("orignial file %s has been removed, and the path name is reused by other file.\n", rpath);
+			pr_err("orignial file %s has been removed, and the path"
+			       "name is reused by other file.\n", rpath);
 			return -1;
 		}
 
@@ -110,8 +102,8 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 		return -1;
 	}
 
-	if ((pst.st_ino != rfi->d.stat.st_ino) ||
-	    (pst.st_dev != rfi->d.stat.st_dev)) {
+	if (pst.st_ino != rfi->d.stat.st_ino ||
+	    pst.st_dev != rfi->d.stat.st_dev) {
 		pr_err("Unaccessible path opened %u:%u, need %u:%u\n",
 		       pst.st_dev, pst.st_ino, rfi->d.stat.st_dev,
 		       rfi->d.stat.st_ino);
@@ -125,7 +117,7 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 {
 	struct fd_link *link;
 	struct reg_file_info *rfi;
-	static char dot[] = ".";
+	char dot[] = ".";
 
 	rfi = container_of(d, struct reg_file_info, d);
 	if (!d->link) {
@@ -135,7 +127,7 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 
 	link = d->link;
 
-	pr_info("Dumping path for %d fd via self %d [%s]\n", d->fd, lfd, &link->name[1]);
+	pr_debug("Dumping path for %d fd via self %d [%s]\n", d->fd, lfd, &link->name[1]);
 
 	/*
 	 * The regular path we can handle should start with slash.
@@ -164,7 +156,9 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 	return 0;
 }
 
-int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *, void *), void *arg)
+int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root,
+						struct fd_desc *,
+						void *), void *arg)
 {
 	int tmp, mntns_root;
 	struct reg_file_info *rfi;
@@ -214,13 +208,15 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root, struct fd_desc *
 			return -1;
 		}
 
-		if (rfi->has_mode && (st.st_mode != d->stat.st_mode)) {
-			pr_err("File %s has bad mode 0%o (expect 0%o)\n", rfi->path, (int)st.st_mode, d->stat.st_mode);
+		if (rfi->has_mode && st.st_mode != d->stat.st_mode) {
+			pr_err("File %s has bad mode 0%o (expect 0%o)\n",
+			       rfi->path, (int)st.st_mode, d->stat.st_mode);
 			return -1;
 		}
 
-		if (rfi->has_size && (st.st_size != d->stat.st_size)) {
-			pr_err("File %s has bad size %lu (expect %lu )\n", rfi->path, st.st_size, d->stat.st_size);
+		if (rfi->has_size && st.st_size != d->stat.st_size) {
+			pr_err("File %s has bad size %lu (expect %lu )\n",
+			       rfi->path, st.st_size, d->stat.st_size);
 			return -1;
 		}
 
@@ -319,11 +315,8 @@ const struct fd_ops reg_fd_ops = {
 	.name = reg_file_path,
 };
 
-struct task_fs *fs_array = NULL;
-
 int dump_task_fs(int pid, int pid_idx)
 {
-	struct fd_desc *d;
 	char path[32];
 	size_t len;
 
