@@ -1,7 +1,7 @@
 CC	:= gcc
 CFLAGS	?= -O2 -g -Wall -Werror -DCR_NOGLIBC -D_GNU_SOURCE
 
-COMPEL	:= ../../../../compel/compel-host
+COMPEL	:= ../criu/compel/compel-host
 
 all: parasite.h
 

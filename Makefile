@@ -4,11 +4,11 @@ WRAPFLAGS	+= -Wl,--wrap=nla_parse,--wrap=nlmsg_parse
 
 CC		:= gcc
 PKG_CONFIG 	:= pkg-config
-CFLAGS		+= -O2 -g -I ../../include/uapi -I ./include -D_GNU_SOURCE $(PERF)
+CFLAGS		+= -O2 -g -I ./criu/compel/include/uapi -I ./include -D_GNU_SOURCE $(PERF)
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
-LDFLAGS 	+= ../../../soccr/libsoccr.a -lnet -lpthread
-COMPEL		:= ../../../compel/compel-host
+LDFLAGS 	+= ./criu/soccr/libsoccr.a -lnet -lpthread
+COMPEL		:= ./criu/compel/compel-host
 
 OBJS 		:=		\
 		main.o		\
@@ -34,18 +34,7 @@ OBJS 		:=		\
 		kerndat.o	\
 		util.o
 
-
-all: compel pstree-fork test
-
-clean:
-	rm -rf *.o
-	rm -rf pstree-fork
-	$(Q) $(MAKE) -C pie clean
-	$(Q) $(MAKE) -C criu clean
-	$(Q) $(MAKE) -C tests clean
-
-compel:
-	$(Q) $(MAKE) -C criu
+all: pstree-fork test
 
 test:
 	$(Q) $(MAKE) -C tests
@@ -53,8 +42,18 @@ test:
 pstree-fork: $(OBJS)
 	$(CC) $(CFLAGS) $(WRAPFLAGS) -o $@ $^ $(LDFLAGS) $(shell $(COMPEL) --static libs)
 
-spy.o: spy.c parasite.h
-	$(CC) $(CFLAGS) -c $(shell $(COMPEL) includes) -o $@ $<
+%.o: %.c parasite.h
+	$(CC) $(CFLAGS) -c -o $@ $<
 
-parasite.h:
+parasite.h: .FORCE
 	$(Q) $(MAKE) -C pie
+
+.FORCE:
+	$(Q) $(MAKE) -C criu
+
+clean:
+	rm -rf *.o
+	rm -rf pstree-fork
+	$(Q) $(MAKE) -C pie clean
+	$(Q) $(MAKE) -C criu clean
+	$(Q) $(MAKE) -C tests clean
