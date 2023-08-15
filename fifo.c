@@ -52,7 +52,7 @@ static int dump_one_fifo(int lfd, struct fd_desc *d)
 
 	if (list_empty(&info->fifo_list)) {
 		info->data = xmalloc(sizeof(struct pipe_data));
-		if (info->data == NULL)
+		if (!info->data)
 			goto out;
 
 		info->data->dump_data = false;
@@ -129,8 +129,14 @@ static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
 out:
 	if (info->rfi.deleted)
 		unlinkat(ns_root_fd, path, 0);
-
 	close(fake_fifo);
+	if (new_fifo == -1) {
+		list_for_each_entry(peer, &info->fifo_list, fifo_list) {
+			if (peer->d.rebuild_fd >= 0)
+				close(peer->d.rebuild_fd);
+		}
+	}
+
 	return new_fifo;
 }
 
