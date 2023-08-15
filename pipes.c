@@ -10,8 +10,9 @@ static LIST_HEAD(pipes);
 
 struct pipe_info {
 	struct fd_desc d;
-	struct list_head pipe_list; /* All pipe_info with the same pipe_id
-				     * This is pure circular list without head */
+	struct list_head pipe_list;	/* All pipe_info with the same pipe_id
+					 * This is pure circular list without head
+					 */
 	struct list_head list; /* global list of pipes */
 	struct pipe_data *data;
 };
@@ -75,10 +76,12 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 
 	tmp = pfd[d->flags & O_WRONLY];
 
-	if (pi->data == NULL) {
+	if (!pi->data) {
 		pr_err("No data pipe for pipe pid=%d fd=%d\n", pi->d.pid, pi->d.fd);
 		goto err_out;
-	} else if (restore_pipe_data(pfd[1], pi->data))
+	}
+
+	if (restore_pipe_data(pfd[1], pi->data))
 		goto err_out;
 
 	/* rebuild peer fd */
@@ -92,7 +95,11 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 		peer->d.rebuild_fd = peer_fd;
 	}
 
-	set_fd_flags(tmp, d->flags);
+	if (set_fd_flags(tmp, d->flags)) {
+		pr_perror("Can't restore file flags on pipe %#08x", d->id);
+		goto err_out;
+	}
+
 	d->rebuild_fd = tmp;
 	close(pfd[!(d->flags & O_WRONLY)]);
 	*new_fd = tmp;
@@ -101,6 +108,10 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 err_out:
 	close(pfd[0]);
 	close(pfd[1]);
+	list_for_each_entry(peer, &pi->pipe_list, pipe_list) {
+		if (peer->d.rebuild_fd >= 0)
+			close(peer->d.rebuild_fd);
+	}
 	return -1;
 }
 
@@ -164,7 +175,7 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 
 	if (list_empty(&info->pipe_list)) {
 		info->data = xmalloc(sizeof(struct pipe_data));
-		if (info->data == NULL)
+		if (!info->data)
 			goto out;
 
 		info->data->dump_data = false;
@@ -175,7 +186,6 @@ static int dump_one_pipe(int lfd, struct fd_desc *d)
 	}
 
 	/* Now tmp is the first entry on pipe_list */
-
 	if (tmp->data && dump_one_pipe_data(lfd, tmp->data, d))
 		goto out;
 
