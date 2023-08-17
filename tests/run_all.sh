@@ -103,7 +103,7 @@ shift $((OPTIND-1))
 
 TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
-CRIU_SRC=$PSTREE_HOME/../../../
+CRIU_SRC=$PSTREE_HOME/criu
 TEST_CASES=`cd $TEST_SRC/static/; ls *.c | sed 's/\.c//g'; cd $TEST_SRC`
 OUTPATH="output"
 

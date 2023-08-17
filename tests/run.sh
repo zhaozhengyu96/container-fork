@@ -167,7 +167,7 @@ shift $((OPTIND-1))
 
 TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
-CRIU_SRC=$PSTREE_HOME/../../../
+CRIU_SRC=$PSTREE_HOME/criu/
 LOWDIR="/tmp/debian-rootfs"
 TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
