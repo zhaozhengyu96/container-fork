@@ -1,23 +1,15 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <linux/netlink.h>
-#include <linux/rtnetlink.h>
 #include <libnl3/netlink/msg.h>
 #include <unistd.h>
 #include <netinet/tcp.h>
 #include <sys/stat.h>
 #include <fcntl.h>
-#include <sys/un.h>
-#include <stdlib.h>
-#include <dlfcn.h>
-#include <libgen.h>
-#include <errno.h>
-#include <sched.h>
 
 
 #include "files.h"
 #include "libnetlink.h"
-#include "int.h"
 #include "unix_diag.h"
 #include "pr.h"   // for pr_info, pr_err, pr_debug
 #include "common/xmalloc.h"
@@ -28,7 +20,6 @@
 #include "common/bug.h"
 #include "sockets.h"
 #include "spy.h"
-
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "unix: "
@@ -46,22 +37,8 @@
  * as "external" and require the --ext-unix-sk option.
  */
 
-#define USK_EXTERN   (1 << 0)
-#define USK_SERVICE  (1 << 1)
-#define USK_CALLBACK (1 << 2)
-#define USK_INHERIT  (1 << 3)
-
-#define FAKE_INO 0
-
-static LIST_HEAD(unix_sockets);
-static LIST_HEAD(unix_ghost_addr);
-
-struct unix_sk_info;
-static int unlink_sk(struct unix_sk_info *ui);
 static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 			     struct unix_sk_info *ui, const struct fd_desc *p);
-
-#define SK_HASH_SIZE 32
 
 #ifndef SIOCUNIXFILE
 #define SIOCUNIXFILE (SIOCPROTOPRIVATE + 0) /* open a socket file with O_PATH */
@@ -83,7 +60,8 @@ static inline void close_safe(int *pfd)
 
 static void show_one_unix(char *act, const struct unix_sk_desc *sk)
 {
-	pr_debug("\t%s: ino %u peer_ino %u family %4d type %4d state %2d name %s\n", act, sk->sd.ino, sk->peer_ino,
+	pr_debug("\t%s: ino %u peer_ino %u family %4d type %4d state %2d name %s\n",
+		 act, sk->sd.ino, sk->peer_ino,
 		 sk->sd.family, sk->type, sk->state, sk->name ?: "null");
 }
 
@@ -225,10 +203,9 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 	char path[PATH_MAX];
 	char t[32];
 	int fd, ret;
-	int exit_code = -1;
 	struct stat st;
 
-	if (d->namelen == 0 || name[0] == '\0')
+	if (!d->namelen || !name[0])
 		return 0;
 
 	fd = ioctl(lfd, SIOCUNIXFILE);
@@ -266,10 +243,10 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 		pr_debug("Resolved socket relative name %s to %s/%s\n", name, ui->name_dir, name);
 	}
 
-	exit_code = 0;
+	ret = 0;
 out:
 	close(fd);
-	return exit_code;
+	return ret;
 }
 
 /*
@@ -309,7 +286,6 @@ skip:
 	return 1;
 }
 
-extern int sk_collect_one(unsigned ino, int family, struct socket_desc *d, struct ns_id *ns);
 static int unix_collect_one(const struct unix_diag_msg *m, struct nlattr **tb, struct ns_id *ns)
 {
 	struct unix_sk_desc *d;
@@ -321,10 +297,6 @@ static int unix_collect_one(const struct unix_diag_msg *m, struct nlattr **tb, s
 
 	d->type = m->udiag_type;
 	d->state = m->udiag_state;
-	INIT_LIST_HEAD(&d->list);
-
-	INIT_LIST_HEAD(&d->peer_list);
-	INIT_LIST_HEAD(&d->peer_node);
 	d->fd = -1;
 
 	if (tb[UNIX_DIAG_SHUTDOWN])
@@ -339,12 +311,11 @@ static int unix_collect_one(const struct unix_diag_msg *m, struct nlattr **tb, s
 		ret = unix_process_name(d, m, tb);
 		if (ret < 0)
 			goto err;
-		else if (ret == 1)
+		if (ret == 1)
 			goto skip;
 	}
 
 	sk_collect_one(m->udiag_ino, AF_UNIX, &d->sd, ns);
-	list_add_tail(&d->list, &unix_sockets);
 	show_one_unix("Collected", d);
 
 	return 0;
@@ -412,20 +383,23 @@ static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *ro
 {
 	int ret = 0;
 
+	if (!prev_cwd_fd || !root_fd)
+		return -1;
+
 	if (*root_fd >= 0) {
-		if (fchdir(*root_fd) || chroot("."))
+		if (fchdir(*root_fd) || chroot(".")) {
 			pr_perror("Can't revert root directory");
+			ret = -1;
+		}
 		close_safe(root_fd);
-		ret = -1;
 	}
-	if (prev_cwd_fd && *prev_cwd_fd >= 0) {
-		if (fchdir(*prev_cwd_fd))
+
+	if (*prev_cwd_fd >= 0) {
+		if (fchdir(*prev_cwd_fd)) {
 			pr_perror("Can't revert working dir");
-		else if (ui->name_dir)
-			pr_debug("Reverted working dir\n");
-		close(*prev_cwd_fd);
-		*prev_cwd_fd = -1;
-		ret = -1;
+			ret = -1;
+		}
+		close_safe(prev_cwd_fd);
 	}
 
 	return ret;
@@ -433,12 +407,6 @@ static int revert_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *ro
 
 static int prep_unix_sk_cwd(struct unix_sk_info *ui, int *prev_cwd_fd, int *prev_root_fd)
 {
-	static struct ns_id *root = NULL, *ns;
-	char t[32];
-	int ret;
-	char path[PATH_MAX];
-	struct stat st;
-
 	*prev_cwd_fd = open(".", O_RDONLY);
 	if (*prev_cwd_fd < 0) {
 		pr_perror("Can't open current dir");
@@ -486,7 +454,7 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
 
-	pr_info("\tConnect %d to %d\n", d->stat.st_ino, d->peer->stat.st_ino);
+	pr_debug("\tConnect %d to %d\n", d->stat.st_ino, d->peer->stat.st_ino);
 
 	if (peer->usk->deleted) {
 		len = snprintf(addr.sun_path, UNIX_PATH_MAX, "/proc/%d/fd/%d", getpid(), peer->uds_path_fd);
@@ -508,8 +476,7 @@ static int post_open_standalone(struct fd_desc *d, int fd)
 		goto err_revert_and_exit;
 	}
 
-	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
-	return 0;
+	return revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
 
 err_revert_and_exit:
 	revert_unix_sk_cwd(peer, &cwd_fd, &root_fd);
@@ -530,15 +497,13 @@ static int restore_file_perms(struct unix_sk_info *ui)
 	fname[ui->usk->namelen] = '\0';
 
 	if (fchownat(AT_FDCWD, fname, ui->usk->uid, ui->usk->gid, 0) < 0) {
-		int errno_cpy = errno;
 		pr_perror("Unable to change file owner and group");
-		return -errno_cpy;
+		return -1;
 	}
 
 	if (fchmodat(AT_FDCWD, fname, ui->usk->mode, 0) < 0) {
-		int errno_cpy = errno;
 		pr_perror("Unable to change file mode bits");
-		return -errno_cpy;
+		return -1;
 	}
 
 	return 0;
@@ -581,9 +546,10 @@ static int bind_on_deleted(int sk, struct fd_desc *d)
 		 * just move it aside for a while, we will move it back
 		 * once ghost socket is processed.
 		 */
-		if (unlinkat(AT_FDCWD, path_parked, 0) == 0)
+		if (!unlinkat(AT_FDCWD, path_parked, 0))
 			pr_debug("ghost: Unlinked stale socket id %#x ino %lu name %s\n", d->id, d->stat.st_ino,
 				 path_parked);
+
 		if (rename(ui->usk->name, path_parked)) {
 			pr_perror("ghost: Can't rename id %#x ino %lu addr %s -> %s", d->id, d->stat.st_ino, ui->usk->name,
 				  path_parked);
@@ -645,11 +611,11 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 
 	ui = container_of(d, struct unix_sk_info, d);
 
-	if (ui->usk->namelen == 0)
+	if (!ui->usk->namelen)
 		return 0;
-	if ((ui->usk->type != SOCK_DGRAM) && (ui->usk->state == TCP_ESTABLISHED)) {
+	if ((ui->usk->type != SOCK_DGRAM) && (ui->usk->state == TCP_ESTABLISHED))
 		return 0;
-	}
+
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
 	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
@@ -669,26 +635,24 @@ static int bind_unix_sk(int sk, struct fd_desc *d)
 		if (S_ISSOCK(statbuf.st_mode) && unlinkat(AT_FDCWD, ui->usk->name, 0))
 			return -1;
 	}
+
 	if (ui->usk->deleted) {
 		pr_debug("ghost: bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
 		ret = bind_on_deleted(sk, d);
 	} else {
 		pr_debug("bind id %#x ino %u addr %s\n", d->id, d->stat.st_ino, ui->usk->name);
 		ret = bind(sk, (struct sockaddr *)&addr, sizeof(addr.sun_family) + ui->usk->namelen);
-		if (ret == 0 && restore_file_perms(ui) == 0)
-			goto done;
+		if (!ret)
+			ret = restore_file_perms(ui);
 	}
-
-	if (ret == 0)
-		goto done;
 
 	if (ret < 0) {
 		pr_perror("Can't bind id %#x ino %u addr %s", d->id, d->stat.st_ino, ui->usk->name);
-		goto done;
+		revert_unix_sk_cwd(ui, &cwd_fd, &root_fd);
+		return -1;
 	}
-done:
-	revert_unix_sk_cwd(ui, &cwd_fd, &root_fd);
-	return ret;
+
+	return revert_unix_sk_cwd(ui, &cwd_fd, &root_fd);
 }
 
 static int open_unixsk_pair(struct fd_desc *d, int *new_fd)
@@ -763,7 +727,7 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 	}
 
 	if (ui->usk->state == TCP_LISTEN) {
-		pr_info("\tPutting %u into listen state\n", d->stat.st_ino);
+		pr_debug("\tPutting %u into listen state\n", d->stat.st_ino);
 		if (listen(sk, ui->usk->backlog) < 0) {
 			pr_perror("Can't make usk listen");
 			close(sk);
@@ -820,8 +784,6 @@ const struct fd_ops unix_fd_ops = {
 	.name = socket_d_name,
 };
 
-#define FD_HASH_SIZE 512
-extern struct hlist_head fd_desc_hash[];
 struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 {
 	struct unix_sk_desc *sk;
@@ -829,7 +791,7 @@ struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 	int i;
 
 	sk = (struct unix_sk_desc *)lookup_socket_ino(fd_desc->stat.st_ino);
-	if (sk == NULL)
+	if (!sk)
 		return NULL;
 
 	for (i = 0; i < FD_HASH_SIZE; i++) {
