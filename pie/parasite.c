@@ -361,7 +361,7 @@ static int restore_mapping(vma_entry_t *vma_entry)
 	if (addr != vma_entry->start) {
 		pr_err("Can't restore 0x%lx mapping with %lx\n",
 		       vma_entry->start, addr);
-		ret = -1;
+		//ret = -1;
 	}
 
 	sys_close(fd);

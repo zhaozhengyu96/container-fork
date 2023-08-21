@@ -163,7 +163,7 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid)
 	return args->child_pid;
 }
 
-static void resume_task(struct parasite_ctl *ctl)
+void resume_task(struct parasite_ctl *ctl)
 {
 	int state = COMPEL_TASK_ALIVE;
 	int pid = compel_get_rpid(ctl);

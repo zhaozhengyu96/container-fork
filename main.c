@@ -111,7 +111,34 @@ static void *init_one_task(void *arg)
 	 */
 	futex_wait_while(&ta->resume, 0);
 
+	resume_task(ctl_arr[ta->pid_idx]);
+
 	return NULL;
+}
+
+static void resume_template_task(void)
+{
+	int p, i;
+
+	/*
+	 * We cannot resume template tasks in parallel, like:
+	 *	for_each_pid_no_first(p, i) {
+	 *		futex_set_and_wake(&th_args[i].resume, 1);
+	 *	}
+	 *	for_each_pid_no_first(p, i) {
+	 *		pthread_join(per_task_th[i], NULL);
+	 *	}
+	 *
+	 * Because we only have one spy process for all the template processes,
+	 * this task is the parent of all tracees. This will mess up logic of
+	 * resume_task() if the template has multiple processes. Because
+	 * compel_stop_on_syscall() calls `wait4(-1, &status, __WALL, NULL)`
+	 * but only want to wait child tracee threads related to `ctl->rpid`.
+	 */
+	for_each_pid_no_first(p, i) {
+		futex_set_and_wake(&th_args[i].resume, 1);
+		pthread_join(per_task_th[i], NULL);
+	}
 }
 
 static void *dump_fd_thread(void *arg)
@@ -331,6 +358,8 @@ int main (int argc, char **argv)
 		do_fork(tpid, dst_ppid_arr[i]);
 		post_fork(dst_ppid_arr[i]);
 	}
+
+	resume_template_task();
 
 	logtime();
 	show_time_traces("total time", timestamp, index);
