@@ -6,14 +6,10 @@
 #include <sched.h>
 #include <netinet/in.h>
 
-#include "../../../soccr/soccr.h"
-#include "common/config.h"
-#include "common/list.h"
+#include "criu/soccr/soccr.h"
 #include "files.h"
 #include "sockets.h"
 #include "sk-inet.h"
-#include "common/xmalloc.h"
-#include "kerndat.h"
 #include "pr.h"
 
 #undef LOG_PREFIX
@@ -23,7 +19,7 @@ static int tcp_repair_established(int fd, struct inet_sk_desc *sk)
 {
 	struct libsoccr_sk *socr;
 
-	pr_info("\tTurning repair on for socket %x\n", sk->sd.ino);
+	pr_debug("\tTurning repair on for socket %x\n", sk->sd.ino);
 	socr = libsoccr_pause(fd);
 	if (!socr)
 		return -1;
@@ -97,11 +93,11 @@ int dump_one_tcp(int fd, struct inet_sk_desc *sk, struct sk_opts_entry *soe)
 		return -1;
 	}
 
-	if (sk->dst_port == 0)
+	if (!sk->dst_port)
 		return 0;
 
 	/* FIXME: only need to dump inner tcp connection */
-	pr_info("Dumping TCP connection\n");
+	pr_debug("Dumping TCP connection\n");
 
 	if (tcp_repair_established(fd, sk))
 		return -1;
@@ -121,12 +117,12 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 	union libsoccr_addr sa_src, sa_dst;
 	struct inet_sk_desc *isk = ii->isk;
 
-	pr_info("Restoring TCP connection id %x ino %x\n", ii->d.id, isk->sd.ino);
+	pr_debug("Restoring TCP connection id %x ino %x\n", ii->d.id, isk->sd.ino);
 
 	if (restore_sockaddr(&sa_src, isk->sd.family, isk->src_port, isk->src_addr, 0) < 0)
-		goto err_c;
+		return -1;
 	if (restore_sockaddr(&sa_dst, isk->sd.family, isk->dst_port, isk->dst_addr, 0) < 0)
-		goto err_c;
+		return -1;
 
 	libsoccr_set_addr(socr, 1, &sa_src, 0);
 	libsoccr_set_addr(socr, 0, &sa_dst, 0);
@@ -136,35 +132,31 @@ static int restore_tcp_conn_state(int sk, struct libsoccr_sk *socr, struct inet_
 	 * it is required to restore syn-sent sockets.
 	 */
 	if (restore_prepare_socket(sk))
-		goto err_c;
+		return -1;
 
 	if (libsoccr_restore(socr, &isk->data, sizeof(isk->data)))
-		goto err_c;
+		return -1;
 
 	if (isk->has_nodelay && isk->nodelay) {
 		aux = 1;
 		if (restore_opt(sk, SOL_TCP, TCP_NODELAY, &aux))
-			goto err_c;
+			return -1;
 	}
 
 	if (isk->has_cork && isk->cork) {
 		aux = 1;
 		if (restore_opt(sk, SOL_TCP, TCP_CORK, &aux))
-			goto err_c;
+			return -1;
 	}
 
 	return 0;
-
-err_c:
-err:
-	return -1;
 }
 
 int restore_one_tcp(int fd, struct inet_sk_info *ii)
 {
 	struct libsoccr_sk *sk;
 
-	pr_info("Restoring TCP connection\n");
+	pr_debug("Restoring TCP connection\n");
 
 	sk = libsoccr_pause(fd);
 	if (!sk)

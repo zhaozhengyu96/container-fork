@@ -33,6 +33,11 @@ extern int do_dump_opt(int sk, int level, int name, void *val, int len);
 extern int do_restore_opt(int sk, int level, int name, void *val, int len);
 #define restore_opt(s, l, n, f) do_restore_opt(s, l, n, f, sizeof(*f))
 
+extern const char *tcp_state_name(unsigned int state, char *nm, size_t size);
+extern const char *socket_type_name(unsigned int type, char *nm, size_t size);
+extern const char *socket_family_name(unsigned int family, char *nm, size_t size);
+extern const char *socket_proto_name(unsigned int proto, char *nm, size_t size);
+
 extern int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns);
 extern int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg);
 extern int get_local_ip(u32 *addr);

@@ -20,7 +20,7 @@
 #include "common/list.h"
 #include "common/bug.h"
 #include "common/err.h"
-#include "../../../soccr/soccr.h"
+#include "criu/soccr/soccr.h"
 #include "libnetlink.h"
 #include "inet_diag.h"
 #include "files.h"
@@ -36,21 +36,16 @@
 
 static HLIST_HEAD(inet_sk_list);
 
-extern const char *tcp_state_name(unsigned int state, char *nm, size_t size);
-extern const char *socket_type_name(unsigned int type, char *nm, size_t size);
-extern const char *socket_family_name(unsigned int family, char *nm, size_t size);
-extern const char *socket_proto_name(unsigned int proto, char *nm, size_t size);
-
 #define __tcp_state_name(state, a)      tcp_state_name(state, a, sizeof(a))
 #define __socket_type_name(type, a)     socket_type_name(type, a, sizeof(a))
 #define __socket_family_name(family, a) socket_family_name(family, a, sizeof(a))
 #define __socket_proto_name(proto, a)   socket_proto_name(proto, a, sizeof(a))
 
-#define __socket_info_helper(__h, __v)                \
-	({                                            \
-	 char *__nm = alloca(32);              \
-	 const char *__r = __h(__v, __nm, 32); \
-	 __r;                                  \
+#define __socket_info_helper(__h, __v)			\
+	({						\
+	char *__nm = alloca(32);			\
+	const char *__r = __h(__v, __nm, 32);		\
+	__r;						\
 	 })
 
 #define ___tcp_state_name(state)      __socket_info_helper(tcp_state_name, state)
@@ -62,9 +57,8 @@ static void show_one_inet(const char *act, const struct inet_sk_desc *sk)
 {
 	char src_addr[INET_ADDR_LEN] = "<unknown>";
 
-	if (inet_ntop(sk->sd.family, (void *)sk->src_addr, src_addr, INET_ADDR_LEN) == NULL) {
+	if (!inet_ntop(sk->sd.family, (void *)sk->src_addr, src_addr, INET_ADDR_LEN))
 		pr_perror("Failed to translate address");
-	}
 
 	pr_debug("\t%s: ino %#8x family %-10s type %-14s port %8d "
 		 "state %-16s src_addr %s\n",
@@ -128,12 +122,12 @@ static bool is_same_inet_addr(unsigned int family1, unsigned int *addr1,
 	if (family1 == family2)
 		return !memcmp(addr1, addr2, sizeof(u32) * 4);
 
-	if (inet_ntop(family1, (void *)addr1, ip1, INET_ADDR_LEN) == NULL) {
+	if (!inet_ntop(family1, (void *)addr1, ip1, INET_ADDR_LEN)) {
 		pr_perror("Failed to translate address");
 		return false;
 	}
 
-	if (inet_ntop(family2, (void *)addr2, ip2, INET_ADDR_LEN) == NULL) {
+	if (!inet_ntop(family2, (void *)addr2, ip2, INET_ADDR_LEN)) {
 		pr_perror("Failed to translate address");
 		return false;
 	}
@@ -169,7 +163,7 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
 			if (d->fd_type == FD_TYPES__INETSK) {
 				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-				if (p == NULL)
+				if (!p)
 					continue;
 
 				if (p->state == TCP_ESTABLISHED &&
@@ -188,7 +182,7 @@ struct fd_desc *find_inet_peer(struct fd_desc *d)
 	struct inet_sk_desc *sk;
 
 	sk = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-	if (sk == NULL)
+	if (!sk)
 		return NULL;
 
 	/* SOCK_RAW is not supported */
@@ -316,7 +310,7 @@ static int dump_tcp_uncon_shutdown(int lfd, struct inet_sk_desc *sk)
 
 	sk->shutdown = 0;
 
-	if ((pfd.revents & POLLHUP) == 0)
+	if (!(pfd.revents & POLLHUP))
 		return 0;
 
 	if (pfd.revents & POLLRDHUP)
@@ -446,7 +440,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 	struct inet_sk_info *ii;
 	struct ip_opts_entry *ipopts;
 	struct sk_opts_entry *skopts;
-	int ret = -1, err = -1, proto, aux, type;
+	int ret = -1, proto, aux, type;
 
 	ii = container_of(d, struct inet_sk_info, d);
 
@@ -456,8 +450,7 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 		return -1;
 	}
 
-	ret = do_dump_opt(lfd, SOL_SOCKET, SO_PROTOCOL, &proto, sizeof(proto));
-	if (ret)
+	if (do_dump_opt(lfd, SOL_SOCKET, SO_PROTOCOL, &proto, sizeof(proto)))
 		goto err;
 
 	if (do_dump_opt(lfd, SOL_SOCKET, SO_TYPE, &type, sizeof(type)))
@@ -508,15 +501,15 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 		char device[IFNAMSIZ];
 		socklen_t len = sizeof(device);
 
-		ret = dump_opt(lfd, SOL_IPV6, IPV6_V6ONLY, &val);
-		if (ret < 0)
+		if (dump_opt(lfd, SOL_IPV6, IPV6_V6ONLY, &val) < 0)
 			goto err;
 
 		sk->v6only = val ? true : false;
 		sk->has_v6only = true;
 
 		/* ifindex only matters on source ports for bind, so let's
-		 * find only that ifindex. */
+		 * find only that ifindex.
+		 */
 		if (sk->src_port && needs_scope_id(sk->src_addr)) {
 			if (getsockopt(lfd, SOL_SOCKET, SO_BINDTODEVICE, device, &len) < 0) {
 				pr_perror("can't get ifname");
@@ -540,24 +533,24 @@ static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
 	if (dump_socket_opts(lfd, skopts))
 		goto err;
 
-	pr_info("Dumping inet socket at %d\n", d->fd);
+	pr_debug("Dumping inet socket at %d\n", d->fd);
 	show_one_inet("Dumping", sk);
 
 	switch (proto) {
 	case IPPROTO_TCP:
-		err = dump_one_tcp(lfd, sk, skopts);
+		ret = dump_one_tcp(lfd, sk, skopts);
 		break;
 	case IPPROTO_UDP:
 	case IPPROTO_UDPLITE:
 		/* Fallthrough! */
 	default:
-		err = 0;
+		ret = 0;
 		break;
 	}
 
 err:
 	close(lfd);
-	return err;
+	return ret;
 }
 
 static int dump_one_inet_fd(int lfd, struct fd_desc *d)
@@ -630,15 +623,15 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 	outgoing = incoming = 0;
 
 	if (!memcmp(isk->src_addr, udat.tpid_addr_ip, sizeof(u32) * 4)) {
-		pr_info("Convert %s ", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
-		pr_info("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
+		pr_debug("Convert %s ", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
+		pr_debug("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
 		memcpy(isk->src_addr, udat.addr_ip, sizeof(u32) * 4);
 		outgoing  = 1;
 	}
 
 	if (!memcmp(isk->dst_addr, udat.tpid_addr_ip, sizeof(u32) * 4)) {
-		pr_info("Convert %s", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
-		pr_info("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
+		pr_debug("Convert %s", inet_ntoa(*(struct in_addr *)(udat.tpid_addr_ip)));
+		pr_debug("to %s\n", inet_ntoa(*(struct in_addr *)(udat.addr_ip)));
 		memcpy(isk->dst_addr, udat.addr_ip, sizeof(u32) * 4);
 		incoming = 1;
 	}
@@ -667,9 +660,8 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		goto err;
 
 	if (tcp_connection(isk) && !incoming && !outgoing) {
-		if (restore_one_tcp(sk, ii)) {
+		if (restore_one_tcp(sk, ii))
 			goto err;
-		}
 
 		BUG_ON(!d->peer);
 
@@ -723,12 +715,12 @@ done:
 		goto err;
 
 	if (switch_netns(udat.host_netns_fd))
-		return -1;
+		goto err;
 
 	*new_fd = sk;
 	d->rebuild_fd = sk;
 
-	return 1;
+	return 0;
 err:
 	switch_netns(udat.host_netns_fd);
 	close(sk);
