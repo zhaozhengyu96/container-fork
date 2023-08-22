@@ -15,6 +15,7 @@
 #include <sys/ioctl.h>
 #include <stdlib.h>
 #include <ftw.h>
+#include <poll.h>
 
 #include "pstree.h"
 #include "files.h"
@@ -137,6 +138,43 @@ parse_err:
 	return -1;
 }
 
+static char nybble(const char n)
+{
+	if (n >= '0' && n <= '9')
+		return n - '0';
+	else if (n >= 'A' && n <= 'F')
+		return n - ('A' - 10);
+	else if (n >= 'a' && n <= 'f')
+		return n - ('a' - 10);
+	return 0;
+}
+
+static int parse_fhandle_encoded(char *tok, struct fh_handle *fh)
+{
+	char *d = (char *)fh->handle;
+	char *orig = tok;
+	int i = 0;
+	int dis = 0;
+
+	memzero(d, pb_repeated_size(fh, handle));
+
+	while (*tok == ' ')
+		tok++;
+
+	while (*tok && *tok != ' ') {
+		if (i >= pb_repeated_size(fh, handle))
+			break;
+		d[i++] = (nybble(tok[0]) << 4) | nybble(tok[1]);
+		if (tok[1])
+			tok += 2;
+		else
+			break;
+	}
+
+	dis = tok - orig;
+	return dis;
+}
+
 int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 {
 	unsigned long long val;
@@ -244,6 +282,46 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 			fl->fd = fd;
 			fl->d = d;
 			list_add_tail(&fl->list, &file_lock_list);
+		}
+
+		if (fdinfo_field(buf, "inotify wd")) {
+			struct inotify_info *ie;
+			struct inotify_wd *ify;
+			struct fh_handle *fh;
+			int hoff, i, dis;
+
+			ie = container_of(d, struct inotify_info, d);
+			ify = xmalloc(sizeof(struct inotify_wd));
+			fh  = xmalloc(sizeof(struct fh_handle));
+
+			ify->f_handle = fh;
+			fh->n_handle = MIN_HANDLES;
+			fh->handle = xmalloc(MIN_HANDLES * sizeof(uint64_t));
+
+			ret = sscanf(buf,
+				     "inotify wd:%x ino:%lx sdev:%x "
+				     "mask:%x ignored_mask:%x "
+				     "fhandle-bytes:%x fhandle-type:%x "
+				     "f_handle: %n",
+				     &ify->wd, &ify->i_ino, &ify->s_dev, &ify->mask, &ify->ignored_mask,
+				     &ify->f_handle->bytes, &ify->f_handle->type, &hoff);
+			if (ret != 7)
+				return -1;
+
+			dis = parse_fhandle_encoded(buf + hoff, ify->f_handle);
+			ret = sscanf(buf + hoff + dis, " path:%s", ify->path);
+			if (ret != 1)
+				return -1;
+
+			pr_debug("inotify path: %s\n", ify->path);
+
+			i = ie->n_wd++;
+			if (xrealloc_safe(&ie->wd, ie->n_wd * sizeof(struct inotify_wd *)))
+				return -1;
+
+			ie->wd[i] = ify;
+
+			continue;
 		}
 	}
 
@@ -540,6 +618,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 			type = FD_TYPES__EVENTPOLL;
 		} else if (is_timerfd_link(link)) {
 			type = FD_TYPES__TIMERFD;
+		} else if (is_inotify_link(link)) {
+			type = FD_TYPES__INOTIFY;
 		} else {
 			pr_err("Unknow anon fd type, link=%s\n", link);
 			return -1;
@@ -602,6 +682,9 @@ struct fd_desc *alloc_fd_desc(int type)
 			break;
 		case FD_TYPES__TIMERFD:
 			ops = &timer_fd_ops;
+			break;
+		case FD_TYPES__INOTIFY:
+			ops = &inotify_fd_ops;
 			break;
 		default:
 			break;
@@ -864,4 +947,17 @@ int make_parent_dirs_if_need(int mntns_root, char *path)
 out:
 	*last_delim = '/';
 	return count;
+}
+
+int fd_has_data(int lfd)
+{
+	struct pollfd pfd = { lfd, POLLIN, 0 };
+	int ret;
+
+	ret = poll(&pfd, 1, 0);
+	if (ret < 0) {
+		pr_perror("poll() failed");
+	}
+
+	return ret;
 }

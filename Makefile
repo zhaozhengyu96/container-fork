@@ -30,6 +30,7 @@ OBJS 		:=		\
 		memory.o 	\
 		files-reg.o	\
 		timerfd.o	\
+		fsnotify.o	\
 		file-lock.o	\
 		kerndat.o	\
 		util.o

@@ -2,6 +2,13 @@
 #define __CR_KERNDAT_H__
 
 #include <sys/types.h>
+#include <stdbool.h>
+#include <sys/ioctl.h>
+
+#ifndef INOTIFY_IOC_SETNEXTWD
+typedef __signed__ int __s32;
+#define INOTIFY_IOC_SETNEXTWD _IOW('I', 0, __s32)
+#endif
 
 /*
  * kerndat stands for "kernel data" and is a collection
@@ -12,6 +19,7 @@ extern int kerndat_init(void);
 
 struct kerndat_s {
 	dev_t shmem_dev;
+	bool has_inotify_setnextwd;
 };
 
 extern struct kerndat_s kdat;

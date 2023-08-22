@@ -37,6 +37,9 @@
 #define DEVPTS_SUPER_MAGIC 0x1cd1
 #endif
 
+#define pb_repeated_size(__obj, __member) ((size_t)(sizeof(*(__obj)->__member) * (__obj)->n_##__member))
+#define MIN_HANDLES 16
+
 /* copy from criu/images/fdinfo.pb-c.h */
 enum fd_type {
 	FD_TYPES__UND = 0,
@@ -49,6 +52,7 @@ enum fd_type {
 	FD_TYPES__EVENTPOLL = 7,
 	FD_TYPES__MEMFD = 8,
 	FD_TYPES__TIMERFD = 9,
+	FD_TYPES__INOTIFY = 10,
 	/*
 	 * Any number above the real used. Not supported by pstree-fork!
 	 */
@@ -160,6 +164,36 @@ struct timerfd_info {
 	uint64_t insec;
 };
 
+struct fh_handle {
+        uint32_t bytes;
+        uint32_t type;
+        /*
+         * The minimum is fh_n_handle repetitions
+         */
+        size_t n_handle;
+        uint64_t *handle;
+        char *path;
+        bool has_mnt_id;
+        uint32_t mnt_id;
+};
+
+struct inotify_wd {
+        uint32_t id;
+        uint64_t i_ino;
+        uint32_t mask;
+        uint32_t ignored_mask;
+        uint32_t s_dev;
+        uint32_t wd;
+	struct fh_handle *f_handle;
+	char path[PATH_MAX];
+};
+
+struct inotify_info {
+        struct fd_desc d;
+        size_t n_wd;
+        struct inotify_wd **wd;
+};
+
 struct task_fs {
 	bool cwd_deleted;
 	bool root_deleted;
@@ -193,6 +227,7 @@ extern const struct fd_ops inet_fd_ops;
 extern const struct fd_ops memfd_fd_ops;
 extern const struct fd_ops reg_fd_ops;
 extern const struct fd_ops timer_fd_ops;
+extern const struct fd_ops inotify_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
@@ -229,6 +264,7 @@ extern int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count
 extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
 extern int make_parent_dirs_if_need(int mntns_root, char *path);
 extern void rm_parent_dirs(int mntns_root, char *path, int count);
+extern int fd_has_data(int lfd);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
@@ -251,6 +287,12 @@ static inline int is_eventpoll_link(char *link)
 static inline int is_timerfd_link(char *link)
 {
 	return is_anon_link_type(link, "[timerfd]");
+}
+
+/* Checks if file descriptor @lfd is inotify */
+static inline int is_inotify_link(char *link)
+{
+	return is_anon_link_type(link, "inotify");
 }
 
 static inline int is_memfd(dev_t dev)

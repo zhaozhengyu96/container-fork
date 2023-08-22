@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <errno.h>
+#include <sys/inotify.h>
 
 #include "kerndat.h"
 #include "pr.h"
@@ -44,12 +45,41 @@ static int kerndat_get_shmemdev(void)
 	return ret;
 }
 
+static int kerndat_has_inotify_setnextwd(void)
+{
+	int ret = 0;
+	int fd;
+
+	fd = inotify_init();
+	if (fd < 0) {
+		pr_perror("Can't create inotify");
+		return -1;
+	}
+
+	if (ioctl(fd, INOTIFY_IOC_SETNEXTWD, 0x10)) {
+		if (errno != ENOTTY) {
+			pr_perror("Can't call ioctl");
+			ret = -1;
+		}
+	} else {
+		kdat.has_inotify_setnextwd = true;
+	}
+
+	close(fd);
+	return ret;
+}
+
 int kerndat_init(void)
 {
-	int ret;
+	int ret = 0;
 
 	if (kerndat_get_shmemdev()) {
 		pr_err("kerndat_get_shmemdev failed when initializing kerndat.\n");
+		ret = -1;
+	}
+
+	if (!ret && kerndat_has_inotify_setnextwd()) {
+		pr_err("kerndat_has_inotify_setnextwd failed when initializing kerndat.\n");
 		ret = -1;
 	}
 
