@@ -96,7 +96,7 @@ static int eventpoll_open(struct fd_desc *d, int *new_fd)
 
 	d->rebuild_fd = tmp;
 	*new_fd = tmp;
-	return 1;
+	return 0;
 
 err_close:
 	close(tmp);
@@ -125,10 +125,11 @@ int flush_eventpoll_dinfo_queue(void)
 				.toff = e->off,
 			};
 			struct kid_elem *t = kid_lookup_epoll_tfd(&fd_tree, &ke, &slot);
+
 			if (!t) {
-				pr_debug("kid_lookup_epoll: no match pid %d efd %d tfd %d toff %u\n", d->pid,
-						d->fd, e->tfd, e->off);
-				exit(-1);
+				pr_debug("kid_lookup_epoll: no match pid %d efd %d tfd %d toff "
+					 "%u\n", d->pid, d->fd, e->tfd, e->off);
+				return -1;
 			}
 
 			pr_debug("kid_lookup_epoll: rbsearch match pid %d efd %d tfd %d toff %u -> %d\n", d->pid,
@@ -138,7 +139,7 @@ int flush_eventpoll_dinfo_queue(void)
 			if (t->pid != d->pid) {
 				pr_debug("kid_lookup_epoll: pid mismatch %d %d efd %d tfd %d toff %u\n", d->pid,
 					 t->pid, d->fd, e->tfd, e->off);
-				exit(-1);
+				return -1;
 			}
 
 			e->tfd = t->idx;
