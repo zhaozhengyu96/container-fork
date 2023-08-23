@@ -231,8 +231,12 @@ int parasite_trap_cmd(int cmd, void *args)
 {
 	return 0;
 }
+
 void parasite_cleanup(void)
 {
+	sys_close(host_root_fd);
+	sys_close(tmpl_mntns_root);
+	sys_close(tpid_ns);
 }
 
 /* replace dst_fd with src_fd */
@@ -635,7 +639,6 @@ static int clone_threads(capability_t *c)
 
 	/* clear drop capability */
 	sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
-	sys_close(tpid_ns);
 	return 0;
 }
 
@@ -683,8 +686,6 @@ static int fork_handle(struct fork_args *args)
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
 		sys_close(dst_pidns);
-		sys_close(host_root_fd);
-		sys_close(tmpl_mntns_root);
 
 		return RETURN_FROM_CHILD;
 	} else {

@@ -153,7 +153,6 @@ static noinline __used int noinline parasite_daemon(void *args)
 				__parasite_daemon_reply_ack(m.cmd, ret);
 				pr_debug("child: kick parent, and give back tsock\n");
 				futex_set_and_wake(&c->kick_parent, 1);
-				sys_close(tsock);
 				goto out;
 			}
 		}
