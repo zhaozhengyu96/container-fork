@@ -11,6 +11,7 @@
 #include <compel/plugins/std/syscall-codes-64.h>
 #include "pstree.h"
 #include "pr.h"
+#include "common/xmalloc.h"
 
 static struct hlist_head pid_hash[PID_HASH_SIZE];
 int nr_pids;
@@ -59,7 +60,7 @@ void dump_pids(void)
 			continue;
 
 		hlist_for_each_entry(p, &pid_hash[i], hash) {
-			printf("pid = %d, ppid = %d\n", p->pid, get_ppid(p->pid));
+			pr_debug("pid = %d, ppid = %d\n", p->pid, get_ppid(p->pid));
 		}
 	}
 }
@@ -81,8 +82,9 @@ static void find_children(struct pid_info *parent)
 
 	sprintf(path, "/proc/%d/task", pid);
 
-	if ((dir = opendir(path)) == NULL) {
-		pr_err("Open dir error...");
+	dir = opendir(path);
+	if (!dir) {
+		pr_err("Open dir error.");
 		exit(-1);
 	}
 
@@ -103,12 +105,12 @@ static void find_children(struct pid_info *parent)
 		while (fscanf(fp, "%d", &child_pid) != EOF) {
 			if (nr == 0) {
 				capacity = batch;
-				array = malloc(capacity * sizeof(int));
+				array = xmalloc(capacity * sizeof(int));
 			} else if (nr == capacity) {
 				capacity += batch;
 				tmp = realloc(array, capacity * sizeof(int));
 				if (!tmp) {
-					free(array);
+					xfree(array);
 					closedir(dir);
 					exit(-1);
 				}
@@ -157,12 +159,12 @@ static void find_threads(struct pid_info *self)
 
 		if (nr == 0) {
 			capacity = batch;
-			array = malloc(capacity * sizeof(int));
+			array = xmalloc(capacity * sizeof(int));
 		} else if (nr == capacity) {
 			capacity += batch;
 			tmp = realloc(array, capacity * sizeof(int));
 			if (!tmp) {
-				free(array);
+				xfree(array);
 				closedir(dir);
 				exit(-1);
 			}
@@ -235,7 +237,7 @@ static void collect_pstree(int pid, int ppid)
 	struct pid_info *p;
 	int i;
 
-	p = malloc(sizeof(*p));
+	p = xmalloc(sizeof(*p));
 	p->initialized = 0;
 	p->pid = pid;
 	p->ppid = ppid;
@@ -265,7 +267,11 @@ static void build_pid_array(int pid)
 	int last = 0;
 	int idx;
 
-	pid_array = malloc(nr_pids * sizeof(int));
+	pid_array = xmalloc(nr_pids * sizeof(int));
+	if (!pid_array) {
+		pr_err("malloc pid_array failed.");
+		return;
+	}
 
 	p = get_pid_info(pid);
 	if (!p)

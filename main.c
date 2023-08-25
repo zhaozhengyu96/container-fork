@@ -17,6 +17,7 @@
 #include "util.h"
 #include "pr.h"
 #include "files.h"
+#include "common/xmalloc.h"
 
 /*
  * Command line options (see usage()).
@@ -81,19 +82,21 @@ static int parse_pid_file(const char *fname)
 		pid = atoi(buf);
 		if (pid <= 0) {
 			pr_err("Invalid pid value: pid = %s\n", buf);
-			return -1;
+			goto err;
 		}
 
 		if (nr_used > 512) {
 			pr_err("Too may dst_ppids\n");
-			return -1;
+			goto err;
 		}
 
 		dst_ppid_arr[nr_used++] = pid;
 	}
 
-	fclose(f);
 	return 0;
+err:
+	fclose(f);
+	return -1;
 }
 
 static void *init_one_task(void *arg)
@@ -151,9 +154,15 @@ static void *dump_fd_thread(void *arg)
 			if (parse_fdinfo(d->pid, d->fd, d)) {
 				pr_err("pid=%d get fd=%d fdinfo failed\n", d->pid, d->fd);
 				continue;
+				/*FIXME: return if fail.*/
 			}
 			if (d->ops)
-				d->ops->dump(-1, d);
+				if (d->ops->dump(-1, d)) {
+					pr_err("id = %d type = %d dump failed.\n",
+					       d->id, d->fd_type);
+					// return NULL;
+				}
+
 		}
 	}
 }
@@ -164,11 +173,15 @@ static void *init_fdtree_thread(void *arg)
 	futex_t *sk_collected = arg;
 	enum fd_type type;
 
-	fdtree_init();
+	if (fdtree_init()) {
+		pr_err("fdtree_init failed.\n");
+		// exit(-1);
+	}
 
 	for (type = 0; type < FD_TYPES__MAX; type++) {
 		if (!is_socket_type(type))
 			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
+			/*FIXME: check thread's return value, exit if fail.*/
 	}
 
 	/* dump sockets */
@@ -176,12 +189,17 @@ static void *init_fdtree_thread(void *arg)
 	for (type = 0; type < FD_TYPES__MAX; type++) {
 		if (is_socket_type(type))
 			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
+			/*FIXME: check thread's return value, exit if fail.*/
 	}
 
 	for (type = 0; type < FD_TYPES__MAX; type++)
 		pthread_join(th[type], NULL);
 
-	flush_eventpoll_dinfo_queue();
+	if (flush_eventpoll_dinfo_queue()) {
+		pr_err("flush eventpoll dinfo failed.\n");
+		return NULL;
+	}
+
 	return NULL;
 }
 
@@ -189,15 +207,50 @@ static void *collect_sockets_thread(void *arg)
 {
 	futex_t *sk_collected = arg;
 
-	collect_sockets();
+	if (collect_sockets())
+		exit(-1);
 	futex_set_and_wake(sk_collected, 1);
 	return NULL;
 }
 
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
-	printf("\tLC%u: ", lvl);
+	pr_info("\tLC%u: ", lvl);
 	vprintf(fmt, parms);
+}
+
+static int init_memory(void)
+{
+	vml_array = xmalloc(sizeof(struct vm_area_list) * nr_pids);
+	if (!vml_array)
+		return -1;
+
+	ctl_arr = xmalloc(sizeof(void *) * nr_pids);
+	if(!ctl_arr)
+		goto err_ctl_arr;
+
+	fs_array = xmalloc(nr_pids * sizeof(struct task_fs));
+	if(!fs_array)
+		goto err_fs_array;
+
+	per_task_th = xmalloc(sizeof(*per_task_th) * nr_pids);
+	if (!per_task_th)
+		goto err_per_task_th;
+
+	th_args = xmalloc(sizeof(*th_args) * nr_pids);
+	if (!th_args)
+		goto err_th_args;
+
+	return 0;
+err_th_args:
+	xfree(per_task_th);
+err_per_task_th:
+	xfree(fs_array);
+err_fs_array:
+	xfree(ctl_arr);
+err_ctl_arr:
+	xfree(vml_array);
+	return -1;
 }
 
 static void init_in_parallel(int src_nspid)
@@ -207,25 +260,10 @@ static void init_in_parallel(int src_nspid)
 	pthread_t socket_th;
 	futex_t sk_collected;
 
-	vml_array = malloc(sizeof(struct vm_area_list) * nr_pids);
-	if (!vml_array)
+	if (init_memory()) {
+		pr_err("init memory failed.\n");
 		return;
-
-	ctl_arr = malloc(sizeof(void *) * nr_pids);
-	if(!ctl_arr)
-		return;
-
-	fs_array = malloc(nr_pids * sizeof(struct task_fs));
-	if(!fs_array)
-		return;
-
-	per_task_th = malloc(sizeof(*per_task_th) * nr_pids);
-	if (!per_task_th)
-		return;
-
-	th_args = malloc(sizeof(*th_args) * nr_pids);
-	if (!th_args)
-		return;
+	}
 
 #ifndef PERF_TEST
 	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
@@ -237,15 +275,19 @@ static void init_in_parallel(int src_nspid)
 	futex_init(&sk_collected);
 	pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected);
 	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected);
+
+	/* Fail before infection, exit directly. */
 	for_each_pid_no_first(p, i) {
 		th_args[i].tpid = p;
 		th_args[i].pid_idx = i;
 		th_args[i].src_nspid = src_nspid;
 		futex_init(&th_args[i].stop);
 		futex_init(&th_args[i].resume);
+		/* If the infection itself fails, the infection_one_task will exit */
 		pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i]);
 	}
 
+	/* Fail after infection, resume template process before exit. */
 	pthread_join(socket_th, NULL);
 	pthread_join(fdtree_th, NULL);
 	for_each_pid_no_first(p, i) {
@@ -260,22 +302,29 @@ static void init_in_parallel(int src_nspid)
 /*
  * Do any common initialize work
  */
-static void pre_fork(int tpid)
+static int pre_fork(int tpid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
 
 	logtime();
 	expand_fdtable();
-	kerndat_init();
+	if (kerndat_init()) {
+		pr_err("kerndat_init failed.\n");
+		return -1;
+	}
 	init_tpid_data(tpid);
 	init_pstree(tpid);
 	init_in_parallel(tpid);
 	cleanup_injected_fd();
-	parse_anon_shmems();
-
+	if (parse_anon_shmems()) {
+		pr_err("parse_anon_shmems failed.\n");
+		return -1;
+	}
 	logtime();
 	show_time_traces("pre_fork", timestamp, index);
+
+	return 0;
 }
 
 int main (int argc, char **argv)
@@ -351,11 +400,19 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	pre_fork(tpid);
+	if (pre_fork(tpid)) {
+		pr_err("pre_fork failed.\n");
+		//resume_template_task();
+		//exit(-1);
+	}
 
 	for (i = 0; i < nr_used; i++) {
 		pr_debug("\npstree_fork iterate: %d\n\n", i);
-		do_fork(tpid, dst_ppid_arr[i]);
+		if (do_fork(tpid, dst_ppid_arr[i])) {
+			pr_err("do_fork failed.\n");
+			//resume_template_task();
+			//exit(-1);
+		}
 		post_fork(dst_ppid_arr[i]);
 	}
 

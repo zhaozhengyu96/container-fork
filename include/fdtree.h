@@ -45,7 +45,7 @@ struct kid_elem {
 
 extern struct kid_tree fd_tree;
 extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot);
-extern void fdtree_init(void);
+extern int fdtree_init(void);
 extern void cleanup_injected_fd(void);
 extern int fd_tree_join(pid_t pid, int fd, int pid_idx);
 extern void fd_tree_remove(pid_t pid, int fd);

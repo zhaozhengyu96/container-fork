@@ -21,6 +21,7 @@
 #include "files.h"
 #include "spy.h"
 #include "int.h"
+#include "common/xmalloc.h"
 
 struct vm_area_list *vml_array;
 
@@ -151,9 +152,11 @@ static int vma_get_mapfile_flags(struct vma_area *vma, DIR *mfd, char *path)
 
 static int vma_stat(struct vma_area *vma, int fd)
 {
-	vma->vmst = malloc(sizeof(struct stat));
-	if (!vma->vmst)
+	vma->vmst = xmalloc(sizeof(struct stat));
+	if (!vma->vmst) {
+		pr_err("malloc vmst failed.");
 		return -1;
+	}
 
 	if (fstat(fd, vma->vmst) < 0) {
 		pr_perror("Failed fstat on map 0x%lx", vma->e.start);
@@ -329,7 +332,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		int num, path_off;
 		bool eof;
 
-		if (fgets(str, STR_SIZE, f) == NULL) {
+		if (!fgets(str, STR_SIZE, f)) {
 			if (!feof(f))
 				goto err;
 
@@ -364,7 +367,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 				list_add_tail(&vma_area->list, &vm_area_list->h);
 				vm_area_list->nr++;
 			} else
-				free(vma_area);
+				xfree(vma_area);
 		}
 
 		if (eof)
@@ -507,7 +510,6 @@ int open_mappings(int pid_idx)
 int collect_mappings(int tpid, int pid_idx)
 {
 	int ret;
-
 
 	INIT_LIST_HEAD(&vml_array[pid_idx].h);
 	vml_array[pid_idx].nr = 0;

@@ -63,7 +63,7 @@ struct file_lock {
 extern struct list_head file_lock_list;
 
 extern struct file_lock *alloc_file_lock(void);
-extern void restore_file_locks(void);
+extern int restore_file_locks(void);
 extern int parse_file_lock_buf(char *buf, struct file_lock *fl, bool is_blocked);
 
 #endif /* __FILE_LOCK_H__ */

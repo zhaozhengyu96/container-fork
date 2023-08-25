@@ -136,7 +136,7 @@ static int dump_bound_dev(int sk, struct sk_opts_entry *soe)
 		return 0;
 
 	soe->so_bound_dev = xmalloc(len);
-	if (soe->so_bound_dev == NULL)
+	if (!soe->so_bound_dev)
 		return -1;
 	strcpy(soe->so_bound_dev, dev);
 	return 0;

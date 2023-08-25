@@ -22,7 +22,9 @@
 #include "files.h"
 #include "spy.h"
 #include "common/bug.h"
-#include "../../../soccr/soccr.h"
+#include "common/compiler.h"
+#include "criu/soccr/soccr.h"
+#include "common/xmalloc.h"
 #include "file-lock.h"
 #include "util.h"
 
@@ -169,7 +171,7 @@ void resume_task(struct parasite_ctl *ctl)
 	int pid = compel_get_rpid(ctl);
 
 	if (compel_cure(ctl)) {
-		printf("Can't cure victim %d\n", pid);
+		pr_err("Can't cure victim %d\n", pid);
 		return;
 	}
 
@@ -203,13 +205,17 @@ static void finish_fork(int dst_ppid)
 	pthread_t *th;
 	struct thread_arg *args;
 
-	th = malloc(sizeof(*th) * nr_pids);
-	if (!th)
+	th = xmalloc(sizeof(*th) * nr_pids);
+	if (!th) {
+		pr_err("malloc th failed.\n");
 		return;
+	}
 
-	args = malloc(sizeof(*args) * nr_pids);
-	if (!args)
-		return;
+	args = xmalloc(sizeof(*args) * nr_pids);
+	if (!args) {
+		pr_err("malloc args failed.\n");
+		goto err_args;
+	}
 
 	parse_capability(dst_ppid, &c);
 
@@ -224,6 +230,10 @@ static void finish_fork(int dst_ppid)
 		pthread_join(th[i], NULL);
 		pr_debug("finish_fork thread %d finished\n", i);
 	}
+
+	xfree(args);
+err_args:
+	xfree(th);
 }
 
 static void alarm_handler(int signo)
@@ -315,7 +325,11 @@ static int replace_fds(int pid_idx)
 
 	args = compel_parasite_args(ctl_arr[i], struct replace_args);
 	args->nr_fds = 0;
-	fd_arr = malloc(sizeof(int) + udat.nr_fds[i] * sizeof(int));
+	fd_arr = xmalloc(sizeof(int) + udat.nr_fds[i] * sizeof(int));
+	if (!fd_arr) {
+		pr_err("malloc fd_arr failed.\n");
+		return -1;
+	}
 	fd_arr->nr_fds = 0;
 
 	for_each_fd_desc(d) {
@@ -332,6 +346,7 @@ static int replace_fds(int pid_idx)
 	ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 	if (ret) {
 		pr_err("Parasite failed to replace descriptors\n");
+		xfree(fd_arr);
 		return ret;
 	}
 
@@ -342,6 +357,7 @@ static int replace_fds(int pid_idx)
 
 	ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 
+	xfree(fd_arr);
 	return 0;
 }
 
@@ -386,7 +402,7 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_list args;
 
 	va_start(args, fmt);
-	printf("\tSOCCR%u: ", lvl);
+	pr_debug("\tSOCCR%u: ", lvl);
 	vprintf(fmt, args);
 	va_end(args);
 }
@@ -504,7 +520,10 @@ static void *do_fork_thread(void *arg)
 	init_template_process(p, i, ta->src_nspid);
 	fork_one_process(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);
-	replace_fds(i);
+	if (replace_fds(i)) {
+		pr_err("replace_fds failed.");
+		return NULL;
+	}
 	fix_mappings(i);
 	fix_file_lock(i);
 	epoll_restore_tfd(i);
@@ -518,13 +537,16 @@ static void fork_in_parallel(int src_nspid, int dst_nspid)
 	pthread_t *th;
 	struct thread_arg *args;
 
-	th = malloc(sizeof(*th) * nr_pids);
-	if (!th)
+	th = xmalloc(sizeof(*th) * nr_pids);
+	if (!th) {
+		pr_err("malloc th failed.\n");
 		return;
-
-	args = malloc(sizeof(*args) * nr_pids);
-	if (!args)
-		return;
+	}
+	args = xmalloc(sizeof(*args) * nr_pids);
+	if (!args) {
+		pr_err("malloc args failed.\n");
+		goto err_args;
+	}
 
 	for_each_pid_no_first(p, i) {
 		args[i].tpid = p;
@@ -538,6 +560,10 @@ static void fork_in_parallel(int src_nspid, int dst_nspid)
 		pthread_join(th[i], NULL);
 		pr_debug("fork thread %d finished\n", i);
 	}
+
+	xfree(args);
+err_args:
+	xfree(th);
 }
 
 int do_fork(int tpid, int dst_ppid)
@@ -556,7 +582,10 @@ int do_fork(int tpid, int dst_ppid)
 	libsoccr_set_log(10, print_soccr_vmsg);
 #endif
 	copy_tmpfs();
-	rebuild_fds();
+	if (rebuild_fds()) {
+		pr_err("rebuild fds failed.\n");
+		return -1;
+	}
 	fork_in_parallel(tpid, dst_ppid);
 	reparent();
 	close_rebuild_fds();

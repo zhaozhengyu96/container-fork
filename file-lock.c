@@ -141,13 +141,13 @@ static int restore_file_lock(struct file_lock *fl)
 
 	if (fl->flag & (FL_POSIX | FL_FLOCK)) {
 		/* fl_posix and fl_flock type will be addressed in parasite */
-		pr_info("FILE_LOCK: find flock or posix lock\n");
+		pr_debug("FILE_LOCK: find flock or posix lock\n");
 	} else if (fl->flag & FL_OFD) {
 		struct flock flk = {
 			.l_whence = SEEK_SET, .l_start = fl->start, .l_len = fl->len, .l_pid = 0, .l_type = fl->type
 		};
 
-		pr_info("(ofd)flag: %d, type: %d, pid: %d, fd: %d, "
+		pr_debug("(ofd)flag: %d, type: %d, pid: %d, fd: %d, "
 			"start: %8llx, len: %8x \n",
 			fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
 
@@ -157,7 +157,7 @@ static int restore_file_lock(struct file_lock *fl)
 			goto err;
 		}
 	} else if (fl->flag & FL_LEASE) {
-		pr_info("(lease)flag: %d, type: %d, pid: %d, fd: %d, "
+		pr_debug("(lease)flag: %d, type: %d, pid: %d, fd: %d, "
 			"start: %8llx, len: %8x \n",
 			fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
 		ret = restore_file_lease(fl);
@@ -173,7 +173,7 @@ err:
 	return ret;
 }
 
-void restore_file_locks(void)
+int restore_file_locks(void)
 {
 	struct file_lock *fl;
 
@@ -181,7 +181,11 @@ void restore_file_locks(void)
 		if (fl->d->rebuild_fd < 0)
 			continue;
 
-		if( restore_file_lock(fl))
-			pr_err("restore_file_lock failed\n");
+		if (restore_file_lock(fl)) {
+			pr_err("restore_file_lock failed.\n");
+			return -1;
+		}
 	}
+
+	return 0;
 }

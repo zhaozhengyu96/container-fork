@@ -15,8 +15,7 @@
 #include <fcntl.h>
 
 #include "common/compiler.h"
-//#include "log.h"
-#include "pr.h" // for pr_info, pr_err, pr_debug needed by xmalloc.h
+#include "pr.h"
 #include "common/xmalloc.h"
 #include "common/bug.h"
 #include "rbtree.h"
@@ -410,14 +409,22 @@ static void fdtree_dump(void)
 static inline void fdtree_dump(void) {}
 #endif
 
-void fdtree_init(void)
+int fdtree_init(void)
 {
 	int p;
 	int i;
 
 	udat.nr_fds = xmalloc(nr_pids * sizeof(int));
+	if (!udat.nr_fds) {
+		pr_err("malloc udat.nr_fds failed.\n");
+		return -1;
+	}
 	for_each_pid_no_first(p, i) {
-		build_fdtree(p, i);
+		if (build_fdtree(p, i)) {
+			pr_err("build_fdtree failed.\n");
+			return -1;
+		}
+
 	}
 
 	fdtree_dump();
@@ -437,3 +444,4 @@ void cleanup_injected_fd(void)
 		fd_tree_remove(p, logfd);
 	}
 }
+

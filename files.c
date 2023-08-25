@@ -85,13 +85,13 @@ int dump_fdlink(struct fd_desc *d)
 {
 	struct fd_link *link;
 
-	link = malloc(sizeof(*link));
+	link = xmalloc(sizeof(*link));
 	if (!link) {
 		return -1;
 	}
 
 	if (fill_fdlink(d, link)) {
-		free(link);
+		xfree(link);
 		return -1;
 	}
 
@@ -216,7 +216,7 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 			struct tfd_entry *e;
 
 			info = container_of(d, struct eventpoll_info, d);
-			if (info->capacity == 0 || info->nr_tfd == info->capacity) {
+			if (!info->capacity || info->nr_tfd == info->capacity) {
 				info->capacity += 16;
 				xrealloc_safe(&info->e, info->capacity * sizeof(struct tfd_entry));
 			}
@@ -430,8 +430,8 @@ int mkdirs_at(int fd, char *path)
 	for (; (len - 1) && path[len - 1] != '/'; len--);
 
 	/* create dir recursively */
-	dir = (char *)malloc(len + 1);
-	BUG_ON(dir == NULL);
+	dir = (char *)xmalloc(len + 1);
+	BUG_ON(!dir);
 
 	for (i = 2; i <= len; i++) {
 		if (path[i] == '/') {
@@ -439,14 +439,13 @@ int mkdirs_at(int fd, char *path)
 			dir[i] = '\0';
 			if (mkdirat(fd, dir, S_IRWXUGO) && errno != EEXIST) {
 				pr_perror("mkdirat %s failed", dir);
-				free(dir);
+				xfree(dir);
 				return -1;
 			}
 		}
 	}
 
-	free(dir);
-
+	xfree(dir);
 	return 0;
 }
 
@@ -466,7 +465,7 @@ int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
 	fd_type = get_fd_type(s, fd_path, fsbuf.f_type, pid, fd);
 	if (fd_type < 0) {
 		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
-		//return -1;
+		return -1;
 	}
 
 	/* allocate memory based on fd type */
@@ -506,16 +505,32 @@ int rebuild_fds(void)
 {
 	struct fd_desc *d;
 	int new_fd;
+	int ret;
 
 	for_each_fd_desc(d) {
 		/* fd may be rebuilt by peer */
-		if (d->rebuild_fd < 0 && d->ops)
-			d->ops->open(d, &new_fd);
+		if (d->rebuild_fd < 0 && d->ops) {
+			ret = d->ops->open(d, &new_fd);
+			if (ret < 0) {
+				pr_err("rebuild fd %d open failed.\n", d->fd);
+				// return -1;
+			}
+		}
 	}
 
-	post_open_inet_sk();
-	apply_memfd_seals();
-	restore_file_locks();
+	if (post_open_inet_sk()) {
+		pr_err("post open inet_sk failed.\n");
+		return -1;
+	}
+	if (apply_memfd_seals()) {
+		pr_err("apply_memfd_seals failed.\n");
+		return -1;
+	}
+	if (restore_file_locks()) {
+		pr_err("restore_file_locks failed.\n");
+		return -1;
+	}
+
 	return 0;
 }
 
@@ -644,6 +659,11 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		} else {
 			type = FD_TYPES__FIFO;
 		}
+	}
+
+	if (S_ISCHR(stat->st_mode) || S_ISBLK(stat->st_mode)) {
+		pr_warn("WARN: chrdev or blkdev is not supported now\n");
+		type = FD_TYPES__UND;
 	}
 
 	return type;

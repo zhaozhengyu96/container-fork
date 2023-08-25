@@ -99,6 +99,9 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 
 	if (!file_exist || strip_deleted(rpath, link->len)) {
 		pr_err("path=%s deleted, but hard link is not zero\n", rpath);
+		/* FIXME: The file may not be inside the container.
+		 * See run_all.sh "./run.sh -s $case > $log 2>&1"
+		 */
 		return -1;
 	}
 
