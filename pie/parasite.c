@@ -645,12 +645,8 @@ static int clone_threads(capability_t *c)
 static int fork_handle(struct fork_args *args)
 {
 	int pid;
-	int dst_nspid;
-	int dst_pidns;
-	char path[32];
 
 	futex_set(&args->notify, 0);
-	dst_nspid = args->dst_nspid;
 
 	/*
 	 * FIXME: handle different BACKWARDS
@@ -660,32 +656,9 @@ static int fork_handle(struct fork_args *args)
 	 */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 	if (!pid) {
-		attach_cgroups(dst_nspid);
-		join_namespaces(dst_nspid);
-
-		std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
-		dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
-		if (dst_pidns < 0) {
-			pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
-			return -1;
-		}
-
-		/*
-		 * Reparent to init process firstly, so we don't need to worry
-		 * about whether target parent process are created or not. Note
-		 * that, reparent operation also changes the pid value and pid
-		 * namespace of current task.
-		 */
-		sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0);
-		update_fs();
-
-		if (inherit_misc_state())
-			return -1;
-
 		/* set child pid */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
-		sys_close(dst_pidns);
 
 		return RETURN_FROM_CHILD;
 	} else {
@@ -693,6 +666,40 @@ static int fork_handle(struct fork_args *args)
 		futex_wait_while(&args->notify, 0);
 		pr_debug("get child pid = %d\n", args->child_pid);
 	}
+
+	return 0;
+}
+
+static int attach_handle(struct attach_args *args)
+{
+	int dst_nspid;
+	int dst_pidns;
+	char path[32];
+
+	dst_nspid = args->dst_nspid;
+	attach_cgroups(dst_nspid);
+	join_namespaces(dst_nspid);
+
+	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
+	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
+	if (dst_pidns < 0) {
+		pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
+		return -1;
+	}
+
+	/*
+	 * Reparent to init process firstly, so we don't need to worry
+	 * about whether target parent process are created or not. Note
+	 * that, reparent operation also changes the pid value and pid
+	 * namespace of current task.
+	 */
+	sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0);
+	update_fs();
+
+	if (inherit_misc_state())
+		return -1;
+
+	sys_close(dst_pidns);
 
 	return 0;
 }
@@ -735,6 +742,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_FORK:
 			ret = fork_handle(args);
+			break;
+		case PARASITE_CMD_ATTACH:
+			ret = attach_handle(args);
 			break;
 		case PARASITE_CMD_REPLACE_FDS:
 			ret = replace_fd_handle(args);

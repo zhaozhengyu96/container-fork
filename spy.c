@@ -152,17 +152,28 @@ static int init_template_process(int pid, int pid_idx, int src_nspid)
 	return 0;
 }
 
-static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid)
+static int fork_one_process(struct parasite_ctl *ctl)
 {
 	struct fork_args *args;
 
 	args = compel_parasite_args(ctl, *args);
-	args->dst_nspid = dst_nspid;
-
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
 
 	return args->child_pid;
+}
+
+static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
+{
+	struct attach_args *args;
+
+	args = compel_parasite_args(ctl, *args);
+	args->dst_nspid = dst_nspid;
+
+	if (compel_rpc_call_sync(PARASITE_CMD_ATTACH, ctl))
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_ATTACH);
+
+	return 0;
 }
 
 void resume_task(struct parasite_ctl *ctl)
@@ -518,7 +529,8 @@ static void *do_fork_thread(void *arg)
 	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
 	init_template_process(p, i, ta->src_nspid);
-	fork_one_process(ctl_arr[i], ta->dst_nspid);
+	fork_one_process(ctl_arr[i]);
+	attach_container(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	if (replace_fds(i)) {
 		pr_err("replace_fds failed.");
