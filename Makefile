@@ -31,6 +31,7 @@ OBJS 		:=		\
 		files-reg.o	\
 		timerfd.o	\
 		fsnotify.o	\
+		signalfd.o	\
 		file-lock.o	\
 		kerndat.o	\
 		util.o

@@ -52,6 +52,7 @@ enum fd_type {
 	FD_TYPES__MEMFD = 8,
 	FD_TYPES__TIMERFD = 9,
 	FD_TYPES__INOTIFY = 10,
+	FD_TYPES__SIGNALFD = 11,
 	/*
 	 * Any number above the real used. Not supported by pstree-fork!
 	 */
@@ -163,6 +164,12 @@ struct timerfd_info {
 	uint64_t insec;
 };
 
+struct signalfd_info {
+	struct fd_desc d;
+	uint64_t sigmask;
+	int signum;
+};
+
 struct fh_handle {
         uint32_t bytes;
         uint32_t type;
@@ -227,6 +234,7 @@ extern const struct fd_ops memfd_fd_ops;
 extern const struct fd_ops reg_fd_ops;
 extern const struct fd_ops timer_fd_ops;
 extern const struct fd_ops inotify_fd_ops;
+extern const struct fd_ops signal_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
@@ -286,6 +294,11 @@ static inline int is_eventpoll_link(char *link)
 static inline int is_timerfd_link(char *link)
 {
 	return is_anon_link_type(link, "[timerfd]");
+}
+
+static inline int is_signalfd_link(char *link)
+{
+	return is_anon_link_type(link, "[signalfd]");
 }
 
 /* Checks if file descriptor @lfd is inotify */
