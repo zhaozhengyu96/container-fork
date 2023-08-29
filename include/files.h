@@ -1,7 +1,6 @@
 #ifndef __CR_FILES_H__
 #define __CR_FILES_H__
 
-#include <compel/plugins/std/syscall-codes-64.h>
 #include <sys/stat.h>
 #include <stdio.h>
 

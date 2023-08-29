@@ -17,6 +17,7 @@
 #include <ftw.h>
 #include <poll.h>
 
+#include "syscall.h"
 #include "pstree.h"
 #include "files.h"
 #include "common/list.h"

@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <limits.h>
 
-#include <compel/plugins/std/syscall-codes-64.h>
+#include "syscall.h"
 #include "pstree.h"
 #include "pr.h"
 #include "common/xmalloc.h"
