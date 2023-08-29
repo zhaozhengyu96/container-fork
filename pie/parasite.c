@@ -116,7 +116,6 @@ static int init_handle(struct init_args *args)
 {
 	int fds[2];
 	char path[32];
-	common_t *c = &args->common;
 	int ret;
 
 	if (initialized)
@@ -133,8 +132,6 @@ static int init_handle(struct init_args *args)
 	tmpl_mntns_root = fds[1];
 
 	/* init common args area */
-	futex_set(&c->kick_parent, 0);
-	futex_set(&c->kick_child, 0);
 	memcpy(tmpl_cwd, args->cwd, FS_MAX_LEN);
 	memcpy(tmpl_root, args->root, FS_MAX_LEN);
 	nr_private = args->nr_private;
@@ -656,6 +653,22 @@ static int fork_handle(struct fork_args *args)
 	 */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 	if (!pid) {
+		int old_tsock;
+		int new_tsock;
+
+		/* join target netns before creating new tsock */
+		join_namespaces(args->dst_nspid);
+
+		/* create new tsock */
+		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
+		sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len);
+
+		/* replace old tsock */
+		old_tsock = parasite_get_rpc_sock();
+		sys_close(old_tsock);
+		sys_dup2(new_tsock, old_tsock);
+		sys_close(new_tsock);
+
 		/* set child pid */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
@@ -678,7 +691,6 @@ static int attach_handle(struct attach_args *args)
 
 	dst_nspid = args->dst_nspid;
 	attach_cgroups(dst_nspid);
-	join_namespaces(dst_nspid);
 
 	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
 	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
@@ -762,8 +774,7 @@ int parasite_daemon_cmd(int cmd, void *args)
 			ret = reparent_handle(args);
 			break;
 		case PARASITE_CMD_DONE:
-			done_handle(args);
-			ret = RETURN_FROM_CHILD;
+			ret = done_handle(args);
 			break;
 		default:
 			return -2;

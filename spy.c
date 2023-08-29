@@ -152,13 +152,71 @@ static int init_template_process(int pid, int pid_idx, int src_nspid)
 	return 0;
 }
 
-static int fork_one_process(struct parasite_ctl *ctl)
+static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 {
+	int sk;
+	int old_tsock;
+	int new_tsock;
+	int ret;
+	struct sockaddr_un *saddr;
 	struct fork_args *args;
 
+	if (switch_netns(udat.netns_fd)) {
+		pr_err("Fail to switch to netns of target container\n");
+		return -1;
+	}
+
+	/* create new socket in netns of child process */
+	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
+	if (sk < 0) {
+		pr_err("Fail to create socket in child netns\n");
+	}
+
+	if (switch_netns(udat.host_netns_fd)) {
+		pr_err("Fail to switch to host netns\n");
+		return -1;
+	}
+
 	args = compel_parasite_args(ctl, *args);
-	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl))
+	args->dst_nspid = dst_nspid;
+
+	saddr = &args->saddr;
+	saddr->sun_family = AF_UNIX;
+	snprintf(saddr->sun_path, UNIX_PATH_MAX, "X/child-tsock-%d", key);
+	args->sk_len = SUN_LEN(saddr) + 1;
+	/* using abstract unix socket to bypass mntns */
+	*saddr->sun_path = '\0';
+
+	if (bind(sk, (struct sockaddr *)saddr, args->sk_len) < 0) {
+		pr_err("Can't bind child transport socket\n");
+		return -1;
+	}
+
+	if (listen(sk, 1)) {
+		pr_err("Can't listen on child transport socket\n");
+		return -1;
+	}
+
+	if (compel_rpc_call(PARASITE_CMD_FORK, ctl))
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
+
+	/* build new tsock */
+	new_tsock = accept(sk, NULL, 0);
+	if (new_tsock < 0) {
+		pr_err("Can't accept connection to child transport socket");
+		close(sk);
+		return -1;
+	}
+
+	ret |= compel_rpc_sync(PARASITE_CMD_FORK, ctl);
+
+	/* replace old tsock */
+	old_tsock = compel_rpc_sock(ctl);
+	/* add reference to keep old tsock connection */
+	dup(old_tsock);
+	close(old_tsock);
+	dup2(new_tsock, old_tsock);
+	close(new_tsock);
 
 	return args->child_pid;
 }
@@ -529,7 +587,7 @@ static void *do_fork_thread(void *arg)
 	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
 	init_template_process(p, i, ta->src_nspid);
-	fork_one_process(ctl_arr[i]);
+	fork_one_process(ctl_arr[i], ta->dst_nspid, i);
 	attach_container(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	if (replace_fds(i)) {

@@ -108,7 +108,6 @@ static noinline __used int noinline parasite_daemon(void *args)
 {
 	struct ctl_msg m;
 	int ret = -1;
-	common_t *c = args;
 
 	pr_debug("Running daemon thread leader\n");
 
@@ -137,24 +136,10 @@ static noinline __used int noinline parasite_daemon(void *args)
 
 		ret = parasite_daemon_cmd(m.cmd, args);
 
-		/* after do_fork stage, grandchild will take over tsock */
+		/* child will wait msg on new tsock */
 		if (ret == RETURN_FROM_CHILD) {
 			ret = 0;
-
-			if (m.cmd == PARASITE_CMD_FORK) {
-				futex_wait_while(&c->kick_child, 0);
-				futex_set(&c->kick_child, 0);
-				pr_debug("child: take over tsock\n");
-				continue;
-			}
-
-			/* once pstree fork done, return tsock to parent */
-			if (m.cmd == PARASITE_CMD_DONE) {
-				__parasite_daemon_reply_ack(m.cmd, ret);
-				pr_debug("child: kick parent, and give back tsock\n");
-				futex_set_and_wake(&c->kick_parent, 1);
-				goto out;
-			}
+			continue;
 		}
 
 		if (__parasite_daemon_reply_ack(m.cmd, ret))
@@ -163,16 +148,6 @@ static noinline __used int noinline parasite_daemon(void *args)
 		if (ret) {
 			pr_err("Close the control socket for writing\n");
 			sys_shutdown(tsock, SHUT_WR);
-		}
-
-		/* wakeup grandchild */
-		if (m.cmd == PARASITE_CMD_FORK) {
-			pr_debug("parent: kick child, and give up tsock\n");
-			futex_set_and_wake(&c->kick_child, 1);
-			futex_wait_while(&c->kick_parent, 0);
-			pr_debug("parent: take over tsock again\n");
-			futex_set(&c->kick_parent, 0);
-			continue;
 		}
 	}
 

@@ -416,7 +416,11 @@ int main (int argc, char **argv)
 		post_fork(dst_ppid_arr[i]);
 	}
 
-	resume_template_task();
+	/*
+	 * FIXME: tsock is replaced with by fork_one_process(), so it can't talk
+	 * with template process now. Will fix it later.
+	 */
+	// resume_template_task();
 
 	logtime();
 	show_time_traces("total time", timestamp, index);

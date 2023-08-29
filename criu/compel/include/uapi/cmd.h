@@ -4,6 +4,7 @@
 #include "common/scm.h"
 #include "common/lock.h"
 #include <sys/fcntl.h>
+#include <sys/un.h>
 #include <signal.h>
 
 #define PARASITE_CMD_INIT		PARASITE_USER_CMDS + 1
@@ -44,6 +45,9 @@ struct init_args {
 struct fork_args {
 	common_t common;
 	futex_t notify;
+	int dst_nspid;
+	struct sockaddr_un saddr;
+	int sk_len;
 	int child_pid;
 };
 
