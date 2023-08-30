@@ -22,17 +22,17 @@
 /*
  * Command line options (see usage()).
  */
-char *cli_flags = "hvt:d:i:eb:l:";
+char *cli_flags = "hvt:d:i:es:l:";
 
 int vflag;
 int tflag;
 int iflag;
 
-int dst_ppid_arr[512];
-int nr_used = 0;
-
 pthread_t *per_task_th;
 struct thread_arg *th_args;
+int tpid;
+char *sk_path;
+int sk;
 
 /*
  * When storing pipe data and rebuilding fds for the target container, we
@@ -45,6 +45,41 @@ static inline void expand_fdtable(void)
 {
 	dup2(0, 2048);
 	close(2048);
+}
+
+int setup_server(char *path)
+{
+	struct sockaddr_un addr;
+	int addrlen, ret;
+
+	sk = socket(AF_UNIX, SOCK_STREAM, 0);
+	if (sk < 0) {
+		pr_perror("Can't creating uds socket");
+		return -1;
+	}
+
+	unlink(path);
+	addr.sun_family = AF_UNIX;
+	addrlen = strlen(path);
+	if (addrlen >= sizeof(addr.sun_path))
+		return -1;
+	memcpy(addr.sun_path, path, addrlen);
+	addrlen += sizeof(addr.sun_family);
+
+	ret = bind(sk, (struct sockaddr *)&addr, addrlen);
+	if (ret < 0){
+		pr_perror("Can't binding uds");
+		return -1;
+	}
+
+	ret = listen(sk, 5);
+	if (ret < 0) {
+		pr_perror("Can't listen on uds");
+		return -1;
+	}
+
+	pr_info("listening...\n");
+	return 0;
 }
 
 static void usage(char *cmd)
@@ -62,42 +97,8 @@ static void usage(char *cmd)
 		"			    file[mnt_id:inode]\n"
 		"			    path/to/file\n"
 		"  -e|--external-tcp	reconnect to external tcp server automatically\n"
-		"  -b|--batch-dst-ppid	store batch of dst-ppid in file, will fork\n"
-		"			process tree for every dst-ppid\n"
+		"  -s|--sock-path	the unix domain socket path of pstree-fork server\n"
 		"  -l|--log-level       set log level\n");
-}
-
-static int parse_pid_file(const char *fname)
-{
-	char buf[32];
-	FILE *f;
-	int pid;
-
-	f = fopen(fname, "r");
-	if (!f) {
-		pr_err("fopen %s failed\n", fname);
-		return -1;
-	}
-
-	while(fgets(buf, sizeof(buf), f) != NULL) {
-		pid = atoi(buf);
-		if (pid <= 0) {
-			pr_err("Invalid pid value: pid = %s\n", buf);
-			goto err;
-		}
-
-		if (nr_used > 512) {
-			pr_err("Too may dst_ppids\n");
-			goto err;
-		}
-
-		dst_ppid_arr[nr_used++] = pid;
-	}
-
-	return 0;
-err:
-	fclose(f);
-	return -1;
 }
 
 static void *init_one_task(void *arg)
@@ -326,10 +327,71 @@ static int pre_fork(int tpid)
 	return 0;
 }
 
+int fork_handle_core(int dst_ppid)
+{
+	if (do_fork(tpid, dst_ppid)) {
+		pr_err("do_fork failed.\n");
+		//FIXME: should keep template task intact
+		//resume_template_task();
+		return -1;
+	}
+	if (post_fork(dst_ppid)) {
+		pr_err("post_fork failed.\n");
+		//FIXME: should keep template task intact
+		//resume_template_task();
+		return -1;
+	}
+	return 0;
+}
+
+int request_handler(int connfd)
+{
+	char buf[32];
+	int dst_ppid, len, num;
+	char ack_msg[10];
+
+	strcpy(ack_msg, "fail");
+	len = recv(connfd, buf, sizeof(buf), 0);
+
+	if (len <= 0) {
+		pr_err("Can't receive!\n");
+		goto err;
+	}
+
+	buf[len] = '\0';
+	num = sscanf(buf, "dst_ppid:%d", &dst_ppid);
+	if (num != 1) {
+		pr_err("Parse dst_ppid failed %s %d\n", buf, dst_ppid);
+		goto ack;
+	}
+	if (dst_ppid <= 0) {
+		pr_err("Invalid dst_ppid value: dst_ppid = %d\n", dst_ppid);
+		goto ack;
+	}
+
+	if (fork_handle_core(dst_ppid)) {
+		pr_err("do_fork or post_fork failed\n");
+		goto ack;
+	}
+
+	strcpy(ack_msg, "succed");
+ack:
+	if(send(connfd, ack_msg, sizeof(ack_msg), 0) == -1) {
+		pr_perror("Can't send!\n");
+		goto err;
+	}
+
+	close(connfd);
+	return 0;
+err:
+	close(connfd);
+	return -1;
+}
+
 int main (int argc, char **argv)
 {
-	int i, c, pid;
-	int tpid = 0;
+	int i, c, connfd;
+	int pid = 0;
 	struct timeval timestamp[2];
 	int index = 0;
 
@@ -341,7 +403,7 @@ int main (int argc, char **argv)
 		{"template-pid", required_argument, 0, 't'},
 		{"dst-ppid", required_argument, 0, 'd'},
 		{"inherit-fd", required_argument, 0, 'i'},
-		{"batch-dst-ppid", required_argument, 0, 'b'},
+		{"sock-path", required_argument, 0, 's'},
 		{"log-level", required_argument, 0, 'l'},
 		{0, 0, 0, 0}
 	};
@@ -370,9 +432,9 @@ int main (int argc, char **argv)
 				if (tpid <= 0)
 					goto bad_arg;
 				break;
+
 			case 'd':
 				pid = atoi(optarg);
-				dst_ppid_arr[nr_used++] = pid;
 				if (pid <= 0)
 					goto bad_arg;
 				break;
@@ -384,9 +446,8 @@ int main (int argc, char **argv)
 				udat.external_tcp = 1;
 				break;
 
-			case 'b':
-				if(parse_pid_file(optarg))
-					exit(-1);
+			case 's':
+				sk_path = optarg;
 				break;
 
 			case 'l':
@@ -403,25 +464,44 @@ int main (int argc, char **argv)
 		}
 	}
 
-	if (tpid == 0 || nr_used == 0) {
-		printf("Both -t and -d/-b arguments must be supplied!\n");
+	if (tpid == 0 || (!sk_path && !pid)) {
+		pr_err("Both -t and -d/-u arguments must be supplied!\n");
 		return -1;
 	}
 
 	if (pre_fork(tpid)) {
 		pr_err("pre_fork failed.\n");
+		//FIXME: should keep template task intact
 		//resume_template_task();
-		//exit(-1);
+		return -1;
 	}
 
-	for (i = 0; i < nr_used; i++) {
-		pr_debug("\npstree_fork iterate: %d\n\n", i);
-		if (do_fork(tpid, dst_ppid_arr[i])) {
-			pr_err("do_fork failed.\n");
-			//resume_template_task();
-			//exit(-1);
+	/* oneshot mode by -d */
+	if (pid > 0) {
+		if (fork_handle_core(pid)) {
+			pr_err("do_fork or post_fork failed.\n");
+			return -1;
+		} else {
+			goto done;
 		}
-		post_fork(dst_ppid_arr[i]);
+	}
+
+	/* server mode by -s */
+	if (setup_server(sk_path)) {
+		pr_err("Init unix domain socket failed!\n");
+		return -1;
+	}
+
+	for (;;) {
+		connfd = accept(sk, NULL, 0);
+		if (connfd < 0) {
+			pr_perror("accept");
+			return -1;
+		}
+		if (request_handler(connfd)) {
+			pr_err("Can't handle the fork request!\n");
+			return -1;
+		}
 	}
 
 	/*
@@ -430,11 +510,12 @@ int main (int argc, char **argv)
 	 */
 	// resume_template_task();
 
+done:
 	logtime();
 	show_time_traces("total time", timestamp, index);
 	return 0;
 
 bad_arg:
-	printf("invalid argument for -%c: %s\n", c, optarg);
+	pr_err("invalid argument for -%c: %s\n", c, optarg);
 	return -1;
 }

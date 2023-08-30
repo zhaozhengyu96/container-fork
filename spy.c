@@ -296,9 +296,10 @@ static void *do_finish_thread(void *arg)
  * Noitfy template process that child process has finished post_fork
  * stage.
  */
-static void finish_fork(int dst_ppid)
+static int finish_fork(int dst_ppid)
 {
 	int p, i;
+	int ret = 0;
 	capability_t c;
 	pthread_t *th;
 	struct thread_arg *args;
@@ -306,12 +307,13 @@ static void finish_fork(int dst_ppid)
 	th = xmalloc(sizeof(*th) * nr_pids);
 	if (!th) {
 		pr_err("malloc th failed.\n");
-		return;
+		return -1;
 	}
 
 	args = xmalloc(sizeof(*args) * nr_pids);
 	if (!args) {
 		pr_err("malloc args failed.\n");
+		ret = -1;
 		goto err_args;
 	}
 
@@ -332,6 +334,7 @@ static void finish_fork(int dst_ppid)
 	xfree(args);
 err_args:
 	xfree(th);
+	return ret;
 }
 
 static void alarm_handler(int signo)
@@ -692,13 +695,16 @@ int do_fork(int tpid, int dst_ppid)
 	return 0;
 }
 
-void post_fork(int dst_ppid)
+int post_fork(int dst_ppid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
 
 	logtime();
-	finish_fork(dst_ppid);
+	if (finish_fork(dst_ppid))
+		return -1;
 	logtime();
 	show_time_traces("post_fork", timestamp, index);
+
+	return 0;
 }

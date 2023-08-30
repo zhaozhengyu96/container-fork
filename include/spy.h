@@ -23,6 +23,6 @@ extern int setup_alarm_handler(void);
 extern void infect_one_task(int tpid, int pid_idx);
 extern void resume_task(struct parasite_ctl *ctl);
 extern int do_fork(int tpid, int dst_ppid);
-extern void post_fork(int dst_ppid);
+extern int post_fork(int dst_ppid);
 
 #endif
