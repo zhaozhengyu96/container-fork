@@ -29,6 +29,21 @@ void show_time_traces(const char *prefix, struct timeval *ts, int size)
 	printf("\n");
 }
 
+enum log_level get_log_level(void)
+{
+	return loglevel;
+}
+
+int set_log_level(enum log_level level)
+{
+	if (level < LOGLEVEL_NOLOG || level >= LOGLEVEL_MAX)
+		return -1;
+
+	loglevel = level;
+
+	return 0;
+}
+
 static inline void
 __vprint_with_level(enum log_level level, const char *restrict fmt, va_list args)
 {

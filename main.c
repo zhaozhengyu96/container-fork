@@ -22,7 +22,7 @@
 /*
  * Command line options (see usage()).
  */
-char *cli_flags = "hvt:d:i:eb:";
+char *cli_flags = "hvt:d:i:eb:l:";
 
 int vflag;
 int tflag;
@@ -63,7 +63,8 @@ static void usage(char *cmd)
 		"			    path/to/file\n"
 		"  -e|--external-tcp	reconnect to external tcp server automatically\n"
 		"  -b|--batch-dst-ppid	store batch of dst-ppid in file, will fork\n"
-		"			process tree for every dst-ppid\n");
+		"			process tree for every dst-ppid\n"
+		"  -l|--log-level       set log level\n");
 }
 
 static int parse_pid_file(const char *fname)
@@ -266,7 +267,7 @@ static void init_in_parallel(int src_nspid)
 	}
 
 #ifndef PERF_TEST
-	compel_log_init(print_vmsg, COMPEL_LOG_DEBUG);
+	compel_log_init(print_vmsg, get_log_level());
 #endif
 
 	setup_alarm_handler();
@@ -343,6 +344,7 @@ int main (int argc, char **argv)
 		{"dst-ppid", required_argument, 0, 'd'},
 		{"inherit-fd", required_argument, 0, 'i'},
 		{"batch-dst-ppid", required_argument, 0, 'b'},
+		{"log-level", required_argument, 0, 'l'},
 		{0, 0, 0, 0}
 	};
 
@@ -387,6 +389,14 @@ int main (int argc, char **argv)
 			case 'b':
 				if(parse_pid_file(optarg))
 					exit(-1);
+				break;
+
+			case 'l':
+				if (set_log_level(atoi(optarg))) {
+					printf("The log-level should be in [%d,%d)\n",
+					       LOGLEVEL_NOLOG, LOGLEVEL_MAX);
+					goto bad_arg;
+				}
 				break;
 
 			default:

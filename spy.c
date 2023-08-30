@@ -649,7 +649,7 @@ int do_fork(int tpid, int dst_ppid)
 
 #ifndef PERF_TEST
 	/* setup log for libsoccr */
-	libsoccr_set_log(10, print_soccr_vmsg);
+	libsoccr_set_log(get_log_level(), print_soccr_vmsg);
 #endif
 	copy_tmpfs();
 	if (rebuild_fds()) {

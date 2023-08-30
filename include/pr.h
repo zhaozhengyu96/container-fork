@@ -22,6 +22,8 @@ enum log_level {
 extern void __print_with_level(enum log_level level, const char *fmt, ...)
 	__attribute__((__format__ (__printf__, 2, 3)));
 extern void vprint_with_level(enum log_level level, const char *restrict fmt, va_list args);
+extern enum log_level get_log_level(void);
+extern int set_log_level(enum log_level level);
 
 #ifdef PERF_TEST
 #define pr_info
