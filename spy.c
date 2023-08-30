@@ -471,8 +471,8 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_list args;
 
 	va_start(args, fmt);
-	pr_debug("\tSOCCR%u: ", lvl);
-	vprintf(fmt, args);
+	__print_with_level(lvl, "\tSOCCR%u: ", lvl);
+	vprint_with_level(lvl, fmt, args);
 	va_end(args);
 }
 

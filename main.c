@@ -215,8 +215,8 @@ static void *collect_sockets_thread(void *arg)
 
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
-	pr_info("\tLC%u: ", lvl);
-	vprintf(fmt, parms);
+	__print_with_level(lvl, "\tLC%u: ", lvl);
+	vprint_with_level(lvl, fmt, parms);
 }
 
 static int init_memory(void)
