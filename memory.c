@@ -425,12 +425,14 @@ err:
 	return ret;
 }
 
-#ifndef PERF_TEST
 void dump_mappings(void)
 {
 	struct vma_area *vma;
 	int i;
 	int p;
+
+	if (!can_dump_msg())
+		return;
 
 	for_each_pid_no_first(p, i) {
 		pr_info("process %d has %d vmas to rebuild\n", p, vml_array[i].nr);
@@ -440,7 +442,6 @@ void dump_mappings(void)
 		}
 	}
 }
-#endif
 
 static int open_shmem(struct vma_area *vma_area)
 {

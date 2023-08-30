@@ -266,9 +266,7 @@ static void init_in_parallel(int src_nspid)
 		return;
 	}
 
-#ifndef PERF_TEST
 	compel_log_init(print_vmsg, get_log_level());
-#endif
 
 	setup_alarm_handler();
 	alarm(5);

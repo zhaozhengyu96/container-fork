@@ -25,14 +25,10 @@ extern void vprint_with_level(enum log_level level, const char *restrict fmt, va
 extern enum log_level get_log_level(void);
 extern int set_log_level(enum log_level level);
 
-#ifdef PERF_TEST
-#define pr_info
-#define pr_debug
-#define pr_warn
-#define pr_err
-#define pr_err_once
-#define pr_perror(fmt, ...)
-#else /* PERF_TEST */
+static inline int can_dump_msg(void)
+{
+	return get_log_level() == LOGLEVEL_DEBUG ? 1 : 0;
+}
 
 #define pr_err(fmt, ...) \
 	__print_with_level(LOGLEVEL_ERR, "ERR (%s:%d): " LOG_PREFIX fmt, __FILE__, __LINE__, ##__VA_ARGS__)
@@ -56,7 +52,5 @@ extern int set_log_level(enum log_level level);
 
 #define pr_debug(fmt, ...) \
 	__print_with_level(LOGLEVEL_DEBUG, "DEBUG (%s:%d): " LOG_PREFIX fmt, __FILE__, __LINE__, ##__VA_ARGS__)
-
-#endif /* PERF_TEST */
 
 #endif

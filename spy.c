@@ -647,10 +647,8 @@ int do_fork(int tpid, int dst_ppid)
 	init_dst_ppid_data(dst_ppid);
 	find_container_ip();
 
-#ifndef PERF_TEST
 	/* setup log for libsoccr */
 	libsoccr_set_log(get_log_level(), print_soccr_vmsg);
-#endif
 	copy_tmpfs();
 	if (rebuild_fds()) {
 		pr_err("rebuild fds failed.\n");

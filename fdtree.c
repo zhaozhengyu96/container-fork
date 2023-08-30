@@ -378,11 +378,13 @@ static int build_fdtree(int pid, int pid_idx)
 	return 0;
 }
 
-#ifndef PERF_TEST
 static void fdtree_dump(void)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
+
+	if (!can_dump_msg())
+		return;
 
 	for_each_fd_desc(d) {
 		if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
@@ -405,9 +407,6 @@ static void fdtree_dump(void)
 		pr_debug("\n");
 	}
 }
-#else
-static inline void fdtree_dump(void) {}
-#endif
 
 int fdtree_init(void)
 {
