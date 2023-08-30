@@ -107,7 +107,7 @@ show_pstree() {
 
 pstree_fork() {
 	if [ -z $batch ]; then
-		$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid
+		$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid -l $loglevel
 		return
 	fi
 
@@ -119,7 +119,7 @@ pstree_fork() {
 		echo $pid >> $pid_file
 	done
 
-	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -b $pid_file
+	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -b $pid_file -l $loglevel
 }
 
 send_sigusr1() {
@@ -173,6 +173,7 @@ TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
 TEST_BIN=$TEST_SRC/static/$TEST_CASE
 PERF_FLAG="PERF="
+loglevel=4
 
 if [ -z $TEST_CASE ]; then
 	TEST_CASE=victim
@@ -183,13 +184,13 @@ if [ ! -z $perf ]; then
 	TEST_CASE=perf
 	TEST_BIN=$TEST_SRC/tools/perf
 	PERF_FLAG="PERF=-DPERF_TEST"
+	loglevel=0
 fi
 
 TMPL=tmpl_${TEST_CASE}.cntr
 FORK=fork_${TEST_CASE}.cntr
 TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
-
 
 if [ -z $skip ]; then
 	build
