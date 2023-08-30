@@ -988,10 +988,12 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 	 *                         align 8
 	 * +------------------------------------------------------+ <--- hdr.got_off
 	 * |   GOT Table (nr_gotpcrel * sizeof(long))             |
+	 * +------------------------------------------------------+
+	 *                         align page_size
 	 * +------------------------------------------------------+ <--- hdr.args_off
 	 * |   Args area (args_size)                              |
 	 * +------------------------------------------------------+
-	 *                         align 64
+	 *                         align page_size
 	 * +------------------------------------------------------+ <--- ctl->rsigframe
 	 * |   sigframe (RESTORE_STACK_SIGFRAME)                  |      ctl->sigframe
 	 * +------------------------------------------------------+
@@ -1003,11 +1005,12 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 	 */
 	parasite_size = ctl->pblob.hdr.args_off;
 
-	ctl->args_size = args_size;
+	/*
+	 * RESTORE_STACK_SIGFRAME needs a 64 bytes alignement, but args_size
+	 * needs to be page size align
+	 */
+	ctl->args_size = round_up(args_size, page_size());
 	parasite_size += ctl->args_size;
-
-	/* RESTORE_STACK_SIGFRAME needs a 64 bytes alignement */
-	parasite_size = round_up(parasite_size, 64);
 	map_exchange_size = parasite_size + RESTORE_STACK_SIGFRAME;
 
 	/* Let stack be page size align */
