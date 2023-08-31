@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <sys/ptrace.h>
 #include <linux/ptrace.h>
@@ -155,9 +156,9 @@ static int init_template_process(int pid, int pid_idx, int src_nspid)
 static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 {
 	int sk;
-	int old_tsock;
-	int new_tsock;
-	int ret;
+	int old_tsock, new_tsock;
+	int ret, memfd;
+	int child_pid, size;
 	struct sockaddr_un *saddr;
 	struct fork_args *args;
 
@@ -197,8 +198,28 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 		return -1;
 	}
 
-	if (compel_rpc_call(PARASITE_CMD_FORK, ctl))
+
+	/* prepare for memfd to isolate parasite args area */
+	size = compel_get_args_size(ctl);
+	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
+	if (memfd < 0) {
+		pr_err("Fail to create memfd to isolate parasite args area\n");
+		return -1;
+	}
+
+	if (ftruncate(memfd, size) < 0) {
+		pr_err("Fail to resize memfd, ret = %d\n", errno);
+		return -1;
+	}
+
+	args->memfd = memfd;
+	args->spy_pid = getpid();
+	args->args_size = size;
+
+	if (compel_rpc_call(PARASITE_CMD_FORK, ctl)) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
+		return -1;
+	}
 
 	/* build new tsock */
 	new_tsock = accept(sk, NULL, 0);
@@ -209,6 +230,7 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 	}
 
 	ret |= compel_rpc_sync(PARASITE_CMD_FORK, ctl);
+	child_pid = args->child_pid;
 
 	/* replace old tsock */
 	old_tsock = compel_rpc_sock(ctl);
@@ -218,7 +240,14 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 	dup2(new_tsock, old_tsock);
 	close(new_tsock);
 
-	return args->child_pid;
+	/* replace old args area */
+	munmap(args, size);
+	if (mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0) == MAP_FAILED) {
+		pr_err("Remapping new parasite args area fail\n");
+		return -1;
+	}
+
+	return child_pid;
 }
 
 static int attach_container(struct parasite_ctl *ctl, int dst_nspid)

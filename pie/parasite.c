@@ -655,6 +655,9 @@ static int fork_handle(struct fork_args *args)
 	if (!pid) {
 		int old_tsock;
 		int new_tsock;
+		char path[32];
+		int memfd;
+		int size;
 
 		/* join target netns before creating new tsock */
 		join_namespaces(args->dst_nspid);
@@ -672,6 +675,20 @@ static int fork_handle(struct fork_args *args)
 		/* set child pid */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
+
+		/* open memfd to create new shmem */
+		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->memfd);
+		memfd = sys_openat(host_root_fd, path, O_RDWR, 0);
+		if (memfd < 0) {
+			pr_err("open memfd %s fail, ret = %d\n", path, memfd);
+			return -1;
+		}
+
+		/* isolate parasite args area */
+		size = args->args_size;
+		sys_munmap(args, size);
+		sys_mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
+		sys_close(memfd);
 
 		return RETURN_FROM_CHILD;
 	} else {

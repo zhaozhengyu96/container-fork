@@ -48,6 +48,9 @@ struct fork_args {
 	int dst_nspid;
 	struct sockaddr_un saddr;
 	int sk_len;
+	int spy_pid;
+	int memfd;
+	int args_size;
 	int child_pid;
 };
 
