@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
+#include <sys/wait.h>
 
 #include <compel/log.h>
 #include "kerndat.h"
@@ -345,54 +346,59 @@ int fork_handle_core(int dst_ppid)
 	return 0;
 }
 
-int request_handler(int connfd)
+int parse_request(int *new_sk)
 {
 	char buf[32];
-	int dst_ppid, len, num;
-	char ack_msg[10];
+	int dst_ppid, len;
+	int connfd;
 
-	strcpy(ack_msg, "fail");
+	connfd = accept(sk, NULL, 0);
+	if (connfd < 0) {
+		pr_perror("accept");
+		return -1;
+	}
+
 	len = recv(connfd, buf, sizeof(buf), 0);
-
 	if (len <= 0) {
 		pr_err("Can't receive!\n");
-		goto err;
+		return -1;
 	}
 
 	buf[len] = '\0';
-	num = sscanf(buf, "dst_ppid:%d", &dst_ppid);
-	if (num != 1) {
+	if (sscanf(buf, "dst_ppid:%d", &dst_ppid) != 1) {
 		pr_err("Parse dst_ppid failed %s %d\n", buf, dst_ppid);
-		goto ack;
+		return -1;
 	}
+
 	if (dst_ppid <= 0) {
 		pr_err("Invalid dst_ppid value: dst_ppid = %d\n", dst_ppid);
-		goto ack;
+		return -1;
 	}
 
-	if (fork_handle_core(dst_ppid)) {
-		pr_err("do_fork or post_fork failed\n");
-		goto ack;
-	}
+	*new_sk = connfd;
+	return dst_ppid;
+}
 
-	strcpy(ack_msg, "succed");
-ack:
-	if(send(connfd, ack_msg, sizeof(ack_msg), 0) == -1) {
+int ack_request(int connfd, int state)
+{
+	char buf[10];
+	int size;
+
+	size = snprintf(buf, 10, "ack:%d", state);
+	if (send(connfd, buf, size, 0) == -1) {
 		pr_perror("Can't send!\n");
-		goto err;
 	}
 
 	close(connfd);
 	return 0;
-err:
-	close(connfd);
-	return -1;
 }
 
 int main (int argc, char **argv)
 {
-	int i, c, connfd;
-	int pid = 0;
+	int c, connfd;
+	int dst_ppid;
+	int status, ret;
+	int one_shot = 0;
 	struct timeval timestamp[2];
 	int index = 0;
 
@@ -435,8 +441,9 @@ int main (int argc, char **argv)
 				break;
 
 			case 'd':
-				pid = atoi(optarg);
-				if (pid <= 0)
+				one_shot = 1;
+				dst_ppid = atoi(optarg);
+				if (dst_ppid <= 0)
 					goto bad_arg;
 				break;
 
@@ -465,8 +472,8 @@ int main (int argc, char **argv)
 		}
 	}
 
-	if (tpid == 0 || (!sk_path && !pid)) {
-		pr_err("Both -t and -d/-u arguments must be supplied!\n");
+	if (tpid == 0 || (!sk_path && !dst_ppid)) {
+		pr_err("Both -t and -d/-s arguments must be supplied!\n");
 		return -1;
 	}
 
@@ -477,39 +484,33 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	/* oneshot mode by -d */
-	if (pid > 0) {
-		if (fork_handle_core(pid)) {
-			pr_err("do_fork or post_fork failed.\n");
-			return -1;
-		} else {
-			goto done;
-		}
-	}
-
-	/* server mode by -s */
-	if (setup_server(sk_path)) {
+	/* server mode */
+	if (!one_shot && setup_server(sk_path)) {
 		pr_err("Init unix domain socket failed!\n");
 		return -1;
 	}
 
 	for (;;) {
-		connfd = accept(sk, NULL, 0);
-		if (connfd < 0) {
-			pr_perror("accept");
-			return -1;
+		if (!one_shot)
+			dst_ppid = parse_request(&connfd);
+
+		/* create worker process to do real pstree-fork */
+		if (!fork()) {
+			ret = fork_handle_core(dst_ppid);
+			if (!one_shot)
+				ack_request(connfd, ret);
+			exit(0);
 		}
-		if (request_handler(connfd)) {
-			pr_err("Can't handle the fork request!\n");
-			return -1;
+
+		if (!one_shot) {
+			close(connfd);
+		} else {
+			waitpid(-1, &status, 0);
+			break;
 		}
 	}
 
-	/*
-	 * FIXME: tsock is replaced with by fork_one_process(), so it can't talk
-	 * with template process now. Will fix it later.
-	 */
-	// resume_template_task();
+	resume_template_task();
 
 done:
 	logtime();

@@ -227,8 +227,6 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 
 	/* replace old tsock */
 	old_tsock = compel_rpc_sock(ctl);
-	/* add reference to keep old tsock connection */
-	dup(old_tsock);
 	close(old_tsock);
 	dup2(new_tsock, old_tsock);
 	close(new_tsock);
