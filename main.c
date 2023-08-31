@@ -108,6 +108,7 @@ static void *init_one_task(void *arg)
 	collect_mappings(ta->tpid, ta->pid_idx);
 	dump_task_fs(ta->tpid, ta->pid_idx);
 	infect_one_task(ta->tpid, ta->pid_idx);
+	init_template_process(ta->src_nspid, ta->pid_idx);
 	futex_set_and_wake(&ta->stop, 1);
 
 	/*

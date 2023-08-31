@@ -238,7 +238,6 @@ static void collect_pstree(int pid, int ppid)
 	int i;
 
 	p = xmalloc(sizeof(*p));
-	p->initialized = 0;
 	p->pid = pid;
 	p->ppid = ppid;
 	p->pidfd = syscall(SYS_pidfd_open, pid, 0);

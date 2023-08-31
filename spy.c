@@ -104,17 +104,11 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-static int init_template_process(int pid, int pid_idx, int src_nspid)
+int init_template_process(int src_nspid, int pid_idx)
 {
 	int ret, tsock;
 	int fds[2];
-	struct pid_info *pi;
 	struct init_args *args;
-
-	pi = get_pid_info(pid);
-	/* one init across multiple forks */
-	if (pi->initialized)
-		return 0;
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
@@ -146,7 +140,6 @@ static int init_template_process(int pid, int pid_idx, int src_nspid)
 
 	ret |= compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
 
-	pi->initialized = 1;
 	close(fds[0]);
 	close(fds[1]);
 
@@ -618,7 +611,6 @@ static void *do_fork_thread(void *arg)
 
 	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
-	init_template_process(p, i, ta->src_nspid);
 	fork_one_process(ctl_arr[i], ta->dst_nspid, i);
 	attach_container(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);

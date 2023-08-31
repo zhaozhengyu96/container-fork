@@ -19,6 +19,7 @@ extern struct udata udat;
 extern struct parasite_ctl **ctl_arr;
 
 extern void init_tpid_data(int tpid);
+extern int init_template_process(int src_nspid, int pid_idx);
 extern int setup_alarm_handler(void);
 extern void infect_one_task(int tpid, int pid_idx);
 extern void resume_task(struct parasite_ctl *ctl);
