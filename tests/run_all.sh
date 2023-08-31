@@ -40,13 +40,13 @@ test_one() {
 	./run.sh -s $case > $log 2>&1
 
 	for i in `seq $retry`; do
-		grep PASS $log > /dev/null 2>&1
+		grep TEST_PASS $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
 			state=PASS
 			break
 		fi
 
-		grep -e FAIL -e ERR $log > /dev/null 2>&1
+		grep -e TEST_FAIL -e TEST_ERROR $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
 			state=FAIL
 			break;
