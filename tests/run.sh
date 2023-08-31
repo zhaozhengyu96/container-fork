@@ -10,6 +10,9 @@ build() {
 }
 
 kill_container() {
+	# kill pstree-fork server if any
+	killall pstree-fork
+
 	# kill running container
 	runnings=`runc list | grep -e $TMPL -e $FORK | awk '{print $1}'`
 	for running in $runnings; do
@@ -112,14 +115,25 @@ pstree_fork() {
 	fi
 
 
-	# batch mode
-	pid_file=$TEST_DIR/pid_file
-	rm -rf $pid_file
-	for pid in $fork_cpid; do
-		echo $pid >> $pid_file
+	# server mode
+	response=$TEST_SRC/response
+	rm -rf $UDS_PATH $response
+	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -s $UDS_PATH  -l $loglevel &
+
+	# wait until socket is ready
+	while true; do
+		if [[ -S $UDS_PATH ]]; then
+			echo "server is ready now!"
+			break
+		fi
+		sleep 0.01
 	done
 
-	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -b $pid_file -l $loglevel
+	for pid in $fork_cpid; do
+		echo -e "\n\ndst_ppid:${pid}" >> $response
+		echo "dst_ppid:${pid}" | socat -d - unix-connect:$UDS_PATH >> $response 2>&1
+	done
+
 }
 
 send_sigusr1() {
@@ -191,6 +205,7 @@ TMPL=tmpl_${TEST_CASE}.cntr
 FORK=fork_${TEST_CASE}.cntr
 TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
+UDS_PATH="/var/run/pstree-fork.sock"
 
 if [ -z $skip ]; then
 	build
