@@ -1779,3 +1779,8 @@ int compel_get_remote_logfd(struct parasite_ctl *ctl)
 {
 	return ctl->remote_logfd;
 }
+
+int compel_get_args_size(struct parasite_ctl *ctl)
+{
+	return ctl->args_size;
+}
