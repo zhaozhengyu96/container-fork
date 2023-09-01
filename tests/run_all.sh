@@ -25,6 +25,9 @@ clean() {
 	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
 		umount $m
 	done
+
+	# kill all pstree-fork server
+	killall -9 pstree-fork
 }
 
 test_one() {

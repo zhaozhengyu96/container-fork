@@ -10,9 +10,6 @@ build() {
 }
 
 kill_container() {
-	# kill pstree-fork server if any
-	killall pstree-fork
-
 	# kill running container
 	runnings=`runc list | grep -e $TMPL -e $FORK | awk '{print $1}'`
 	for running in $runnings; do
@@ -114,6 +111,8 @@ pstree_fork() {
 		return
 	fi
 
+	# kill all exist pstree-fork server
+	killall -9 pstree-fork
 
 	# server mode
 	response=$TEST_SRC/response
