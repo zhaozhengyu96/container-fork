@@ -666,15 +666,15 @@ static int fork_handle(struct fork_args *args)
 		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
 		sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len);
 
+		/* set child pid */
+		args->child_pid = sys_getpid();
+		futex_set_and_wake(&args->notify, 1);
+
 		/* replace old tsock */
 		old_tsock = parasite_get_rpc_sock();
 		sys_close(old_tsock);
 		sys_dup2(new_tsock, old_tsock);
 		sys_close(new_tsock);
-
-		/* set child pid */
-		args->child_pid = sys_getpid();
-		futex_set_and_wake(&args->notify, 1);
 
 		/* open memfd to create new shmem */
 		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->memfd);

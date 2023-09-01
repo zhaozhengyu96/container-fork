@@ -245,7 +245,14 @@ static int init_memory(void)
 	if (!th_args)
 		goto err_th_args;
 
+	tsock_ch = xmalloc(nr_pids * sizeof(struct tsock_channel));
+	if (!tsock_ch)
+		goto err_tsock_ch;
+
 	return 0;
+
+err_tsock_ch:
+	xfree(th_args);
 err_th_args:
 	xfree(per_task_th);
 err_per_task_th:
@@ -270,7 +277,6 @@ static void init_in_parallel(int src_nspid)
 	}
 
 	compel_log_init(print_vmsg, get_log_level());
-
 	setup_alarm_handler();
 	alarm(5);
 
@@ -494,6 +500,12 @@ int main (int argc, char **argv)
 		if (!one_shot)
 			dst_ppid = parse_request(&connfd);
 
+		/*
+		 * Parasite args area is still shared yet, execute CMD_FORK
+		 * in serial
+		 */
+		fork_template_processes(dst_ppid);
+
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
 			ret = fork_handle_core(dst_ppid);
@@ -501,6 +513,8 @@ int main (int argc, char **argv)
 				ack_request(connfd, ret);
 			exit(0);
 		}
+
+		close_tsock_channel();
 
 		if (!one_shot) {
 			close(connfd);

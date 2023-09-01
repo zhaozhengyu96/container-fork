@@ -33,6 +33,7 @@
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
 
 struct udata udat;
+struct tsock_channel *tsock_ch;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
 static void init_dst_ppid_data(int dst_ppid)
@@ -146,21 +147,53 @@ int init_template_process(int src_nspid, int pid_idx)
 	return 0;
 }
 
-static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
+static int fork_one_process(int dst_nspid, int pid_idx)
 {
-	int sk;
-	int old_tsock, new_tsock;
-	int ret, memfd;
-	int child_pid, size;
-	struct sockaddr_un *saddr;
+	int new_tsock;
 	struct fork_args *args;
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	struct tsock_channel *tc = &tsock_ch[pid_idx];
 
-	if (switch_netns(udat.netns_fd)) {
+	args = compel_parasite_args(ctl, *args);
+	args->dst_nspid = dst_nspid;
+	args->saddr = tc->saddr;
+	args->memfd = tc->memfd;
+	args->sk_len = tc->sk_len;
+	args->spy_pid = getpid();
+	args->args_size = compel_get_args_size(ctl);
+	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl)) {
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
+		return -1;
+	}
+
+	/* build new tsock */
+	new_tsock = accept(tc->sk, NULL, 0);
+	if (new_tsock < 0) {
+		pr_err("Can't accept connection to child transport socket");
+		return -1;
+	}
+
+	tc->tsock = new_tsock;
+
+	return args->child_pid;
+}
+
+static int prepare_tsock_channel(int dst_nspid, int pid_idx)
+{
+	int netns;
+	int sk, sk_len;
+	int memfd;
+	struct sockaddr_un *saddr;
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	struct tsock_channel *tc = &tsock_ch[pid_idx];
+
+	netns = get_netns_fd(dst_nspid);
+	if (switch_netns(netns)) {
 		pr_err("Fail to switch to netns of target container\n");
 		return -1;
 	}
 
-	/* create new socket in netns of child process */
+	/* create new socket in netns of target container */
 	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
 	if (sk < 0) {
 		pr_err("Fail to create socket in child netns\n");
@@ -171,17 +204,14 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 		return -1;
 	}
 
-	args = compel_parasite_args(ctl, *args);
-	args->dst_nspid = dst_nspid;
-
-	saddr = &args->saddr;
+	saddr = &tc->saddr;
 	saddr->sun_family = AF_UNIX;
-	snprintf(saddr->sun_path, UNIX_PATH_MAX, "X/child-tsock-%d", key);
-	args->sk_len = SUN_LEN(saddr) + 1;
+	snprintf(saddr->sun_path, UNIX_PATH_MAX, "X/child-tsock-%d", pid_idx);
+	sk_len = SUN_LEN(saddr) + 1;
 	/* using abstract unix socket to bypass mntns */
 	*saddr->sun_path = '\0';
 
-	if (bind(sk, (struct sockaddr *)saddr, args->sk_len) < 0) {
+	if (bind(sk, (struct sockaddr *)saddr, sk_len) < 0) {
 		pr_err("Can't bind child transport socket\n");
 		return -1;
 	}
@@ -191,54 +221,77 @@ static int fork_one_process(struct parasite_ctl *ctl, int dst_nspid, int key)
 		return -1;
 	}
 
-
 	/* prepare for memfd to isolate parasite args area */
-	size = compel_get_args_size(ctl);
 	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
 	if (memfd < 0) {
 		pr_err("Fail to create memfd to isolate parasite args area\n");
 		return -1;
 	}
 
-	if (ftruncate(memfd, size) < 0) {
+	if (ftruncate(memfd, compel_get_args_size(ctl)) < 0) {
 		pr_err("Fail to resize memfd, ret = %d\n", errno);
 		return -1;
 	}
 
-	args->memfd = memfd;
-	args->spy_pid = getpid();
-	args->args_size = size;
+	tc->sk = sk;
+	tc->sk_len = sk_len;
+	tc->memfd = memfd;
 
-	if (compel_rpc_call(PARASITE_CMD_FORK, ctl)) {
-		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
-		return -1;
-	}
+	return 0;
+}
 
-	/* build new tsock */
-	new_tsock = accept(sk, NULL, 0);
-	if (new_tsock < 0) {
-		pr_err("Can't accept connection to child transport socket");
-		close(sk);
-		return -1;
-	}
+static int isolate_tsock_channel(int pid_idx)
+{
+	int old_tsock, new_tsock;
+	int memfd;
+	int size;
+	void *args;
 
-	ret |= compel_rpc_sync(PARASITE_CMD_FORK, ctl);
-	child_pid = args->child_pid;
+	new_tsock = tsock_ch[pid_idx].tsock;
+	memfd = tsock_ch[pid_idx].memfd;
 
-	/* replace old tsock */
-	old_tsock = compel_rpc_sock(ctl);
+	/* isolate tsock */
+	old_tsock = compel_rpc_sock(ctl_arr[pid_idx]);
 	close(old_tsock);
 	dup2(new_tsock, old_tsock);
-	close(new_tsock);
 
-	/* replace old args area */
+	/* isolate args area of parasite */
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	size = compel_get_args_size(ctl_arr[pid_idx]);
 	munmap(args, size);
-	if (mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0) == MAP_FAILED) {
+	args = mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
+	if (args == MAP_FAILED) {
 		pr_err("Remapping new parasite args area fail\n");
 		return -1;
 	}
 
-	return child_pid;
+	close(new_tsock);
+	close(memfd);
+
+	return 0;
+}
+
+void close_tsock_channel(void)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		close(tsock_ch[i].sk);
+		close(tsock_ch[i].tsock);
+		close(tsock_ch[i].memfd);
+	}
+}
+
+int fork_template_processes(int dst_nspid)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		prepare_tsock_channel(dst_nspid, i);
+		fork_one_process(dst_nspid, i);
+	}
+
+	return 0;
 }
 
 static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
@@ -607,9 +660,10 @@ static void *do_fork_thread(void *arg)
 	p = ta->tpid;
 	i = ta->pid_idx;
 
+	/* using new tsock to talk with the child of template process */
+	isolate_tsock_channel(i);
 	open_mappings(i);
 	prepare_task_fs(p, i, &cwd_count, &root_count);
-	fork_one_process(ctl_arr[i], ta->dst_nspid, i);
 	attach_container(ctl_arr[i], ta->dst_nspid);
 	cleanup_task_fs(p, i, cwd_count, root_count);
 	if (replace_fds(i)) {
