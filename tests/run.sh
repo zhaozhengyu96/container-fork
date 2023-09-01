@@ -130,10 +130,10 @@ pstree_fork() {
 	done
 
 	for pid in $fork_cpid; do
-		echo -e "\n\ndst_ppid:${pid}" >> $response
-		echo "dst_ppid:${pid}" | socat -d - unix-connect:$UDS_PATH >> $response 2>&1
+		echo -e "dst_ppid:${pid}" >> $response
+		echo "dst_ppid:${pid}" | socat -d - unix-connect:$UDS_PATH | \
+			xargs -I {} echo -e {} >> $response 2>&1 &
 	done
-
 }
 
 send_sigusr1() {
