@@ -10,31 +10,32 @@ LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
 LDFLAGS 	+= ./criu/soccr/libsoccr.a -lnet -lpthread
 COMPEL		:= ./criu/compel/compel-host
 
-OBJS 		:=		\
-		main.o		\
-		spy.o 		\
-		pstree.o 	\
-		sockets.o 	\
-		sk-unix.o 	\
-		sk-tcp.o	\
-		sk-inet.o 	\
-		libnetlink.o	\
-		fdtree.o 	\
-		rbtree.o 	\
-		files.o 	\
-		pipes.o 	\
-		fifo.o		\
-		eventfd.o 	\
-		eventpoll.o	\
-		memfd.o 	\
-		memory.o 	\
-		files-reg.o	\
-		timerfd.o	\
-		fsnotify.o	\
-		signalfd.o	\
-		file-lock.o	\
-		kerndat.o	\
-		util.o
+OBJS 		:=			\
+		main.o			\
+		spy.o 			\
+		pstree.o 		\
+		sockets.o 		\
+		sk-unix.o 		\
+		sk-tcp.o		\
+		sk-inet.o 		\
+		libnetlink.o		\
+		fdtree.o 		\
+		rbtree.o 		\
+		files.o 		\
+		pipes.o 		\
+		fifo.o			\
+		eventfd.o 		\
+		eventpoll.o		\
+		memfd.o 		\
+		memory.o 		\
+		files-reg.o		\
+		timerfd.o		\
+		fsnotify.o		\
+		signalfd.o		\
+		file-lock.o		\
+		kerndat.o		\
+		util.o			\
+		fault-injection.o
 
 all: pstree-fork test
 

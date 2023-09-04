@@ -28,6 +28,7 @@
 #include "common/xmalloc.h"
 #include "file-lock.h"
 #include "util.h"
+#include "fault-injection.h"
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
@@ -127,7 +128,8 @@ int init_template_process(int src_nspid, int pid_idx)
 	/* fill pending signals */
 	compel_copy_sigpnd(ctl_arr[pid_idx], args->pnd_sigs, &args->nr_private,
 			&args->nr_shared);
-
+	/* setup fault injection strategy */
+	args->fi_strategy = fi_strategy;
 	ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
 	if (ret) {
 		pr_err("Parasite failed to init victim process\n");

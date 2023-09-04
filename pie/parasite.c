@@ -17,6 +17,7 @@
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
 #include "common/bug.h"
+#include "fault-injection.h"
 
 /* Clone and personalize thread */
 #define PR_PERSONALIZED_CLONE		1000
@@ -112,6 +113,13 @@ int nr_private = 0;
 int nr_shared = 0;
 siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
 
+/* fault injection test */
+static enum faults fi_strategy;
+bool fault_injected(enum faults f)
+{
+	return __fault_injected(f, fi_strategy);
+}
+
 static int init_handle(struct init_args *args)
 {
 	int fds[2];
@@ -120,6 +128,9 @@ static int init_handle(struct init_args *args)
 
 	if (initialized)
 		return 0;
+
+	/* init fault injection */
+	fi_strategy = args->fi_strategy;
 
 	/* recv host root fd from spy */
 	ret = recv_fds(parasite_get_rpc_sock(), fds, 2, NULL, 0);

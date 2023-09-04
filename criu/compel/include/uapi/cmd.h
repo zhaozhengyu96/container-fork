@@ -35,6 +35,7 @@ typedef struct {
 
 struct init_args {
 	common_t common;
+	int fi_strategy;
 	char cwd[FS_MAX_LEN];
 	char root[FS_MAX_LEN];
 	int nr_private;

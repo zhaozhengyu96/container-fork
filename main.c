@@ -19,6 +19,7 @@
 #include "pr.h"
 #include "files.h"
 #include "common/xmalloc.h"
+#include "fault-injection.h"
 
 /*
  * Command line options (see usage()).
@@ -409,6 +410,12 @@ int main (int argc, char **argv)
 	int index = 0;
 
 	logtime();
+
+	if (fault_injection_init()) {
+		pr_err("Failed to initialize fault injection\n");
+		return -1;
+	}
+
 	static struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
 		{"verbose", no_argument, 0, 'v'},
