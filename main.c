@@ -3,6 +3,7 @@
  */
 
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
@@ -35,6 +36,37 @@ struct thread_arg *th_args;
 int tpid;
 char *sk_path;
 int sk;
+struct exit_info exit_info;
+
+static void resume_template_task(void);
+
+void exit_handler(int status, void *arg)
+{
+	if (!status)
+		return;
+
+	print_backtrace();
+
+	/* kill target container */
+	if (exit_info.target_to_kill) {
+		pr_info("kill target container %d\n", exit_info.target_to_kill);
+		kill(exit_info.target_to_kill, SIGKILL);
+	}
+
+	if(exit_info.resume) {
+		resume_template_task();
+	}
+}
+
+void sighandler(int sig)
+{
+	switch(sig) {
+		case SIGSEGV:
+			exit_info.resume = 1;
+			exit_handler(-1, NULL);
+			break;
+	}
+}
 
 /*
  * When storing pipe data and rebuilding fds for the target container, we
@@ -416,9 +448,15 @@ int main (int argc, char **argv)
 	int index = 0;
 
 	logtime();
-
 	if (fault_injection_init()) {
 		pr_err("Failed to initialize fault injection\n");
+		return -1;
+	}
+
+	on_exit(exit_handler, NULL);
+	exit_info.resume = true;
+	if (signal(SIGSEGV, sighandler) == SIG_ERR) {
+		pr_perror("signal() failed");
 		return -1;
 	}
 
@@ -521,6 +559,7 @@ int main (int argc, char **argv)
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
+			exit_info.target_to_kill = dst_ppid;
 			ret = fork_handle_core(dst_ppid);
 
 			if (fault_injected(FI_WORKER)) {

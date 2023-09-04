@@ -13,6 +13,15 @@ struct thread_arg {
 	futex_t resume;
 };
 
+struct exit_info {
+	/* whether to resume template task */
+	int resume;
+	int target_to_kill;
+
+};
+
+extern void print_backtrace();
+
 #ifdef PERF_TEST
 extern void time_trace(struct timeval *ts, int *index);
 extern void show_time_traces(const char *prefix, struct timeval *ts, int size);

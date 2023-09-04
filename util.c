@@ -1,6 +1,7 @@
 #include <sys/time.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <execinfo.h>
 
 #include "pr.h"
 
@@ -71,4 +72,23 @@ void __print_with_level(enum log_level level, const char *fmt, ...)
 	va_start(args, fmt);
 	__vprint_with_level(level, fmt, args);
 	va_end(args);
+}
+
+void print_backtrace()
+{
+	void *buffer[64];
+	char **symbols;
+
+	int num = backtrace(buffer, 64);
+
+	symbols = backtrace_symbols(buffer, num);
+	if (symbols == NULL) {
+		perror("backtrace_symbols");
+		exit(EXIT_FAILURE);
+	}
+
+	for (int j = 0; j < num; j++)
+		printf("%s\n", symbols[j]);
+
+	free(symbols);
 }
