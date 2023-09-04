@@ -325,6 +325,12 @@ static int pre_fork(int tpid)
 	init_tpid_data(tpid);
 	init_pstree(tpid);
 	init_in_parallel(tpid);
+
+	if (fault_injected(FI_PRE_FORK)) {
+		pr_err("fault: pre fork failure!\n");
+		exit(-1);
+	}
+
 	cleanup_injected_fd();
 	if (parse_anon_shmems()) {
 		pr_err("parse_anon_shmems failed.\n");
@@ -516,6 +522,12 @@ int main (int argc, char **argv)
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
 			ret = fork_handle_core(dst_ppid);
+
+			if (fault_injected(FI_WORKER)) {
+				pr_err("fault: worker process failure!\n");
+				exit(-1);
+			}
+
 			if (!one_shot)
 				ack_request(connfd, ret);
 			exit(0);

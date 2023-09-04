@@ -293,6 +293,11 @@ int fork_template_processes(int dst_nspid)
 		fork_one_process(dst_nspid, i);
 	}
 
+	if (fault_injected(FI_FORK_CHILD)) {
+		pr_err("fault: fork child failure!\n");
+		exit(-1);
+	}
+
 	return 0;
 }
 

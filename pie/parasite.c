@@ -291,6 +291,11 @@ static int fix_epoll_handle(struct epoll_args *args)
 	epoll_info_t *ei;
 	tfd_entry_t *e;
 
+	if (fault_injected(FI_PARASITE)) {
+		pr_err("fault: parasite failture!\n");
+		sys_exit(-1);
+	}
+
 	for (i = 0; i < args->nr_epoll; i++) {
 		ei = &args->epoll[i];
 

@@ -4,6 +4,10 @@
 
 enum faults {
 	FI_NONE = 0,
+	FI_PRE_FORK,
+	FI_FORK_CHILD,
+	FI_WORKER,
+	FI_PARASITE,
 	/* not fatal */
 	FI_MAX,
 };
