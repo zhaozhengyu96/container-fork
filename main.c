@@ -58,6 +58,24 @@ void exit_handler(int status, void *arg)
 	}
 }
 
+void *wait_child(void *arg)
+{
+	int status;
+	pid_t pid;
+
+	for(;;) {
+		pid = waitpid(-1, &status, 0);
+		if (pid > 0) {
+			if (WIFEXITED(status))
+				pr_info("%d exited with %d \n", pid, WEXITSTATUS(status));
+			else if (WIFSIGNALED(status))
+				pr_info("%d was killed by %d: %s\n", pid, WTERMSIG(status), strsignal(WTERMSIG(status)));
+			else if (WIFSTOPPED(status))
+				pr_info("%d was stopped by %d\n", pid, WSTOPSIG(status));
+		}
+	}
+}
+
 void sighandler(int sig)
 {
 	switch(sig) {
@@ -444,6 +462,7 @@ int main (int argc, char **argv)
 	int dst_ppid;
 	int status, ret;
 	int one_shot = 0;
+	pthread_t child_reaper;
 	struct timeval timestamp[2];
 	int index = 0;
 
@@ -545,6 +564,10 @@ int main (int argc, char **argv)
 	if (!one_shot && setup_server(sk_path)) {
 		pr_err("Init unix domain socket failed!\n");
 		return -1;
+	}
+	if (!one_shot && pthread_create(&child_reaper, NULL, wait_child, NULL)) {
+		pr_perror("Can't create a thread");
+		return 1;
 	}
 
 	for (;;) {
