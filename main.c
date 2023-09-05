@@ -10,6 +10,7 @@
 #include <sys/wait.h>
 
 #include <compel/log.h>
+#include "criu/include/common/err.h"
 #include "kerndat.h"
 #include "sockets.h"
 #include "pstree.h"
@@ -38,7 +39,7 @@ char *sk_path;
 int sk;
 struct exit_info exit_info;
 
-static void resume_template_task(void);
+static int resume_template_task(void);
 
 void exit_handler(int status, void *arg)
 {
@@ -62,7 +63,8 @@ void exit_handler(int status, void *arg)
 		kill(exit_info.tmpl_cntr, SIGKILL);
 	} else {
 		if(exit_info.resume) {
-			resume_template_task();
+			if (resume_template_task())
+				pr_err("resume_template_task failed\n");
 		}
 	}
 }
@@ -167,10 +169,25 @@ static void *init_one_task(void *arg)
 {
 	struct thread_arg *ta = arg;
 
-	collect_mappings(ta->tpid, ta->pid_idx);
-	dump_task_fs(ta->tpid, ta->pid_idx);
-	infect_one_task(ta->tpid, ta->pid_idx);
-	init_template_process(ta->src_nspid, ta->pid_idx);
+	ta->th_error = -1;
+
+	if (collect_mappings(ta->tpid, ta->pid_idx)) {
+		pr_err("collect_mappings failed\n");
+		return NULL;
+	}
+	if (dump_task_fs(ta->tpid, ta->pid_idx)) {
+		pr_err("dump_task_fs failed\n");
+		return NULL;
+	}
+	if (infect_one_task(ta->tpid, ta->pid_idx)) {
+		pr_err("infect_one_task failed\n");
+		return NULL;
+	}
+	if (init_template_process(ta->src_nspid, ta->pid_idx)) {
+		pr_err("init_template_process failed\n");
+		return NULL;
+	}
+
 	futex_set_and_wake(&ta->stop, 1);
 
 	/*
@@ -179,12 +196,17 @@ static void *init_one_task(void *arg)
 	 */
 	futex_wait_while(&ta->resume, 0);
 
-	resume_task(ctl_arr[ta->pid_idx]);
+	/* If resume failed, kill tmpl process */
+	if (resume_task(ctl_arr[ta->pid_idx])) {
+		pr_err("resume task failed\n");
+		return NULL;
+	}
 
+	ta->th_error = 0;
 	return NULL;
 }
 
-static void resume_template_task(void)
+static int resume_template_task(void)
 {
 	int p, i;
 
@@ -205,8 +227,13 @@ static void resume_template_task(void)
 	 */
 	for_each_pid_no_first(p, i) {
 		futex_set_and_wake(&th_args[i].resume, 1);
-		pthread_join(per_task_th[i], NULL);
+		if (pthread_join(per_task_th[i], NULL) || th_args[i].th_error) {
+			pr_err("execute resume_task of init_one_task for pid %d failed\n", p);
+			return -1;
+		}
 	}
+
+	return 0;
 }
 
 static void *dump_fd_thread(void *arg)
@@ -218,18 +245,19 @@ static void *dump_fd_thread(void *arg)
 		if (d->fd_type == type) {
 			if (parse_fdinfo(d->pid, d->fd, d)) {
 				pr_err("pid=%d get fd=%d fdinfo failed\n", d->pid, d->fd);
-				continue;
-				/*FIXME: return if fail.*/
+				return ERR_PTR(-1);
 			}
-			if (d->ops)
+			if (d->ops) {
 				if (d->ops->dump(-1, d)) {
 					pr_err("id = %d type = %d dump failed.\n",
 					       d->id, d->fd_type);
-					// return NULL;
+					return ERR_PTR(-1);
 				}
-
+			}
 		}
 	}
+
+	return NULL;
 }
 
 static void *init_fdtree_thread(void *arg)
@@ -237,32 +265,43 @@ static void *init_fdtree_thread(void *arg)
 	pthread_t th[FD_TYPES__MAX];
 	futex_t *sk_collected = arg;
 	enum fd_type type;
+	void *status;
 
 	if (fdtree_init()) {
 		pr_err("fdtree_init failed.\n");
-		// exit(-1);
+		return ERR_PTR(-1);
 	}
 
 	for (type = 0; type < FD_TYPES__MAX; type++) {
-		if (!is_socket_type(type))
-			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
-			/*FIXME: check thread's return value, exit if fail.*/
+		if (!is_socket_type(type)) {
+			if (pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type)) {
+				pr_err("create dump_fd_thread for non-socket type failed\n");
+				return ERR_PTR(-1);
+			}
+		}
 	}
 
 	/* dump sockets */
 	futex_wait_while(sk_collected, 0);
 	for (type = 0; type < FD_TYPES__MAX; type++) {
-		if (is_socket_type(type))
-			pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type);
-			/*FIXME: check thread's return value, exit if fail.*/
+		if (is_socket_type(type)) {
+			if (pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type)) {
+				pr_err("create dump_fd_thread for socket type failed\n");
+				return ERR_PTR(-1);
+			}
+		}
 	}
 
-	for (type = 0; type < FD_TYPES__MAX; type++)
-		pthread_join(th[type], NULL);
+	for (type = 0; type < FD_TYPES__MAX; type++) {
+		if (pthread_join(th[type], &status) || PTR_ERR(status)) {
+			pr_err("execute dump_fd_thread %d failed\n", type);
+			return ERR_PTR(-1);
+		}
+	}
 
 	if (flush_eventpoll_dinfo_queue()) {
 		pr_err("flush eventpoll dinfo failed.\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	return NULL;
@@ -272,8 +311,10 @@ static void *collect_sockets_thread(void *arg)
 {
 	futex_t *sk_collected = arg;
 
-	if (collect_sockets())
-		exit(-1);
+	if (collect_sockets()) {
+		pr_err("collect_sockets failed\n");
+		return ERR_PTR(-1);
+	}
 	futex_set_and_wake(sk_collected, 1);
 	return NULL;
 }
@@ -290,7 +331,7 @@ static int init_memory(void)
 	if (!vml_array)
 		return -1;
 
-	ctl_arr = xmalloc(sizeof(void *) * nr_pids);
+	ctl_arr = xzalloc(sizeof(void *) * nr_pids);
 	if(!ctl_arr)
 		goto err_ctl_arr;
 
@@ -325,25 +366,35 @@ err_ctl_arr:
 	return -1;
 }
 
-static void init_in_parallel(int src_nspid)
+static int init_in_parallel(int src_nspid)
 {
 	int p, i;
 	pthread_t fdtree_th;
 	pthread_t socket_th;
 	futex_t sk_collected;
+	void *status;
 
 	if (init_memory()) {
 		pr_err("init memory failed.\n");
-		return;
+		return -1;
 	}
 
 	compel_log_init(print_vmsg, get_log_level());
-	setup_alarm_handler();
+	if (setup_alarm_handler()) {
+		pr_err("setup_alarm_handler failed.\n");
+		return -1;
+	}
 	alarm(5);
 
 	futex_init(&sk_collected);
-	pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected);
-	pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected);
+	if (pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected)) {
+		pr_err("create collect_sockets_thread failed");
+		return -1;
+	}
+	if (pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected)) {
+		pr_err("create init_fdtree_thread failed");
+		return -1;
+	}
 
 	/* Fail before infection, exit directly. */
 	for_each_pid_no_first(p, i) {
@@ -353,12 +404,21 @@ static void init_in_parallel(int src_nspid)
 		futex_init(&th_args[i].stop);
 		futex_init(&th_args[i].resume);
 		/* If the infection itself fails, the infection_one_task will exit */
-		pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i]);
+		if (pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i])) {
+			pr_err("create init_one_task thread failed");
+			return -1;
+		}
 	}
 
 	/* Fail after infection, resume template process before exit. */
-	pthread_join(socket_th, NULL);
-	pthread_join(fdtree_th, NULL);
+	if (pthread_join(socket_th, &status) || PTR_ERR(status)) {
+		pr_err("execute collect_sockets_thread failed\n");
+		return -1;
+	}
+	if (pthread_join(fdtree_th, &status) || PTR_ERR(status)) {
+		pr_err("execute init_fdtree_thread failed\n");
+		return -1;
+	}
 	for_each_pid_no_first(p, i) {
 		futex_wait_while(&th_args[i].stop, 0);
 		pr_debug("thread %d finished\n", i);
@@ -366,6 +426,8 @@ static void init_in_parallel(int src_nspid)
 
 	alarm(0);
 	dump_mappings();
+
+	return 0;
 }
 
 /*
@@ -378,24 +440,39 @@ static int pre_fork(int tpid)
 
 	logtime();
 	expand_fdtable();
+
 	if (kerndat_init()) {
 		pr_err("kerndat_init failed.\n");
-		return -1;
+		exit(-ERR_PRE_FORK);
 	}
-	init_tpid_data(tpid);
-	init_pstree(tpid);
-	init_in_parallel(tpid);
+
+	if (init_tpid_data(tpid)) {
+		pr_err("init_tpid_data failed.\n");
+		exit(-ERR_PRE_FORK);
+	}
+
+	if (init_pstree(tpid)) {
+		pr_err("init_pstree failed.\n");
+		exit(-ERR_PRE_FORK);
+	}
+
+	if (init_in_parallel(tpid)) {
+		pr_err("init in parallel failed.\n");
+		exit(-ERR_PRE_FORK);
+	}
 
 	if (fault_injected(FI_PRE_FORK)) {
 		pr_err("fault: pre fork failure!\n");
-		exit(-1);
+		exit(-ERR_PRE_FORK);
 	}
 
 	cleanup_injected_fd();
+
 	if (parse_anon_shmems()) {
 		pr_err("parse_anon_shmems failed.\n");
-		return -1;
+		exit(-ERR_PRE_FORK);
 	}
+
 	logtime();
 	show_time_traces("pre_fork", timestamp, index);
 
@@ -566,9 +643,7 @@ int main (int argc, char **argv)
 
 	if (pre_fork(tpid)) {
 		pr_err("pre_fork failed.\n");
-		//FIXME: should keep template task intact
-		//resume_template_task();
-		return -1;
+		exit(-ERR_PRE_FORK);
 	}
 
 	/* server mode */
@@ -578,7 +653,7 @@ int main (int argc, char **argv)
 	}
 	if (!one_shot && pthread_create(&child_reaper, NULL, wait_child, NULL)) {
 		pr_perror("Can't create a thread");
-		return 1;
+		return -1;
 	}
 
 	for (;;) {
@@ -617,7 +692,11 @@ int main (int argc, char **argv)
 		}
 	}
 
-	resume_template_task();
+	if (resume_template_task()) {
+		/* should kill template process */
+		pr_err("resume_template_task failed\n");
+		exit(-ERR_PRE_FORK);
+	}
 
 done:
 	logtime();

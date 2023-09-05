@@ -12,6 +12,7 @@
 #include "pstree.h"
 #include "pr.h"
 #include "common/xmalloc.h"
+#include "util.h"
 
 static struct hlist_head pid_hash[PID_HASH_SIZE];
 int nr_pids;
@@ -68,7 +69,7 @@ void dump_pids(void)
 /*
  * Get child pids from /proc/pid/task/tid/children
  */
-static void find_children(struct pid_info *parent)
+static int find_children(struct pid_info *parent)
 {
 	char path[64];
 	DIR *dir;
@@ -85,7 +86,7 @@ static void find_children(struct pid_info *parent)
 	dir = opendir(path);
 	if (!dir) {
 		pr_err("Open dir error.");
-		exit(-1);
+		return -1;
 	}
 
 	while ((dirent = readdir(dir)) != NULL) {
@@ -99,7 +100,7 @@ static void find_children(struct pid_info *parent)
 		fp = fopen(path, "r");
 		if (fp == NULL) {
 			pr_err("fopen %s fail\n", path);
-			exit(-1);
+			return -1;
 		}
 
 		while (fscanf(fp, "%d", &child_pid) != EOF) {
@@ -112,7 +113,8 @@ static void find_children(struct pid_info *parent)
 				if (!tmp) {
 					xfree(array);
 					closedir(dir);
-					exit(-1);
+					pr_err("alloc tmp failed\n");
+					return -1;
 				}
 				array = tmp;
 			}
@@ -125,9 +127,11 @@ static void find_children(struct pid_info *parent)
 	parent->children = array;
 	parent->nr_child = nr;
 	closedir(dir);
+
+	return 0;
 }
 
-static void find_threads(struct pid_info *self)
+static int find_threads(struct pid_info *self)
 {
 	char path[64];
 	DIR *dir;
@@ -141,7 +145,7 @@ static void find_threads(struct pid_info *self)
 	dir = opendir(path);
 	if (!dir) {
 		pr_err("Open dir %s error...", path);
-		exit(-1);
+		return -1;
 	}
 
 	while ((dirent = readdir(dir))) {
@@ -166,7 +170,8 @@ static void find_threads(struct pid_info *self)
 			if (!tmp) {
 				xfree(array);
 				closedir(dir);
-				exit(-1);
+				pr_err("alloc tmp failed\n");
+				return -1;
 			}
 			array = tmp;
 		}
@@ -177,6 +182,8 @@ static void find_threads(struct pid_info *self)
 	self->threads = array;
 	self->nr_thread = nr;
 	closedir(dir);
+
+	return 0;
 }
 
 static inline int parse_cred_id(char *str)
@@ -193,17 +200,16 @@ static inline int parse_cred_id(char *str)
 	return val;
 }
 
-static void parse_virt_cred(int pid, struct pid_info *p)
+static int parse_virt_cred(int pid, struct pid_info *p)
 {
 	FILE *f;
-	int ret = -1;
 	char buf[256];
 
 	sprintf(buf, "/proc/%d/status", pid);
 	f = fopen(buf, "r");
 	if (!f) {
 		pr_err("Unable to open proc status file\n");
-		return;
+		return -1;
 	}
 
 	while (fgets(buf, sizeof(buf), f)) {
@@ -230,9 +236,10 @@ static void parse_virt_cred(int pid, struct pid_info *p)
 	}
 
 	fclose(f);
+	return 0;
 }
 
-static void collect_pstree(int pid, int ppid)
+static int collect_pstree(int pid, int ppid)
 {
 	struct pid_info *p;
 	int i;
@@ -241,24 +248,42 @@ static void collect_pstree(int pid, int ppid)
 	p->pid = pid;
 	p->ppid = ppid;
 	p->pidfd = syscall(SYS_pidfd_open, pid, 0);
-	if (p->pidfd < 0)
+	if (p->pidfd < 0) {
 		pr_err("Can't get pidfd %d\n", pid);
-	parse_virt_cred(pid, p);
+		return -1;
+	}
+
+	if (parse_virt_cred(pid, p)) {
+		pr_err("parse_virt_cred failed for pid:%d\n", pid);
+		return -1;
+	}
 	hlist_add_head(&p->hash, &pid_hash[pid % PID_HASH_SIZE]);
 	nr_pids++;
 
-	find_children(p);
-	find_threads(p);
+	if (find_children(p)) {
+		pr_err("find_children failed for pid:%d\n", p->pid);
+		return -1;
+	}
+
+	if (find_threads(p)) {
+		pr_err("find_threads failed for pid:%d\n", p->pid);
+		return -1;
+	}
 
 	for (i = 0; i < p->nr_child; i++) {
-		collect_pstree(p->children[i], pid);
+		if (collect_pstree(p->children[i], pid)) {
+			pr_err("collect_pstree for children of pid(%d) failed\n", pid);
+			return -1;
+		}
 	}
+
+	return 0;
 }
 
 /*
  * sort pids by BFS
  */
-static void build_pid_array(int pid)
+static int build_pid_array(int pid)
 {
 	struct pid_info *p;
 	int c;
@@ -269,12 +294,14 @@ static void build_pid_array(int pid)
 	pid_array = xmalloc(nr_pids * sizeof(int));
 	if (!pid_array) {
 		pr_err("malloc pid_array failed.");
-		return;
+		return -1;
 	}
 
 	p = get_pid_info(pid);
-	if (!p)
-		return;
+	if (!p) {
+		pr_err("get_pid_info failed\n");
+		return -1;
+	}
 
 	pid_array[i++] = pid;
 
@@ -289,19 +316,33 @@ static void build_pid_array(int pid)
 			break;
 
 		p = get_pid_info(pid_array[++last]);
+		if (!p) {
+			pr_err("get_pid_info failed\n");
+			return -1;
+		}
 	}
+
+	return 0;
 }
 
 /*
  * everyone should call me before using other pstree functions.
  */
-void init_pstree(int pid)
+int init_pstree(int pid)
 {
 	int i;
 	int j = 0;
 	struct pid_info *p;
 
 	init_pid_hash();
-	collect_pstree(pid, -1);
-	build_pid_array(pid);
+	if (collect_pstree(pid, -1)) {
+		pr_err("collect_pstree failed\n");
+		return -1;
+	}
+	if (build_pid_array(pid)) {
+		pr_err("build_pid_array failed\n");
+		return -1;
+	}
+
+	return 0;
 }

@@ -50,11 +50,27 @@ static int init_dst_ppid_data(int dst_ppid)
 	return 0;
 }
 
-void init_tpid_data(int tpid)
+int init_tpid_data(int tpid)
 {
 	udat.tpid_netns_fd = get_netns_fd(tpid);
+	if (udat.tpid_netns_fd == -1) {
+		pr_err("init tpid_netns_fd failed\n");
+		return -1;
+	}
+
 	udat.tpid_ns_root_fd = get_root_fd(tpid);
+	if (udat.tpid_ns_root_fd == -1) {
+		pr_err("init tpid_ns_root_fd failed\n");
+		return -1;
+	}
+
 	udat.host_netns_fd = get_netns_fd(getpid());
+	if (udat.host_netns_fd == -1) {
+		pr_err("init host_netns_fd failed\n");
+		return -1;
+	}
+
+	return 0;
 }
 
 static void init_pid_pair_hash(void)
@@ -121,12 +137,20 @@ int init_template_process(int src_nspid, int pid_idx)
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
+	if (fds[0] < 0) {
+		pr_err("get root fd of host failed\n");
+		return -1;
+	}
 
 	/*
 	 * Get mntns root fd fo template container. Don't use tpid,
 	 * for it may chroot!
 	 */
 	fds[1] = get_root_fd(src_nspid);
+	if (fds[1] < 0) {
+		pr_err("get root fd of template process failed\n");
+		return -1;
+	}
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
 	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, FS_MAX_LEN - 1);
@@ -145,10 +169,16 @@ int init_template_process(int src_nspid, int pid_idx)
 
 	tsock = compel_rpc_sock(ctl_arr[pid_idx]);
 	ret = send_fds(tsock, NULL, 0, fds, 2, NULL, 0);
-	if (ret)
+	if (ret) {
 		pr_err("Can't send host root fd to socket\n");
+		return ret;
+	}
 
-	ret |= compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
+	ret = compel_rpc_sync(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
+	if (ret) {
+		pr_err("Can't sync rpc of PARASITE_CMD_INIT\n");
+		return ret;
+	}
 
 	close(fds[0]);
 	close(fds[1]);
@@ -326,20 +356,22 @@ static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
 	return 0;
 }
 
-void resume_task(struct parasite_ctl *ctl)
+int resume_task(struct parasite_ctl *ctl)
 {
 	int state = COMPEL_TASK_ALIVE;
 	int pid = compel_get_rpid(ctl);
 
 	if (compel_cure(ctl)) {
 		pr_err("Can't cure victim %d\n", pid);
-		return;
+		return -1;
 	}
 
 	if (compel_resume_task(pid, state, state)) {
 		pr_err("Can't unseize task %d\n", pid);
-		return;
+		return -1;
 	}
+
+	return 0;
 }
 
 static void *do_finish_thread(void *arg)
@@ -424,7 +456,7 @@ int setup_alarm_handler(void)
 	return 0;
 }
 
-void infect_one_task(int tpid, int pid_idx)
+int infect_one_task(int tpid, int pid_idx)
 {
 	struct pid_info *pi;
 	int t;
@@ -432,21 +464,28 @@ void infect_one_task(int tpid, int pid_idx)
 	int ret;
 
 	for_each_thread(pi, tpid, t) {
-		if (compel_interrupt_task(t) != 0)
-			exit(-1);
+		/* when the TRACER died, the task will resume automatically */
+		if (compel_interrupt_task(t) != 0) {
+			pr_err("Can't interrupt thread:%d\n", t);
+			return -1;
+		}
 	}
 
 	for_each_thread(pi, tpid, t) {
 		ret = wait4(t, &status, __WALL, NULL);
 		if (ret < 0) {
 			pr_err("Unable to stop thread %d\n", t);
-			exit(-1);
+			return -1;
 		}
 	}
 
 	ctl_arr[pid_idx] = do_infection(tpid);
-	if (!ctl_arr[pid_idx])
-		exit(-1);
+	if (!ctl_arr[pid_idx]) {
+		pr_err("Can't prepare parasite_ctl for pid_idx:%d\n", pid_idx);
+		return -1;
+	}
+
+	return 0;
 }
 
 struct fd_array {

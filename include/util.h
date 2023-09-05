@@ -1,6 +1,7 @@
 #ifndef __PERF_H__
 #define __PERF_H__
 
+#include "cmd.h"
 #include "common/lock.h"
 
 #define KILL_MAIN		0x00010000

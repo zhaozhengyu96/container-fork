@@ -2,6 +2,7 @@
 #define __FD_TREE_H
 
 #include <stdint.h>
+#include <unistd.h>
 #include "rbtree.h"
 
 enum kcmp_type {

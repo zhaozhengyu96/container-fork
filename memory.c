@@ -335,7 +335,6 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		if (!fgets(str, STR_SIZE, f)) {
 			if (!feof(f))
 				goto err;
-
 			eof = true;
 		} else {
 			str[strcspn(str, "\n")] = '\0';

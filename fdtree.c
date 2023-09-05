@@ -299,6 +299,10 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	return 0;
 }
 
+/*
+ * NOTICE: sock or logfd may not on fdtree,
+ * failure to remove is accepted behavior.
+ */
 void fd_tree_remove(pid_t pid, int fd)
 {
 	struct hlist_node *tmp;
@@ -368,8 +372,10 @@ static int build_fdtree(int pid, int pid_idx)
 			continue;
 		nr_fd++;
 		ret = fd_tree_join(pid, atoi(de->d_name), pid_idx);
-		if (ret == -ENOMEM)
-			return -1;
+		if (ret) {
+			pr_err("fd_tree_join for pid:%d failed\n", pid);
+			return ret;
+		}
 	}
 
 	closedir(fd_dir);
@@ -427,6 +433,7 @@ int fdtree_init(void)
 	}
 
 	fdtree_dump();
+	return 0;
 }
 
 void cleanup_injected_fd(void)

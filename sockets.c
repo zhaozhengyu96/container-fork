@@ -385,8 +385,10 @@ int collect_sockets(void)
 	int nl;
 	struct sock_diag_req req;
 
-	if (switch_netns(udat.tpid_netns_fd))
+	if (switch_netns(udat.tpid_netns_fd)) {
+		pr_err("switch to template process netns failed\n");
 		return -1;
+	}
 
 	nl = socket(PF_NETLINK, SOCK_RAW, NETLINK_SOCK_DIAG);
 	if (nl < 0) {
@@ -394,7 +396,10 @@ int collect_sockets(void)
 		return -1;
 	}
 
-	switch_netns(udat.host_netns_fd);
+	if (switch_netns(udat.host_netns_fd)) {
+		pr_err("switch to host netns failed\n");
+		return -1;
+	}
 
 	memset(&req, 0, sizeof(req));
 	req.hdr.nlmsg_len = sizeof(req);
