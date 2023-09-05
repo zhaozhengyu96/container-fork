@@ -92,7 +92,6 @@ static int get_threads(int pid);
 /*
  * Global data
  */
-int initialized = 0;
 int host_root_fd = -1;
 int tmpl_mntns_root = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
@@ -126,9 +125,6 @@ static int init_handle(struct init_args *args)
 	char path[32];
 	int ret;
 
-	if (initialized)
-		return 0;
-
 	/* init fault injection */
 	fi_strategy = args->fi_strategy;
 
@@ -151,13 +147,16 @@ static int init_handle(struct init_args *args)
 	memcpy(pnd_sigs, args->pnd_sigs, (nr_private + nr_shared) * sizeof(siginfo_t));
 
 	tpid = sys_getpid();
-	get_threads(tpid);
+	if ((ret = get_threads(tpid))) {
+		pr_err("get threads failed\n");
+		return ret;
+	}
 
 	std_sprintf(path, "./proc/%d/ns/pid", tpid);
 	tpid_ns = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
 		pr_err("open tmpl pidns %s fail, ret = %d\n", path, tpid_ns);
-		return -1;
+		return tpid_ns;
 	}
 
 	if (sys_get_robust_list(tpid, &futex_head, &futex_len)) {
@@ -175,7 +174,6 @@ static int init_handle(struct init_args *args)
 		return -1;
 	}
 
-	initialized = 1;
 	return 0;
 }
 
@@ -251,17 +249,26 @@ void parasite_cleanup(void)
 static int replace_one_fd(int src_fd, int dst_fd)
 {
 	int fd_flags;
+	int ret;
 
 	/*
 	 * fd flags (FD_CLOEXEC) are stored in fdtable, which are
 	 * inherited after fork(), but are cleared after dup2().
 	 */
 	fd_flags = sys_fcntl(dst_fd, F_GETFD, 0);
+	if (fd_flags < 0) {
+		pr_err("get fd %d flags failed\n", dst_fd);
+		return fd_flags;
+	}
+
 	sys_close(dst_fd);
 	sys_dup2(src_fd, dst_fd);
-	sys_fcntl(dst_fd, F_SETFD, fd_flags);
-	sys_close(src_fd);
+	if ((ret = sys_fcntl(dst_fd, F_SETFD, fd_flags))) {
+		pr_err("set fd %d flags failed\n", dst_fd);
+		return ret;
+	}
 
+	sys_close(src_fd);
 	return 0;
 }
 
@@ -274,11 +281,19 @@ static int replace_fd_handle(struct replace_args *args)
 
 	tsock = parasite_get_rpc_sock();
 	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
+	if (ret < 0) {
+		pr_err("recv fds from spy failed");
+		return ret;
+	}
+
 	pr_debug("nr_fds = %d, tsock = %d\n", args->nr_fds, tsock);
 
 	for(i = 0; i < args->nr_fds; i++) {
 		pr_debug("new_fd = %d, old_fd = %d\n", new_fd[i], args->dst_fds[i]);
-		replace_one_fd(new_fd[i], args->dst_fds[i]);
+		if (replace_one_fd(new_fd[i], args->dst_fds[i])) {
+			pr_err("replace one fd failed\n");
+			return -1;
+		}
 	}
 
 	return ret;
@@ -290,6 +305,7 @@ static int fix_epoll_handle(struct epoll_args *args)
 	struct epoll_event event;
 	epoll_info_t *ei;
 	tfd_entry_t *e;
+	int ret;
 
 	if (fault_injected(FI_PARASITE)) {
 		pr_err("fault: parasite failture!\n");
@@ -303,7 +319,11 @@ static int fix_epoll_handle(struct epoll_args *args)
 			e = args->e + (ei->offset + j);
 			event.events = e->events;
 			event.data.u64 = e->data;
-			sys_epoll_ctl(ei->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+			ret = sys_epoll_ctl(ei->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
+			if (ret < 0) {
+				pr_err("add fd %d to epollfd %d failed\n", e->tfd, ei->epoll_fd);
+				return ret;
+			}
 		}
 	}
 
@@ -320,7 +340,7 @@ static int fix_posix_lock(file_lock_t *flt)
 	flk.l_whence = SEEK_SET;
 
 	if (sys_fcntl(flt->fd, F_SETLKW, (unsigned long)&flk)) {
-		pr_err("wrong! in posix_lock_handler\n");
+		pr_err("set posix file lock failed\n");
 		return -1;
 	}
 	return 0;
@@ -329,7 +349,7 @@ static int fix_posix_lock(file_lock_t *flt)
 static int fix_flock(file_lock_t *flt)
 {
 	if (sys_flock(flt->fd, flt->flock_cmd)) {
-		pr_err("wrong! in flock_handler\n");
+		pr_err("set flock failed\n");
 		return -1;
 	}
 	return 0;
@@ -419,8 +439,8 @@ static int post_fork_callback(void)
 	err = sys_prctl(PR_GET_POST_FORK_CB, (unsigned long)&cb,
 			(unsigned long)&arg, 0, 0);
 	if (err) {
-		pr_err("get post fork call back fail\n");
-		return -1;
+		pr_err("get post fork call back failed\n");
+		return err;
 	}
 
 	if (cb)
@@ -440,6 +460,11 @@ static int attach_cgroups(int pid)
 
 	std_sprintf(buf, "./proc/%d/cgroup", pid);
 	fd = sys_openat(host_root_fd, buf, O_RDONLY, 0);
+	if (fd < 0) {
+		pr_err("open path %s fail, errno = %d\n", buf, fd);
+		return -1;
+	}
+
 	sys_read(fd, content, sizeof(content));
 	sys_close(fd);
 
@@ -472,8 +497,17 @@ static int attach_cgroups(int pid)
 		std_sprintf(buf, "./sys/fs/cgroup/%s/%s/cgroup.procs",
 			    cgroup_v1[i].subsys, name);
 		fd = sys_openat(host_root_fd, buf, O_RDWR, 0);
+		if (fd < 0) {
+			pr_err("open path %s fail, errno = %d\n", buf, fd);
+			return -1;
+		}
+
 		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
-		sys_write(fd, s, size);
+		if (sys_write(fd, s, size) < 0) {
+			pr_err("attach to cgroup %s failed\n", buf);
+			return -1;
+		}
+
 		sys_close(fd);
 	}
 
@@ -537,7 +571,7 @@ static int get_threads(int pid)
 	fd = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (fd < 0) {
 		pr_err("open %s fail, err = %d\n", path, fd);
-		return -1;
+		return fd;
 	}
 
 	for (;;) {
@@ -591,7 +625,7 @@ static int drop_capability(capability_t *c)
 			ret = sys_prctl(PR_CAPBSET_DROP, i + b * 32, 0, 0, 0);
 			if (ret) {
 				pr_err("Unable to drop capability %d: %d\n", i + b * 32, ret);
-				return -1;
+				return ret;
 			}
 		}
 	}
@@ -613,7 +647,7 @@ static int drop_capability(capability_t *c)
 	ret = sys_capset(&hdr, data);
 	if (ret) {
 		pr_err("Unable to restore capabilities: %d\n", ret);
-		return -1;
+		return ret;
 	}
 
 	return 0;
@@ -641,18 +675,24 @@ static int clone_threads(capability_t *c)
 	long err;
 
 	/* drop child thread capability duiring clone */
-	sys_prctl(PR_CLONE_DROPCAPS, ~(c->cap_eff[0]), ~(c->cap_eff[1]), 0, 0);
+	err = sys_prctl(PR_CLONE_DROPCAPS, ~(c->cap_eff[0]), ~(c->cap_eff[1]), 0, 0);
+	if (err) {
+		pr_err("set pr clone drop capabilities failed");
+		return err;
+	}
 
 	/* pidfd is inherited from parent, can across different pidns */
 	for (i = 0; i < nr; i++) {
 		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpid_ns, 0);
-		pr_debug("personalized clone: input tid = %d, new tid = %ld, err = %ld\n",
-				threads[i], tid, err);
+		if (err) {
+			pr_err("personalized clone failed: tid = %d, err = %ld\n", threads[i], err);
+			return err;
+		}
 	}
 
 	/* clear drop capability */
-	sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
-	return 0;
+	err = sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
+	return err;
 }
 
 static int fork_handle(struct fork_args *args)
@@ -748,7 +788,10 @@ static int attach_handle(struct attach_args *args)
 	char path[32];
 
 	dst_nspid = args->dst_nspid;
-	attach_cgroups(dst_nspid);
+	if (attach_cgroups(dst_nspid)) {
+		pr_err("attach cgroups failed\n");
+		return -1;
+	}
 
 	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
 	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
@@ -763,11 +806,20 @@ static int attach_handle(struct attach_args *args)
 	 * that, reparent operation also changes the pid value and pid
 	 * namespace of current task.
 	 */
-	sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0);
-	update_fs();
-
-	if (inherit_misc_state())
+	if (sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0)) {
+		pr_err("reparent to the init process of target container failed\n");
 		return -1;
+	}
+
+	if (update_fs()) {
+		pr_err("update task fs failed\n");
+		return -1;
+	}
+
+	if (inherit_misc_state()) {
+		pr_err("inherit misc state failed\n");
+		return -1;
+	}
 
 	sys_close(dst_pidns);
 
@@ -779,27 +831,32 @@ static int reparent_handle(struct reparent_args *args)
 	int ret;
 
 	ret = sys_prctl(PR_REPARENT, args->dst_ppid, -1, -1, 0);
-	pr_debug("reparent_handle dst_ppid = %d, ret = %d\n", args->dst_ppid, ret);
+	if (ret) {
+		pr_err("reparent to pid %d failed\n", args->dst_ppid);
+		return ret;
+	}
 
 	return 0;
 }
 
 static int done_handle(struct done_args *args)
 {
+	int ret;
+
 	/*
 	 * For kernel disallows to reparent process with multi-thread,
 	 * this cmd should be invoked after PARASITE_CMD_REPARENT.
 	 */
-	clone_threads(&args->c);
-	drop_capability(&args->c);
+	if ((ret = clone_threads(&args->c)))
+		return ret;
+	if ((ret = drop_capability(&args->c)))
+		return ret;
 
 	/*
 	 * Post fork cb is provided by user, may include malicious code,
 	 * so must invoke it without privilege.
 	 */
-	post_fork_callback();
-
-	return 0;
+	return post_fork_callback();
 }
 
 int parasite_daemon_cmd(int cmd, void *args)
