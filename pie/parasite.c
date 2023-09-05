@@ -659,6 +659,7 @@ static int fork_handle(struct fork_args *args)
 {
 	int pid;
 
+	args->child_error = 0;
 	futex_set(&args->notify, 0);
 
 	/*
@@ -676,13 +677,24 @@ static int fork_handle(struct fork_args *args)
 		int size;
 
 		/* join target netns before creating new tsock */
-		join_namespaces(args->dst_nspid);
+		if (join_namespaces(args->dst_nspid)) {
+			pr_err("join target container's namespace fail\n");
+			goto error;
+		}
 
 		/* create new tsock */
 		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
-		sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len);
+		if (new_tsock < 0) {
+			pr_err("create new tsock fail\n");
+			goto error;
+		}
 
-		/* set child pid */
+		if (sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len)) {
+			pr_err("connect new tsock fail\n");
+			goto error;
+		}
+
+		/* set child pid and kick parent */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
 
@@ -697,20 +709,33 @@ static int fork_handle(struct fork_args *args)
 		memfd = sys_openat(host_root_fd, path, O_RDWR, 0);
 		if (memfd < 0) {
 			pr_err("open memfd %s fail, ret = %d\n", path, memfd);
-			return -1;
+			sys_exit(-1);
 		}
 
 		/* isolate parasite args area */
 		size = args->args_size;
 		sys_munmap(args, size);
-		sys_mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
-		sys_close(memfd);
+		if (sys_mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0) < 0) {
+			pr_err("fail to remap parasite args area\n");
+			sys_exit(-1);
+		}
 
+		sys_close(memfd);
 		return RETURN_FROM_CHILD;
-	} else {
+
+error:
+		args->child_pid = -1;
+		args->child_error = -1;
+		futex_set_and_wake(&args->notify, 1);
+		sys_exit(-1);
+	} else if (pid > 0) {
 		/* wait for child ready */
 		futex_wait_while(&args->notify, 0);
 		pr_debug("get child pid = %d\n", args->child_pid);
+		return args->child_error;
+	} else {
+		pr_err("fail to fork child template process\n");
+		return -1;
 	}
 
 	return 0;

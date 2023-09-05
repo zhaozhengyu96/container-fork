@@ -52,6 +52,7 @@ struct fork_args {
 	int spy_pid;
 	int memfd;
 	int args_size;
+	int child_error;
 	int child_pid;
 };
 

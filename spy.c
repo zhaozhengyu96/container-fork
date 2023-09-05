@@ -292,7 +292,7 @@ int fork_template_processes(int dst_nspid)
 	for_each_pid_no_first(p, i) {
 		if (prepare_tsock_channel(dst_nspid, i))
 			exit(-ERR_FORK_CHILD);
-		if (fork_one_process(dst_nspid, i))
+		if (fork_one_process(dst_nspid, i) <= 0)
 			exit(-ERR_FORK_CHILD);
 	}
 
