@@ -44,15 +44,22 @@ static LIST_HEAD(memfds);
 
 struct fd_desc *find_memfd(int pid, int dev, int ino)
 {
+	struct memfd_info *info;
 	struct memfd_info *tmp;
 	struct fd_desc *d;
 
-	list_for_each_entry(tmp, &memfds, list) {
-		d = &tmp->d;
+	list_for_each_entry(info, &memfds, list) {
+		d = &info->d;
 
-		if (d->pid == pid && d->stat.st_dev == dev &&
-		    d->stat.st_ino == ino)
-			return d;
+		if (d->stat.st_dev == dev && d->stat.st_ino == ino) {
+			if (d->pid == pid)
+				return d;
+			list_for_each_entry(tmp, &info->memfd_list, memfd_list) {
+				if (tmp->d.pid == pid)
+					return &tmp->d;
+			}
+			break;
+		}
 	}
 
 	return NULL;
