@@ -165,14 +165,14 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	args->args_size = compel_get_args_size(ctl);
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl)) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	/* build new tsock */
 	new_tsock = accept(tc->sk, NULL, 0);
 	if (new_tsock < 0) {
 		pr_err("Can't accept connection to child transport socket");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	tc->tsock = new_tsock;
@@ -192,18 +192,19 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx)
 	netns = get_netns_fd(dst_nspid);
 	if (switch_netns(netns)) {
 		pr_err("Fail to switch to netns of target container\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	/* create new socket in netns of target container */
 	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
 	if (sk < 0) {
 		pr_err("Fail to create socket in child netns\n");
+		exit(-ERR_FORK_CHILD);
 	}
 
 	if (switch_netns(udat.host_netns_fd)) {
 		pr_err("Fail to switch to host netns\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	saddr = &tc->saddr;
@@ -215,24 +216,24 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx)
 
 	if (bind(sk, (struct sockaddr *)saddr, sk_len) < 0) {
 		pr_err("Can't bind child transport socket\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	if (listen(sk, 1)) {
 		pr_err("Can't listen on child transport socket\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	/* prepare for memfd to isolate parasite args area */
 	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
 	if (memfd < 0) {
 		pr_err("Fail to create memfd to isolate parasite args area\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	if (ftruncate(memfd, compel_get_args_size(ctl)) < 0) {
 		pr_err("Fail to resize memfd, ret = %d\n", errno);
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	tc->sk = sk;
@@ -289,13 +290,15 @@ int fork_template_processes(int dst_nspid)
 	int p, i;
 
 	for_each_pid_no_first(p, i) {
-		prepare_tsock_channel(dst_nspid, i);
-		fork_one_process(dst_nspid, i);
+		if (prepare_tsock_channel(dst_nspid, i))
+			exit(-ERR_FORK_CHILD);
+		if (fork_one_process(dst_nspid, i))
+			exit(-ERR_FORK_CHILD);
 	}
 
 	if (fault_injected(FI_FORK_CHILD)) {
 		pr_err("fault: fork child failure!\n");
-		exit(-1);
+		exit(-ERR_FORK_CHILD);
 	}
 
 	return 0;
