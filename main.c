@@ -396,16 +396,14 @@ int fork_handle_core(int dst_ppid)
 {
 	if (do_fork(tpid, dst_ppid)) {
 		pr_err("do_fork failed.\n");
-		//FIXME: should keep template task intact
-		//resume_template_task();
-		return -1;
+		exit(-ERR_WORKER);
 	}
+
 	if (post_fork(dst_ppid)) {
 		pr_err("post_fork failed.\n");
-		//FIXME: should keep template task intact
-		//resume_template_task();
-		return -1;
+		exit(-ERR_WORKER);
 	}
+
 	return 0;
 }
 

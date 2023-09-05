@@ -37,10 +37,17 @@ struct udata udat;
 struct tsock_channel *tsock_ch;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
-static void init_dst_ppid_data(int dst_ppid)
+static int init_dst_ppid_data(int dst_ppid)
 {
 	udat.ns_root_fd = get_root_fd(dst_ppid);
+	if (udat.ns_root_fd < 0)
+		return -1;
+
 	udat.netns_fd = get_netns_fd(dst_ppid);
+	if (udat.netns_fd < 0)
+		return -1;
+
+	return 0;
 }
 
 void init_tpid_data(int tpid)
@@ -311,8 +318,10 @@ static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
 	args = compel_parasite_args(ctl, *args);
 	args->dst_nspid = dst_nspid;
 
-	if (compel_rpc_call_sync(PARASITE_CMD_ATTACH, ctl))
+	if (compel_rpc_call_sync(PARASITE_CMD_ATTACH, ctl)) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_ATTACH);
+		return -1;
+	}
 
 	return 0;
 }
@@ -513,7 +522,7 @@ static int replace_fds(int pid_idx)
 	ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 
 	xfree(fd_arr);
-	return 0;
+	return ret;
 }
 
 static int epoll_restore_tfd(int pid_idx)
@@ -548,8 +557,12 @@ static int epoll_restore_tfd(int pid_idx)
 	args->nr_epoll = i;
 	BUG_ON(i > 64 || sizeof(*args) + total_size > PARASITE_ARG_SIZE);
 
-	if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[pid_idx]))
+	if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FIX_EPOLL);
+		return -1;
+	}
+
+	return 0;
 }
 
 static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
@@ -562,7 +575,7 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
-static void fix_mappings(int pid_idx)
+static int fix_mappings(int pid_idx)
 {
 	struct vma_args *args;
 	struct vma_area *vma;
@@ -571,7 +584,7 @@ static void fix_mappings(int pid_idx)
 	int j = 0;
 
 	if (vml_array[i].nr == 0)
-		return;
+		return 0;
 
 	size = sizeof(struct vma_args) + vml_array[i].nr * sizeof(vma_entry_t);
 	BUG_ON(size > PARASITE_ARG_SIZE);
@@ -582,8 +595,12 @@ static void fix_mappings(int pid_idx)
 	list_for_each_entry(vma, &vml_array[i].h, list)
 		args->e[j++] = vma->e;
 
-	if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i]))
+	if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);
+		return -1;
+	}
+
+	return 0;
 }
 
 static void fill_file_lock(struct file_lock_args *args, int pid_idx)
@@ -628,7 +645,7 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 	}
 }
 
-static void fix_file_lock(int pid_idx)
+static int fix_file_lock(int pid_idx)
 {
 	struct file_lock_args *args;
 
@@ -636,11 +653,15 @@ static void fix_file_lock(int pid_idx)
 	args->nr_flocks = 0;
 	fill_file_lock(args, pid_idx);
 
-	if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[pid_idx]))
-		pr_err("fix file lock failed\n");
+	if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[pid_idx])) {
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FILE_LOCK);
+		return -1;
+	}
+
+	return 0;
 }
 
-static void reparent()
+static int reparent(void)
 {
 	int p, i;
 	struct reparent_args *args;
@@ -655,9 +676,13 @@ static void reparent()
 		ppid_info = get_pid_info(get_ppid(p));
 		args->dst_ppid = ppid_info->vpid;
 
-		if (compel_rpc_call_sync(PARASITE_CMD_REPARENT, ctl_arr[i]))
+		if (compel_rpc_call_sync(PARASITE_CMD_REPARENT, ctl_arr[i])) {
 			pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPARENT);
+			return -1;
+		}
 	}
+
+	return 0;
 }
 
 static void *do_fork_thread(void *arg)
@@ -669,25 +694,56 @@ static void *do_fork_thread(void *arg)
 
 	p = ta->tpid;
 	i = ta->pid_idx;
+	ta->th_error = -1;
 
 	/* using new tsock to talk with the child of template process */
-	isolate_tsock_channel(i);
-	open_mappings(i);
-	prepare_task_fs(p, i, &cwd_count, &root_count);
-	attach_container(ctl_arr[i], ta->dst_nspid);
-	cleanup_task_fs(p, i, cwd_count, root_count);
-	if (replace_fds(i)) {
-		pr_err("replace_fds failed.");
+	if (isolate_tsock_channel(i)) {
+		pr_err("isolate tsock channel failed\n");
 		return NULL;
 	}
-	fix_mappings(i);
-	fix_file_lock(i);
-	epoll_restore_tfd(i);
 
+	if (open_mappings(i)) {
+		pr_err("open mappings failed\n");
+		return NULL;
+	}
+
+	if (prepare_task_fs(p, i, &cwd_count, &root_count)) {
+		pr_err("prepare task fs failed\n");
+		return NULL;
+	}
+
+	if (attach_container(ctl_arr[i], ta->dst_nspid)) {
+		pr_err("attach container failed\n");
+		return NULL;
+	}
+
+	cleanup_task_fs(p, i, cwd_count, root_count);
+
+	if (replace_fds(i)) {
+		pr_err("replace_fds failed\n");
+		return NULL;
+	}
+
+	if (fix_mappings(i)) {
+		pr_err("fix mappings failed\n");
+		return NULL;
+	}
+
+	if (fix_file_lock(i)) {
+		pr_err("fix file lock failed\n");
+		return NULL;
+	}
+
+	if (epoll_restore_tfd(i)) {
+		pr_err("epoll restore tfd failed\n");
+		return NULL;
+	}
+
+	ta->th_error = 0;
 	return NULL;
 }
 
-static void fork_in_parallel(int src_nspid, int dst_nspid)
+static int fork_in_parallel(int src_nspid, int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
@@ -696,12 +752,13 @@ static void fork_in_parallel(int src_nspid, int dst_nspid)
 	th = xmalloc(sizeof(*th) * nr_pids);
 	if (!th) {
 		pr_err("malloc th failed.\n");
-		return;
+		return -1;
 	}
+
 	args = xmalloc(sizeof(*args) * nr_pids);
 	if (!args) {
 		pr_err("malloc args failed.\n");
-		goto err_args;
+		return -1;
 	}
 
 	for_each_pid_no_first(p, i) {
@@ -709,39 +766,63 @@ static void fork_in_parallel(int src_nspid, int dst_nspid)
 		args[i].pid_idx = i;
 		args[i].src_nspid = src_nspid;
 		args[i].dst_nspid = dst_nspid;
-		pthread_create(&th[i], NULL, &do_fork_thread, &args[i]);
+		if (pthread_create(&th[i], NULL, &do_fork_thread, &args[i])) {
+			pr_err("create do_fork_thread failed");
+			return -1;
+		}
 	}
 
 	for_each_pid_no_first(p, i) {
-		pthread_join(th[i], NULL);
+		if (pthread_join(th[i], NULL) || args[i].th_error) {
+			pr_err("execute do_fork_thread %i failed\n", i); 
+			return -1;
+		}
 		pr_debug("fork thread %d finished\n", i);
 	}
 
 	xfree(args);
-err_args:
 	xfree(th);
+	return 0;
 }
 
 int do_fork(int tpid, int dst_ppid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
-	int p;
-	int i;
 
 	logtime();
-	init_dst_ppid_data(dst_ppid);
-	find_container_ip();
+	if (init_dst_ppid_data(dst_ppid)) {
+		pr_err("init dst ppid data error\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (find_container_ip()) {
+		pr_err("find container ip error\n");
+		exit(-ERR_WORKER);
+	}
 
 	/* setup log for libsoccr */
 	libsoccr_set_log(get_log_level(), print_soccr_vmsg);
-	copy_tmpfs();
-	if (rebuild_fds()) {
-		pr_err("rebuild fds failed.\n");
-		return -1;
+	if (copy_tmpfs()) {
+		pr_err("comy tempfs error\n");
+		exit(-ERR_WORKER);
 	}
-	fork_in_parallel(tpid, dst_ppid);
-	reparent();
+
+	if (rebuild_fds()) {
+		pr_err("rebuild fds error\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (fork_in_parallel(tpid, dst_ppid)) {
+		pr_err("fork in parallel error\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (reparent()) {
+		pr_err("reparent error\n");
+		exit(-ERR_WORKER);
+	}
+
 	close_rebuild_fds();
 	logtime();
 	show_time_traces("do_fork", timestamp, index);

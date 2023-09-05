@@ -732,16 +732,18 @@ int get_local_ip(u32 *addr)
 
 int find_container_ip()
 {
+	int ret = 0;
+
 	/* find template container IP */
-        switch_netns(udat.tpid_netns_fd);
-        get_local_ip((u32 *)&udat.tpid_addr_ip);
+        ret |= switch_netns(udat.tpid_netns_fd);
+        ret |= get_local_ip((u32 *)&udat.tpid_addr_ip);
 
 	/* find forked container IP */
-        switch_netns(udat.netns_fd);
-        get_local_ip((u32 *)&udat.addr_ip);
+        ret |= switch_netns(udat.netns_fd);
+        ret |= get_local_ip((u32 *)&udat.addr_ip);
 
 	/* switch to host netns */
-        switch_netns(udat.host_netns_fd);
+        ret |= switch_netns(udat.host_netns_fd);
 
-	return 0;
+	return ret;
 }
