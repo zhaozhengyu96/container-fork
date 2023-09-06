@@ -773,8 +773,9 @@ static int fork_handle(struct fork_args *args)
 
 		/* isolate parasite args area */
 		size = args->args_size;
-		sys_munmap(args, size);
-		if (sys_mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0) < 0) {
+		/* Use MAP_FIXED to replace previous mappings */
+		if (sys_mmap(args, size, PROT_WRITE | PROT_READ,
+			     MAP_SHARED | MAP_FIXED, memfd, 0) < 0) {
 			pr_err("fail to remap parasite args area\n");
 			sys_exit(-1);
 		}
