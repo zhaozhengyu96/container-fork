@@ -710,6 +710,7 @@ static int fork_handle(struct fork_args *args)
 	 */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 	if (!pid) {
+		int dst_pidns;
 		int old_tsock;
 		int new_tsock;
 		char path[32];
@@ -719,6 +720,24 @@ static int fork_handle(struct fork_args *args)
 		/* join target netns before creating new tsock */
 		if (join_namespaces(args->dst_nspid)) {
 			pr_err("join target container's namespace fail\n");
+			goto error;
+		}
+
+		std_sprintf(path, "./proc/%d/ns/pid", args->dst_nspid);
+		dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
+		if (dst_pidns < 0) {
+			pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
+			goto error;
+		}
+
+		/*
+		 * Reparent to init process firstly, so we don't need to worry
+		 * about whether target parent process are created or not. Note
+		 * that, reparent operation also changes the pid value and pid
+		 * namespace of current task.
+		 */
+		if (sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0)) {
+			pr_err("reparent to the init process of target container failed\n");
 			goto error;
 		}
 
@@ -760,6 +779,7 @@ static int fork_handle(struct fork_args *args)
 			sys_exit(-1);
 		}
 
+		sys_close(dst_pidns);
 		sys_close(memfd);
 		return RETURN_FROM_CHILD;
 
@@ -783,33 +803,11 @@ error:
 
 static int attach_handle(struct attach_args *args)
 {
-	int dst_nspid;
-	int dst_pidns;
-	char path[32];
-
-	dst_nspid = args->dst_nspid;
-	if (attach_cgroups(dst_nspid)) {
+	if (attach_cgroups(args->dst_nspid)) {
 		pr_err("attach cgroups failed\n");
 		return -1;
 	}
 
-	std_sprintf(path, "./proc/%d/ns/pid", dst_nspid);
-	dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
-	if (dst_pidns < 0) {
-		pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
-		return -1;
-	}
-
-	/*
-	 * Reparent to init process firstly, so we don't need to worry
-	 * about whether target parent process are created or not. Note
-	 * that, reparent operation also changes the pid value and pid
-	 * namespace of current task.
-	 */
-	if (sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0)) {
-		pr_err("reparent to the init process of target container failed\n");
-		return -1;
-	}
 
 	if (update_fs()) {
 		pr_err("update task fs failed\n");
@@ -820,8 +818,6 @@ static int attach_handle(struct attach_args *args)
 		pr_err("inherit misc state failed\n");
 		return -1;
 	}
-
-	sys_close(dst_pidns);
 
 	return 0;
 }
