@@ -9,7 +9,7 @@
 #define KILL_TARGET_CNTR	0x00080000
 
 #define ERR_PRE_FORK		(KILL_MAIN)
-#define ERR_FORK_CHILD		(KILL_MAIN | KILL_TMPL_CNTR)
+#define ERR_FORK_CHILD		(KILL_MAIN | KILL_TMPL_CNTR | KILL_TARGET_CNTR)
 #define ERR_WORKER		(KILL_WORKER | KILL_TARGET_CNTR)
 #define ERR_PARASITE		(KILL_WORKER | KILL_TARGET_CNTR)
 
@@ -27,7 +27,8 @@ struct thread_arg {
 struct exit_info {
 	/* whether to resume template task */
 	int resume;
-	int target_to_kill;
+	int tmpl_cntr;
+	int target_cntr;
 };
 
 extern void print_backtrace();

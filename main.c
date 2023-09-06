@@ -42,19 +42,28 @@ static void resume_template_task(void);
 
 void exit_handler(int status, void *arg)
 {
-	if (!status)
+	/* for normal exit */
+	if (status >= 0)
 		return;
 
 	print_backtrace();
+	status = -status;
+	pr_info("Fatal Error: error code = -0x%08x\n", status);
 
 	/* kill target container */
-	if (exit_info.target_to_kill) {
-		pr_info("kill target container %d\n", exit_info.target_to_kill);
-		kill(exit_info.target_to_kill, SIGKILL);
+	if ((status & KILL_TARGET_CNTR) && (exit_info.target_cntr > 0)) {
+		pr_info("Fatal Error: kill target container %d\n", exit_info.target_cntr);
+		kill(exit_info.target_cntr, SIGKILL);
 	}
 
-	if(exit_info.resume) {
-		resume_template_task();
+	/* kill template container */
+	if ((status & KILL_TMPL_CNTR) && (exit_info.tmpl_cntr > 0)) {
+		pr_info("Fatal Error: kill template container %d\n", exit_info.tmpl_cntr);
+		kill(exit_info.tmpl_cntr, SIGKILL);
+	} else {
+		if(exit_info.resume) {
+			resume_template_task();
+		}
 	}
 }
 
@@ -67,11 +76,12 @@ void *wait_child(void *arg)
 		pid = waitpid(-1, &status, 0);
 		if (pid > 0) {
 			if (WIFEXITED(status))
-				pr_info("%d exited with %d \n", pid, WEXITSTATUS(status));
+				pr_debug("worker %d exited with %d \n", pid, WEXITSTATUS(status));
 			else if (WIFSIGNALED(status))
-				pr_info("%d was killed by %d: %s\n", pid, WTERMSIG(status), strsignal(WTERMSIG(status)));
+				pr_warn("worker %d was killed by %d: %s\n", pid, WTERMSIG(status),
+					strsignal(WTERMSIG(status)));
 			else if (WIFSTOPPED(status))
-				pr_info("%d was stopped by %d\n", pid, WSTOPSIG(status));
+				pr_warn("worker %d was stopped by %d\n", pid, WSTOPSIG(status));
 		}
 	}
 }
@@ -549,6 +559,9 @@ int main (int argc, char **argv)
 	if (tpid == 0 || (!sk_path && !dst_ppid)) {
 		pr_err("Both -t and -d/-s arguments must be supplied!\n");
 		return -1;
+	} else {
+		exit_info.tmpl_cntr = tpid;
+		exit_info.target_cntr = dst_ppid;
 	}
 
 	if (pre_fork(tpid)) {
@@ -569,8 +582,10 @@ int main (int argc, char **argv)
 	}
 
 	for (;;) {
-		if (!one_shot)
+		if (!one_shot) {
 			dst_ppid = parse_request(&connfd);
+			exit_info.target_cntr = dst_ppid;
+		}
 
 		/*
 		 * Parasite args area is still shared yet, execute CMD_FORK
@@ -580,12 +595,11 @@ int main (int argc, char **argv)
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
-			exit_info.target_to_kill = dst_ppid;
 			ret = fork_handle_core(dst_ppid);
 
 			if (fault_injected(FI_WORKER)) {
 				pr_err("fault: worker process failure!\n");
-				exit(-1);
+				exit(-ERR_WORKER);
 			}
 
 			if (!one_shot)
