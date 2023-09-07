@@ -32,15 +32,41 @@ typedef struct {
 } capability_t;
 
 #define FS_MAX_LEN 256
+#define MAP_FILE_MAX_LEN 64
 
+#define ADDR_ADD(ptr, offset) (void *)((unsigned long)ptr + (long)offset)
+
+typedef struct {
+	char path[MAP_FILE_MAX_LEN];
+	int flags;
+	int rfd; /* return template fd to spy */
+} injectfd_t;
+
+/*
+ * The memory layout of struct init_args is the following:
+ * Low address start first.
+ * +------------------------------------------------------+ <--- 0
+ * |   init_args (sizeof(struct init_args))               |
+ * +------------------------------------------------------+ <--- pnd_sigs_off
+ * |   (nr_private + nr_shared) * sizeof(siginfo_t)       |
+ * +------------------------------------------------------+ <--- injectfd_off
+ * |   nr_fds * sizeof(inject_fd_t)                       |
+ * +------------------------------------------------------+
+ * |   empty args area                                    |
+ * +------------------------------------------------------+ <--- PARASITE_ARG_SIZE
+ */
 struct init_args {
 	common_t common;
 	int fi_strategy;
 	char cwd[FS_MAX_LEN];
 	char root[FS_MAX_LEN];
+
 	int nr_private;
 	int nr_shared;
-	siginfo_t pnd_sigs[0];
+	unsigned long pnd_sigs_off;
+
+	int nr_fds;
+	unsigned long injectfd_off;
 };
 
 struct fork_args {

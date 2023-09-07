@@ -135,6 +135,9 @@ int init_template_process(int src_nspid, int pid_idx)
 	int ret, tsock;
 	int fds[2];
 	struct init_args *args;
+	struct vma_area *vma;
+	injectfd_t *ifd;
+	int nr;
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
@@ -158,8 +161,28 @@ int init_template_process(int src_nspid, int pid_idx)
 	strncpy(args->root, fs_array[pid_idx].root + 1, FS_MAX_LEN - 1);
 
 	/* fill pending signals */
-	compel_copy_sigpnd(ctl_arr[pid_idx], args->pnd_sigs, &args->nr_private,
-			&args->nr_shared);
+	args->pnd_sigs_off = sizeof(struct init_args);
+	compel_copy_sigpnd(ctl_arr[pid_idx], ADDR_ADD(args, args->pnd_sigs_off),
+			   &args->nr_private, &args->nr_shared);
+
+	/* fill injectfd args */
+	args->nr_fds = vml_array[pid_idx].nr_memfd;
+	args->injectfd_off = sizeof(siginfo_t) * (args->nr_private + args->nr_shared) +
+		args->pnd_sigs_off;
+	BUG_ON(sizeof(injectfd_t) * args->nr_fds + args->injectfd_off  > PARASITE_ARG_SIZE);
+
+	ifd = ADDR_ADD(args, args->injectfd_off);
+	nr = 0;
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (vma->e.status & VMA_AREA_MEMFD) {
+			sprintf(ifd[nr].path, "/proc/self/map_files/%lx-%lx",
+				vma->e.start, vma->e.end);
+			ifd[nr].flags = vma->e.fdflags;
+			nr++;
+		}
+	}
+	BUG_ON(nr != vml_array[pid_idx].nr_memfd);
+
 	/* setup fault injection strategy */
 	args->fi_strategy = fi_strategy;
 	ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
@@ -180,6 +203,13 @@ int init_template_process(int src_nspid, int pid_idx)
 		pr_err("Can't sync rpc of PARASITE_CMD_INIT\n");
 		return ret;
 	}
+
+	nr = 0;
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (vma->e.status & VMA_AREA_MEMFD)
+			vma->e.fd = ifd[nr++].rfd;
+	}
+	BUG_ON(nr != vml_array[pid_idx].nr_memfd);
 
 	close(fds[0]);
 	close(fds[1]);

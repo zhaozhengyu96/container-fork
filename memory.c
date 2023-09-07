@@ -365,6 +365,8 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 			if (vma_area->e.status & VMA_DUMP_MASK) {
 				list_add_tail(&vma_area->list, &vm_area_list->h);
 				vm_area_list->nr++;
+				if (vma_area->e.status & VMA_AREA_MEMFD)
+					vm_area_list->nr_memfd++;
 			} else
 				xfree(vma_area);
 		}
@@ -513,6 +515,7 @@ int collect_mappings(int tpid, int pid_idx)
 
 	INIT_LIST_HEAD(&vml_array[pid_idx].h);
 	vml_array[pid_idx].nr = 0;
+	vml_array[pid_idx].nr_memfd = 0;
 	ret = parse_smaps(tpid, &vml_array[pid_idx]);
 
 	return ret;

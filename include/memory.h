@@ -76,6 +76,7 @@
 struct vm_area_list {
 	struct list_head h;
 	unsigned int nr;
+	unsigned int nr_memfd;
 };
 
 struct vma_area {

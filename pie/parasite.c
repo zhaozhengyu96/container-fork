@@ -35,6 +35,7 @@
 #define MAX_NUM_THREADS 		1024
 #define BUF_SIZE			1024
 #define MAX_NUM_SIGNALS 		200
+#define MAX_INJECTED_FDS		256
 
 struct cgroup_v1_subsys {
 	const char *subsys;
@@ -111,12 +112,43 @@ unsigned int child_subreaper = 0;
 int nr_private = 0;
 int nr_shared = 0;
 siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
+/* injected fds */
+int injected_fd[MAX_INJECTED_FDS] = { 0 };
+int injected_fd_nr = 0;
 
 /* fault injection test */
 static enum faults fi_strategy;
 bool fault_injected(enum faults f)
 {
 	return __fault_injected(f, fi_strategy);
+}
+
+static int inject_fds(struct init_args *args)
+{
+	injectfd_t *ifd;
+	int fd;
+	int i;
+
+	if (args->nr_fds > MAX_INJECTED_FDS) {
+		pr_err("Number of injected fd exceeds limit\n");
+		return -1;
+	}
+	injected_fd_nr = args->nr_fds;
+
+	ifd = ADDR_ADD(args, args->injectfd_off);
+	for (i = 0; i < args->nr_fds; i++) {
+		fd = sys_open(ifd[i].path, ifd[i].flags, 0);
+		if (fd < 0) {
+			pr_err("open path %s with flags %d failed, ret=%d\n",
+			       ifd[i].path, ifd[i].flags, fd);
+			return -1;
+		}
+
+		ifd[i].rfd = fd;
+		injected_fd[i] = fd;
+	}
+
+	return 0;
 }
 
 static int init_handle(struct init_args *args)
@@ -143,8 +175,13 @@ static int init_handle(struct init_args *args)
 	memcpy(tmpl_root, args->root, FS_MAX_LEN);
 	nr_private = args->nr_private;
 	nr_shared = args->nr_shared;
-	BUG_ON(nr_private + nr_shared > MAX_NUM_SIGNALS);
-	memcpy(pnd_sigs, args->pnd_sigs, (nr_private + nr_shared) * sizeof(siginfo_t));
+
+	if (nr_private + nr_shared > MAX_NUM_SIGNALS) {
+		pr_err("Number of pending signals exceeds limit\n");
+		return -1;
+	}
+	memcpy(pnd_sigs, ADDR_ADD(args, args->pnd_sigs_off),
+	       (nr_private + nr_shared) * sizeof(siginfo_t));
 
 	tpid = sys_getpid();
 	if ((ret = get_threads(tpid))) {
@@ -173,6 +210,9 @@ static int init_handle(struct init_args *args)
 		pr_err("Fail to get child subreaper\n");
 		return -1;
 	}
+
+	if (inject_fds(args))
+		return -1;
 
 	return 0;
 }
@@ -240,9 +280,14 @@ int parasite_trap_cmd(int cmd, void *args)
 
 void parasite_cleanup(void)
 {
+	int i;
+
 	sys_close(host_root_fd);
 	sys_close(tmpl_mntns_root);
 	sys_close(tpid_ns);
+
+	for (i = 0; i < injected_fd_nr; i++)
+		sys_close(injected_fd[i]);
 }
 
 /* replace dst_fd with src_fd */
@@ -383,10 +428,14 @@ static int restore_mapping(vma_entry_t *vma_entry)
 	int ret = 0;
 	int fd;
 
-	fd = sys_open(vma_entry->path, vma_entry->fdflags, 0);
-	if (fd < 0) {
-		pr_err("Open %s for mmap failed\n", vma_entry->path);
-		return -1;
+	if (vma_entry->fd == -1) {
+		fd = sys_open(vma_entry->path, vma_entry->fdflags, 0);
+		if (fd < 0) {
+			pr_err("Open %s for mmap failed\n", vma_entry->path);
+			return -1;
+		}
+	} else {
+		fd = vma_entry->fd;
 	}
 
 	addr = sys_mmap((void *)addr, len, vma_entry->prot, flags, fd,
@@ -394,10 +443,11 @@ static int restore_mapping(vma_entry_t *vma_entry)
 	if (addr != vma_entry->start) {
 		pr_err("Can't restore 0x%lx mapping with %lx\n",
 		       vma_entry->start, addr);
-		//ret = -1;
+		ret = -1;
 	}
 
-	sys_close(fd);
+	if (vma_entry->fd == -1)
+		sys_close(fd);
 
 	return ret;
 }
