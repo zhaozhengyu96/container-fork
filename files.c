@@ -176,7 +176,7 @@ static int parse_fhandle_encoded(char *tok, struct fh_handle *fh)
 	return dis;
 }
 
-int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
+static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 {
 	unsigned long long val;
 	char buf[256];
@@ -337,6 +337,21 @@ int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 	}
 
 	fclose(f);
+	return 0;
+}
+
+int dump_fd_desc(struct fd_desc *d)
+{
+	if (parse_fdinfo(d->pid, d->fd, d)) {
+		pr_err("Get pid=%d fd=%d fdinfo failed\n", d->pid, d->fd);
+		return -1;
+	}
+
+	if (d->ops && d->ops->dump(-1, d)) {
+		pr_err("id = %d type = %d dump failed.\n", d->id, d->fd_type);
+		return -1;
+	}
+
 	return 0;
 }
 

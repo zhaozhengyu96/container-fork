@@ -300,6 +300,32 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 }
 
 /*
+ * fd_tree_add() - add fd to global fd tree.
+ *
+ * There is no kid element in fdtree, so we can not use fd_tree_remove()
+ * for this fd.
+ */
+int fd_tree_add(pid_t pid, int fd, int pid_idx)
+{
+	char path[128];
+	struct stat s;
+	uint32_t id;
+
+	sprintf(path, "/proc/%d/fd/%d", pid, fd);
+	if (stat(path, &s)) {
+		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
+		return -1;
+	}
+
+	id = fd_tree.subid++;
+	BUG_ON(!id);
+	if (add_new_fd(pid, fd, id, &s, path, pid_idx))
+		return -1;
+
+	return id;
+}
+
+/*
  * NOTICE: sock or logfd may not on fdtree,
  * failure to remove is accepted behavior.
  */

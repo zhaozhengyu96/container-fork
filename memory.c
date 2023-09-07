@@ -17,6 +17,7 @@
 #include "common/bug.h"
 #include "kerndat.h"
 #include "memory.h"
+#include "fdtree.h"
 #include "pstree.h"
 #include "files.h"
 #include "spy.h"
@@ -564,4 +565,42 @@ int parse_anon_shmems(void)
        }
 
        return ret;
+}
+
+static int __dump_shmem_fd(struct vma_area *vma_area, int pid, int pid_idx)
+{
+	struct fd_desc *d;
+	int id;
+
+	id = fd_tree_add(pid, vma_area->e.fd, pid_idx);
+	if (id < 0) {
+		pr_err("Add pid %d fd %d to fdtree failed\n");
+		return -1;
+	}
+
+	udat.nr_fds[pid_idx] += 1;
+
+	d = lookup_fd_desc(id);
+	if (d == NULL) {
+		pr_err("Can't find fd_desc\n");
+		return -1;
+	}
+
+	return dump_fd_desc(d);
+}
+
+int dump_shmem_fds(void)
+{
+	struct vma_area *vma;
+	int ret = 0;
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		list_for_each_entry(vma, &vml_array[i].h, list) {
+			if (vma->e.status & VMA_AREA_MEMFD)
+				ret |= __dump_shmem_fd(vma, p, i);
+		}
+	}
+
+	return ret;
 }

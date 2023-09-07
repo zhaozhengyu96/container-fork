@@ -586,6 +586,7 @@ static int replace_fds(int pid_idx)
 			prepare_fds(args, fd_arr, f->fd, d->rebuild_fd);
 		}
 	}
+	BUG_ON(args->nr_fds > udat.nr_fds[i]);
 
 	ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 	if (ret) {

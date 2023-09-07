@@ -271,17 +271,8 @@ static void *dump_fd_thread(void *arg)
 
 	for_each_fd_desc(d) {
 		if (d->fd_type == type) {
-			if (parse_fdinfo(d->pid, d->fd, d)) {
-				pr_err("pid=%d get fd=%d fdinfo failed\n", d->pid, d->fd);
+			if (dump_fd_desc(d))
 				return ERR_PTR(-1);
-			}
-			if (d->ops) {
-				if (d->ops->dump(-1, d)) {
-					pr_err("id = %d type = %d dump failed.\n",
-					       d->id, d->fd_type);
-					return ERR_PTR(-1);
-				}
-			}
 		}
 	}
 
@@ -498,6 +489,11 @@ static int pre_fork(int tpid)
 
 	if (parse_anon_shmems()) {
 		pr_err("parse_anon_shmems failed.\n");
+		exit(-ERR_PRE_FORK);
+	}
+
+	if (dump_shmem_fds()) {
+		pr_err("dump_shmem_fds failed.\n");
 		exit(-ERR_PRE_FORK);
 	}
 
