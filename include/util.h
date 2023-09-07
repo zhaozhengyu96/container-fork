@@ -22,7 +22,6 @@ struct thread_arg {
 	capability_t *c;
 	futex_t stop;
 	futex_t resume;
-	int th_error;
 };
 
 struct exit_info {

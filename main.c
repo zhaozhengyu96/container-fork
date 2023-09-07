@@ -169,23 +169,21 @@ static void *init_one_task(void *arg)
 {
 	struct thread_arg *ta = arg;
 
-	ta->th_error = -1;
-
 	if (collect_mappings(ta->tpid, ta->pid_idx)) {
 		pr_err("collect_mappings failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 	if (dump_task_fs(ta->tpid, ta->pid_idx)) {
 		pr_err("dump_task_fs failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 	if (infect_one_task(ta->tpid, ta->pid_idx)) {
 		pr_err("infect_one_task failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 	if (init_template_process(ta->src_nspid, ta->pid_idx)) {
 		pr_err("init_template_process failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	futex_set_and_wake(&ta->stop, 1);
@@ -199,16 +197,16 @@ static void *init_one_task(void *arg)
 	/* If resume failed, kill tmpl process */
 	if (resume_task(ctl_arr[ta->pid_idx])) {
 		pr_err("resume task failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
-	ta->th_error = 0;
 	return NULL;
 }
 
 static int resume_template_task(void)
 {
 	int p, i;
+	void *status;
 
 	/*
 	 * We cannot resume template tasks in parallel, like:
@@ -227,7 +225,7 @@ static int resume_template_task(void)
 	 */
 	for_each_pid_no_first(p, i) {
 		futex_set_and_wake(&th_args[i].resume, 1);
-		if (pthread_join(per_task_th[i], NULL) || th_args[i].th_error) {
+		if (pthread_join(per_task_th[i], &status) || PTR_ERR(status)) {
 			pr_err("execute resume_task of init_one_task for pid %d failed\n", p);
 			return -1;
 		}

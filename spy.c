@@ -15,6 +15,7 @@
 #include <compel/infect-util.h>
 #include <compel/cmd.h>
 
+#include "criu/include/common/err.h"
 #include "pie/parasite.h"
 #include "sockets.h"
 #include "pstree.h"
@@ -384,7 +385,10 @@ static void *do_finish_thread(void *arg)
 
 	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[ta->pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
+		return ERR_PTR(-1);
 	}
+
+	return NULL;
 }
 
 /*
@@ -398,6 +402,7 @@ static int finish_fork(int dst_ppid)
 	capability_t c;
 	pthread_t *th;
 	struct thread_arg *args;
+	void *status;
 
 	th = xmalloc(sizeof(*th) * nr_pids);
 	if (!th) {
@@ -418,11 +423,17 @@ static int finish_fork(int dst_ppid)
 		args[i].tpid = p;
 		args[i].pid_idx = i;
 		args[i].c = &c;
-		pthread_create(&th[i], NULL, &do_finish_thread, &args[i]);
+		if (pthread_create(&th[i], NULL, &do_finish_thread, &args[i])) {
+			pr_err("create do_finish_thread failed\n");
+			return -1;
+		}
 	}
 
 	for_each_pid_no_first(p, i) {
-		pthread_join(th[i], NULL);
+		if (pthread_join(th[i], &status) || PTR_ERR(status)) {
+			pr_err("execute do_finish_thread failed\n");
+			return -1;
+		}
 		pr_debug("finish_fork thread %d finished\n", i);
 	}
 
@@ -733,52 +744,50 @@ static void *do_fork_thread(void *arg)
 
 	p = ta->tpid;
 	i = ta->pid_idx;
-	ta->th_error = -1;
 
 	/* using new tsock to talk with the child of template process */
 	if (isolate_tsock_channel(i)) {
 		pr_err("isolate tsock channel failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (open_mappings(i)) {
 		pr_err("open mappings failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (prepare_task_fs(p, i, &cwd_count, &root_count)) {
 		pr_err("prepare task fs failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (attach_container(ctl_arr[i], ta->dst_nspid)) {
 		pr_err("attach container failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	cleanup_task_fs(p, i, cwd_count, root_count);
 
 	if (replace_fds(i)) {
 		pr_err("replace_fds failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (fix_mappings(i)) {
 		pr_err("fix mappings failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (fix_file_lock(i)) {
 		pr_err("fix file lock failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
 	if (epoll_restore_tfd(i)) {
 		pr_err("epoll restore tfd failed\n");
-		return NULL;
+		return ERR_PTR(-1);
 	}
 
-	ta->th_error = 0;
 	return NULL;
 }
 
@@ -787,6 +796,7 @@ static int fork_in_parallel(int src_nspid, int dst_nspid)
 	int p, i;
 	pthread_t *th;
 	struct thread_arg *args;
+	void *status;
 
 	th = xmalloc(sizeof(*th) * nr_pids);
 	if (!th) {
@@ -812,7 +822,7 @@ static int fork_in_parallel(int src_nspid, int dst_nspid)
 	}
 
 	for_each_pid_no_first(p, i) {
-		if (pthread_join(th[i], NULL) || args[i].th_error) {
+		if (pthread_join(th[i], &status) || PTR_ERR(status)) {
 			pr_err("execute do_fork_thread %i failed\n", i); 
 			return -1;
 		}
