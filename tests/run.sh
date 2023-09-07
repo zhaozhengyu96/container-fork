@@ -116,16 +116,17 @@ pstree_fork() {
 
 	# server mode
 	response=$TEST_SRC/response
-	rm -rf $UDS_PATH $response
+	pid_file=$TEST_SRC/pid_file
+	rm -rf $UDS_PATH $response $pid_file
 	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -s $UDS_PATH  -l $loglevel &
 
 	sleep 0.5
 
 	for pid in $fork_cpid; do
-		echo -e "dst_ppid:${pid}" >> $response
-		echo "dst_ppid:${pid}" | socat -d - unix-connect:$UDS_PATH | \
-			xargs -I {} echo -e {} >> $response 2>&1 &
+		echo "dst_ppid:${pid}" >> $pid_file
 	done
+
+	$TEST_SRC/tools/pstree_fork_client $UDS_PATH $pid_file > $response 2>&1
 }
 
 send_sigusr1() {
