@@ -119,14 +119,7 @@ pstree_fork() {
 	rm -rf $UDS_PATH $response
 	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -s $UDS_PATH  -l $loglevel &
 
-	# wait until socket is ready
-	while true; do
-		if [[ -S $UDS_PATH ]]; then
-			echo "server is ready now!"
-			break
-		fi
-		sleep 0.01
-	done
+	sleep 0.5
 
 	for pid in $fork_cpid; do
 		echo -e "dst_ppid:${pid}" >> $response

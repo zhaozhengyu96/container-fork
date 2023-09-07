@@ -59,13 +59,13 @@ check_result() {
 fit_test() {
 	local result=$OUTPATH/fit.result
 
-	for fault in `seq 1 4`; do
+	for fault in `seq 1 $NR_FAULT`; do
 		# inject pstree fault
 		export PSTREE_FAULT=$fault
 		log=$OUTPATH/${TEST_CASE}_$fault.log
 
 		./run.sh -s -b 1 $TEST_CASE > $log 2>&1
-		sleep 1
+		sleep 1;
 		expect=EXPECT_$fault
 		state=$(check_result "${!expect}")
 		printf "%-40s %s\n" FIT_$fault  $state | tee -a $result
@@ -85,9 +85,11 @@ TEST_SRC=`pwd`
 PSTREE_HOME=$TEST_SRC/../
 OUTPATH="output"
 TEST_CASE=fpu00
+NR_FAULT=4
 
-# expected result for FI_XXX
-EXPECT_1="0 1 0"
+# expected result for FI_XXX:
+# nr of pstree-fork process, tmpl container status, target container status
+EXPECT_1="0 0 1"
 EXPECT_2="0 0 0"
 EXPECT_3="1 1 0"
 EXPECT_4="1 1 0"
