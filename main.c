@@ -39,8 +39,6 @@ char *sk_path;
 int sk;
 struct exit_info exit_info;
 
-static int resume_template_task(void);
-
 void exit_handler(int status, void *arg)
 {
 	/* for normal exit */
@@ -61,11 +59,6 @@ void exit_handler(int status, void *arg)
 	if ((status & KILL_TMPL_CNTR) && (exit_info.tmpl_cntr > 0)) {
 		pr_info("Fatal Error: kill template container %d\n", exit_info.tmpl_cntr);
 		kill(exit_info.tmpl_cntr, SIGKILL);
-	} else {
-		if(exit_info.resume) {
-			if (resume_template_task())
-				pr_err("resume_template_task failed\n");
-		}
 	}
 }
 
@@ -92,7 +85,6 @@ void sighandler(int sig)
 {
 	switch(sig) {
 		case SIGSEGV:
-			exit_info.resume = 1;
 			exit_handler(-1, NULL);
 			break;
 	}
@@ -556,7 +548,6 @@ int main (int argc, char **argv)
 	}
 
 	on_exit(exit_handler, NULL);
-	exit_info.resume = true;
 	if (signal(SIGSEGV, sighandler) == SIG_ERR) {
 		pr_perror("signal() failed");
 		return -1;
@@ -639,19 +630,24 @@ int main (int argc, char **argv)
 		exit_info.target_cntr = dst_ppid;
 	}
 
-	if (pre_fork(tpid)) {
-		pr_err("pre_fork failed.\n");
-		exit(-ERR_PRE_FORK);
-	}
-
 	/* server mode */
 	if (!one_shot && setup_server(sk_path)) {
 		pr_err("Init unix domain socket failed!\n");
 		return -1;
 	}
+
+	if (pre_fork(tpid)) {
+		pr_err("pre_fork failed.\n");
+		exit(-ERR_PRE_FORK);
+	}
+
+	/*
+	 * To avoid waitpid conflicts, child reaper thread should be launched
+	 * after invoking do_infection().
+	 */
 	if (!one_shot && pthread_create(&child_reaper, NULL, wait_child, NULL)) {
 		pr_perror("Can't create a thread");
-		return -1;
+		exit(-ERR_PRE_FORK);
 	}
 
 	for (;;) {
