@@ -60,6 +60,9 @@ void exit_handler(int status, void *arg)
 		pr_info("Fatal Error: kill template container %d\n", exit_info.tmpl_cntr);
 		kill(exit_info.tmpl_cntr, SIGKILL);
 	}
+
+	/* especially usefull for signal handler */
+	_exit(-status);
 }
 
 void *wait_child(void *arg)
@@ -83,11 +86,41 @@ void *wait_child(void *arg)
 
 void sighandler(int sig)
 {
-	switch(sig) {
-		case SIGSEGV:
-			exit_handler(-1, NULL);
-			break;
+	pr_info("Fatal Error: %s process %d recv sig %d\n",
+		exit_info.is_main ? "main" : "worker", gettid(), sig);
+
+	/* sent to every process in the process group */
+	if (exit_info.is_main) {
+		kill(0, SIGTERM);
+		exit_handler(-(KILL_TMPL_CNTR | KILL_TARGET_CNTR), NULL);
+	} else {
+		exit_handler(-ERR_WORKER, NULL);
 	}
+}
+
+int register_signals(void)
+{
+	if (signal(SIGINT, sighandler) == SIG_ERR) {
+		pr_err("signal() failed");
+		return -1;
+	}
+
+	if (signal(SIGQUIT, sighandler) == SIG_ERR) {
+		pr_err("signal() failed");
+		return -1;
+	}
+
+	if (signal(SIGTERM, sighandler) == SIG_ERR) {
+		pr_err("signal() failed");
+		return -1;
+	}
+
+	if (signal(SIGSEGV, sighandler) == SIG_ERR) {
+		pr_err("signal() failed");
+		return -1;
+	}
+
+	return 0;
 }
 
 /*
@@ -547,9 +580,19 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	on_exit(exit_handler, NULL);
-	if (signal(SIGSEGV, sighandler) == SIG_ERR) {
-		pr_perror("signal() failed");
+	/* set new pgid to isolate kill domain */
+	if (setpgid(0, 0)) {
+		pr_err("Set pgid failed\n");
+		return -1;
+	}
+
+	if (on_exit(exit_handler, NULL)) {
+		pr_err("Register exit handler failed\n");
+		return -1;
+	}
+
+	if (register_signals()) {
+		pr_err("Register signal handler failed\n");
 		return -1;
 	}
 
@@ -626,6 +669,7 @@ int main (int argc, char **argv)
 		pr_err("Both -t and -d/-s arguments must be supplied!\n");
 		return -1;
 	} else {
+		exit_info.is_main = true;
 		exit_info.tmpl_cntr = tpid;
 		exit_info.target_cntr = dst_ppid;
 	}
@@ -664,6 +708,7 @@ int main (int argc, char **argv)
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
+			exit_info.is_main = false;
 			ret = fork_handle_core(dst_ppid);
 
 			if (fault_injected(FI_WORKER)) {

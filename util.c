@@ -4,6 +4,7 @@
 #include <execinfo.h>
 
 #include "pr.h"
+#include "util.h"
 
 static enum log_level loglevel = LOGLEVEL_INFO;
 
@@ -12,6 +13,7 @@ static inline long timediff(struct timeval start, struct timeval end)
 	return 1000000 * (end.tv_sec - start.tv_sec) + end.tv_usec - start.tv_usec;
 }
 
+#ifdef PERF_TEST
 void time_trace(struct timeval *ts, int *index)
 {
 	gettimeofday(&ts[*index], NULL);
@@ -29,6 +31,7 @@ void show_time_traces(const char *prefix, struct timeval *ts, int size)
 
 	printf("\n");
 }
+#endif /* PERF_TEST*/
 
 enum log_level get_log_level(void)
 {
@@ -88,7 +91,7 @@ void print_backtrace()
 	}
 
 	for (int j = 0; j < num; j++)
-		printf("%s\n", symbols[j]);
+		printf("%d: %s\n", gettid(), symbols[j]);
 
 	free(symbols);
 }

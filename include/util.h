@@ -1,6 +1,8 @@
-#ifndef __PERF_H__
-#define __PERF_H__
+#ifndef __UTIL_H__
+#define __UTIL_H__
 
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "cmd.h"
 #include "common/lock.h"
 
@@ -25,6 +27,7 @@ struct thread_arg {
 };
 
 struct exit_info {
+	bool is_main;
 	int tmpl_cntr;
 	int target_cntr;
 };
@@ -40,5 +43,6 @@ static inline void show_time_traces(const char *prefix, struct timeval *ts, int 
 #endif /* PERF_TEST */
 
 #define logtime() time_trace(timestamp, &index)
+#define gettid() ((pid_t)syscall(SYS_gettid))
 
-#endif /* __PERF_H__ */
+#endif /* __UTIL_H__ */
