@@ -66,7 +66,6 @@
 #define VMA_AREA_VVAR	 (1 << 12)
 #define VMA_AREA_AIORING (1 << 13)
 #define VMA_AREA_MEMFD	 (1 << 14)
-#define VMA_AREA_SHM	 (1 << 15)
 
 #define VMA_CLOSE	  (1 << 28)
 #define VMA_NO_PROT_WRITE (1 << 29)
@@ -93,8 +92,6 @@ struct vma_area {
 extern struct vm_area_list *vml_array;
 
 extern int collect_mappings(int tpid, int pid_idx);
-extern int open_mappings(int pid_idx);
-extern int parse_anon_shmems(void);
 extern int dump_shmem_fds(void);
 extern void dump_mappings(void);
 

@@ -782,11 +782,6 @@ static void *do_fork_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (open_mappings(i)) {
-		pr_err("open mappings failed\n");
-		return ERR_PTR(-1);
-	}
-
 	if (prepare_task_fs(p, i, &cwd_count, &root_count)) {
 		pr_err("prepare task fs failed\n");
 		return ERR_PTR(-1);

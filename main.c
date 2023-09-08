@@ -487,11 +487,6 @@ static int pre_fork(int tpid)
 
 	cleanup_injected_fd();
 
-	if (parse_anon_shmems()) {
-		pr_err("parse_anon_shmems failed.\n");
-		exit(-ERR_PRE_FORK);
-	}
-
 	if (dump_shmem_fds()) {
 		pr_err("dump_shmem_fds failed.\n");
 		exit(-ERR_PRE_FORK);
