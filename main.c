@@ -110,6 +110,11 @@ int register_signals(void)
 		return -1;
 	}
 
+	if (signal(SIGABRT, sighandler) == SIG_ERR) {
+		pr_err("signal() failed");
+		return -1;
+	}
+
 	if (signal(SIGTERM, sighandler) == SIG_ERR) {
 		pr_err("signal() failed");
 		return -1;
