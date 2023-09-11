@@ -57,6 +57,7 @@ create_target_containers() {
 		mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 		cp $TEST_SRC/configs/forked_config.json config.json
 		sed -i -e "s/forked/${cname}/g" config.json
+		sed -i -e "s@debuglog@${DEBUG_LOG}@g" config.json
 		runc run -d $cname
 		cd $oldpath
 	done
@@ -72,6 +73,11 @@ create_container() {
 	cd $testdir
 	rm $TMPL_CPATH -rf
 
+	if [ ! -f $DEBUG_LOG ]; then
+		mkdir -p $TEST_SRC/output
+		touch $DEBUG_LOG
+	fi
+
 	# prepare rootfs for template-container
 	mkdir $TMPL_CPATH
 	cd $TMPL_CPATH
@@ -79,6 +85,7 @@ create_container() {
 	mount -t overlay overlay -o lowerdir=$lowdir,upperdir=./upper,workdir=./work ./rootfs
 	cp $TEST_SRC/configs/template_config.json config.json
 	sed -i -e "s/template/${TMPL}/g" config.json
+	sed -i -e "s@debuglog@${DEBUG_LOG}@g" config.json
 	cp $TEST_BIN rootfs/usr/bin/victim
 	runc run -d $TMPL
 	cd $oldpath
@@ -199,6 +206,7 @@ FORK=fork_${TEST_CASE}.cntr
 TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
 UDS_PATH="/var/run/pstree-fork.sock"
+DEBUG_LOG=${TEST_SRC}/output/${TEST_CASE}.log
 
 if [ -z $skip ]; then
 	build
