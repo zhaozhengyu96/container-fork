@@ -45,7 +45,6 @@ void exit_handler(int status, void *arg)
 	if (status >= 0)
 		return;
 
-	print_backtrace();
 	status = -status;
 	pr_info("Fatal Error: error code = -0x%08x\n", status);
 
@@ -61,8 +60,13 @@ void exit_handler(int status, void *arg)
 		kill(exit_info.tmpl_cntr, SIGKILL);
 	}
 
-	/* especially usefull for signal handler */
-	_exit(-status);
+	/* call from signal handler, generate core dump for debugging */
+	if (arg) {
+		signal(SIGTERM, SIG_DFL);
+		*(int *)0 = 0xdeadbeaf;
+	} else {
+		print_backtrace();
+	}
 }
 
 void *wait_child(void *arg)
@@ -92,9 +96,9 @@ void sighandler(int sig)
 	/* sent to every process in the process group */
 	if (exit_info.is_main) {
 		kill(0, SIGTERM);
-		exit_handler(-(KILL_TMPL_CNTR | KILL_TARGET_CNTR), NULL);
+		exit_handler(-(KILL_TMPL_CNTR | KILL_TARGET_CNTR), &sig);
 	} else {
-		exit_handler(-ERR_WORKER, NULL);
+		exit_handler(-ERR_WORKER, &sig);
 	}
 }
 
