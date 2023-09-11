@@ -237,7 +237,7 @@ static void *init_one_task(void *arg)
 	return NULL;
 }
 
-static int resume_template_task(void)
+static int resume_template_tasks(void)
 {
 	int p, i;
 	void *status;
@@ -456,7 +456,7 @@ static int init_in_parallel(int src_nspid)
 /*
  * Do any common initialize work
  */
-static int pre_fork(int tpid)
+static int dump_tasks(int tpid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -466,53 +466,38 @@ static int pre_fork(int tpid)
 
 	if (kerndat_init()) {
 		pr_err("kerndat_init failed.\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	if (init_tpid_data(tpid)) {
 		pr_err("init_tpid_data failed.\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	if (init_pstree(tpid)) {
 		pr_err("init_pstree failed.\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	if (init_in_parallel(tpid)) {
 		pr_err("init in parallel failed.\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
-	if (fault_injected(FI_PRE_FORK)) {
+	if (fault_injected(FI_DUMP_TASKS)) {
 		pr_err("fault: pre fork failure!\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	cleanup_injected_fd();
 
 	if (dump_shmem_fds()) {
 		pr_err("dump_shmem_fds failed.\n");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	logtime();
-	show_time_traces("pre_fork", timestamp, index);
-
-	return 0;
-}
-
-int fork_handle_core(int dst_ppid)
-{
-	if (do_fork(tpid, dst_ppid)) {
-		pr_err("do_fork failed.\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (post_fork(dst_ppid)) {
-		pr_err("post_fork failed.\n");
-		exit(-ERR_WORKER);
-	}
+	show_time_traces("dump_tasks", timestamp, index);
 
 	return 0;
 }
@@ -680,9 +665,9 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	if (pre_fork(tpid)) {
-		pr_err("pre_fork failed.\n");
-		exit(-ERR_PRE_FORK);
+	if (dump_tasks(tpid)) {
+		pr_err("dump_tasks failed.\n");
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	/*
@@ -691,7 +676,7 @@ int main (int argc, char **argv)
 	 */
 	if (!one_shot && pthread_create(&child_reaper, NULL, wait_child, NULL)) {
 		pr_perror("Can't create a thread");
-		exit(-ERR_PRE_FORK);
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	for (;;) {
@@ -704,12 +689,21 @@ int main (int argc, char **argv)
 		 * Parasite args area is still shared yet, execute CMD_FORK
 		 * in serial
 		 */
-		fork_template_processes(dst_ppid);
+		fork_children(dst_ppid);
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
 			exit_info.is_main = false;
-			ret = fork_handle_core(dst_ppid);
+
+			if (isolate_tasks(tpid, dst_ppid)) {
+				pr_err("isolate_tasks failed.\n");
+				exit(-ERR_WORKER);
+			}
+
+			if (post_fork(dst_ppid)) {
+				pr_err("post_fork failed.\n");
+				exit(-ERR_WORKER);
+			}
 
 			if (fault_injected(FI_WORKER)) {
 				pr_err("fault: worker process failure!\n");
@@ -731,10 +725,10 @@ int main (int argc, char **argv)
 		}
 	}
 
-	if (resume_template_task()) {
+	if (resume_template_tasks()) {
 		/* should kill template process */
-		pr_err("resume_template_task failed\n");
-		exit(-ERR_PRE_FORK);
+		pr_err("resume_template_tasks failed\n");
+		exit(-ERR_DUMP_TASKS);
 	}
 
 done:

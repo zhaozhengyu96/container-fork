@@ -363,7 +363,7 @@ void close_tsock_channel(void)
 	}
 }
 
-int fork_template_processes(int dst_nspid)
+int fork_children(int dst_nspid)
 {
 	int p, i;
 
@@ -776,7 +776,7 @@ static int reparent(void)
 	return 0;
 }
 
-static void *do_fork_thread(void *arg)
+static void *isolate_thread(void *arg)
 {
 	struct thread_arg *ta = arg;
 	int cwd_count;
@@ -827,7 +827,7 @@ static void *do_fork_thread(void *arg)
 	return NULL;
 }
 
-static int fork_in_parallel(int src_nspid, int dst_nspid)
+static int isolate_in_parallel(int src_nspid, int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
@@ -851,18 +851,18 @@ static int fork_in_parallel(int src_nspid, int dst_nspid)
 		args[i].pid_idx = i;
 		args[i].src_nspid = src_nspid;
 		args[i].dst_nspid = dst_nspid;
-		if (pthread_create(&th[i], NULL, &do_fork_thread, &args[i])) {
-			pr_err("create do_fork_thread failed");
+		if (pthread_create(&th[i], NULL, &isolate_thread, &args[i])) {
+			pr_err("create isolate_thread failed");
 			return -1;
 		}
 	}
 
 	for_each_pid_no_first(p, i) {
 		if (pthread_join(th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute do_fork_thread %i failed\n", i); 
+			pr_err("execute isolate_thread %i failed\n", i);
 			return -1;
 		}
-		pr_debug("fork thread %d finished\n", i);
+		pr_debug("isolate thread %d finished\n", i);
 	}
 
 	xfree(args);
@@ -870,7 +870,7 @@ static int fork_in_parallel(int src_nspid, int dst_nspid)
 	return 0;
 }
 
-int do_fork(int tpid, int dst_ppid)
+int isolate_tasks(int tpid, int dst_ppid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -898,8 +898,8 @@ int do_fork(int tpid, int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
-	if (fork_in_parallel(tpid, dst_ppid)) {
-		pr_err("fork in parallel error\n");
+	if (isolate_in_parallel(tpid, dst_ppid)) {
+		pr_err("isolate in parallel error\n");
 		exit(-ERR_WORKER);
 	}
 
@@ -910,7 +910,7 @@ int do_fork(int tpid, int dst_ppid)
 
 	close_rebuild_fds();
 	logtime();
-	show_time_traces("do_fork", timestamp, index);
+	show_time_traces("isolate_tasks", timestamp, index);
 
 	return 0;
 }

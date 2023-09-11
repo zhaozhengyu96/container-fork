@@ -31,11 +31,11 @@ extern struct parasite_ctl **ctl_arr;
 extern int init_tpid_data(int tpid);
 extern int init_template_process(int src_nspid, int pid_idx);
 extern void close_tsock_channel(void);
-extern int fork_template_processes(int dst_nspid);
+extern int fork_children(int dst_nspid);
 extern int setup_alarm_handler(void);
 extern int infect_one_task(int tpid, int pid_idx);
 extern int resume_task(struct parasite_ctl *ctl);
-extern int do_fork(int tpid, int dst_ppid);
+extern int isolate_tasks(int tpid, int dst_ppid);
 extern int post_fork(int dst_ppid);
 
 #endif
