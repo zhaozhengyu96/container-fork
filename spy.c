@@ -217,6 +217,9 @@ int init_template_process(int src_nspid, int pid_idx)
 	return 0;
 }
 
+/*
+ * call by main process
+ */
 static int fork_one_process(int dst_nspid, int pid_idx)
 {
 	int new_tsock;
@@ -229,6 +232,7 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	args->saddr = tc->saddr;
 	args->memfd = tc->memfd;
 	args->sk_len = tc->sk_len;
+	/* parasite rely on /proc/<main-pid>/fd/<memfd> */
 	args->spy_pid = getpid();
 	args->args_size = compel_get_args_size(ctl);
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl)) {
@@ -248,6 +252,9 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	return args->child_pid;
 }
 
+/*
+ * call by main process
+ */
 static int prepare_tsock_channel(int dst_nspid, int pid_idx)
 {
 	int netns;
@@ -311,6 +318,9 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx)
 	return 0;
 }
 
+/*
+ * call by worker process
+ */
 static int isolate_tsock_channel(int pid_idx)
 {
 	int old_tsock, new_tsock;

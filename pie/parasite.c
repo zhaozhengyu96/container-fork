@@ -803,6 +803,17 @@ static int fork_handle(struct fork_args *args)
 			goto error;
 		}
 
+		/*
+		 * Open memfd to create new shmem. For it relies on memfd path of main
+		 * process, so use it before return to main process.
+		 */
+		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->memfd);
+		memfd = sys_openat(host_root_fd, path, O_RDWR, 0);
+		if (memfd < 0) {
+			pr_err("open memfd %s fail, ret = %d\n", path, memfd);
+			sys_exit(-1);
+		}
+
 		/* set child pid and kick parent */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
@@ -812,14 +823,6 @@ static int fork_handle(struct fork_args *args)
 		sys_close(old_tsock);
 		sys_dup2(new_tsock, old_tsock);
 		sys_close(new_tsock);
-
-		/* open memfd to create new shmem */
-		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->memfd);
-		memfd = sys_openat(host_root_fd, path, O_RDWR, 0);
-		if (memfd < 0) {
-			pr_err("open memfd %s fail, ret = %d\n", path, memfd);
-			sys_exit(-1);
-		}
 
 		/* isolate parasite args area */
 		size = args->args_size;
