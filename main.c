@@ -44,8 +44,8 @@ int nr_chk_err = 0;
 
 void exit_handler(int status, void *arg)
 {
-	/* for normal exit */
-	if (status >= 0)
+	/* for normal exit and fast exit */
+	if (status >= -MIN_FAST_EXIT)
 		return;
 
 	status = -status;
@@ -611,7 +611,7 @@ int main (int argc, char **argv)
 		switch(c) {
 			case 'h':
 				usage(argv[0]);
-				break;
+				exit(0);
 
 			case 'v':
 				vflag++;
@@ -656,7 +656,7 @@ int main (int argc, char **argv)
 
 			default:
 				usage(argv[0]);
-				abort();
+				exit(-1);
 		}
 	}
 

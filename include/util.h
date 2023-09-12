@@ -6,6 +6,9 @@
 #include "cmd.h"
 #include "common/lock.h"
 
+/* don't need to clean env */
+#define MIN_FAST_EXIT		0x000000FF
+
 #define KILL_MAIN		0x00010000
 #define KILL_WORKER		0x00020000
 #define KILL_TMPL_CNTR		0x00040000
