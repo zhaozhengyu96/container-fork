@@ -572,6 +572,25 @@ static inline int tcp_connection(struct inet_sk_desc *sk)
 }
 
 /*
+ * Kernel disables sk_reuse when exiting tcp repair mode. So,
+ * restore the original val forcely.
+ */
+int restore_reuse_opts(int fd, struct sk_opts_entry *opts)
+{
+	int val;
+
+	val = opts->reuseaddr;
+	if (restore_opt(fd, SOL_SOCKET, SO_REUSEADDR, &val))
+		return -1;
+
+	val = opts->so_reuseport;
+	if (restore_opt(fd, SOL_SOCKET, SO_REUSEPORT, &val))
+		return -1;
+
+	return 0;
+}
+
+/*
  * Restore SO_REUSEADDR and SO_REUSEPORT
  */
 int post_open_inet_sk(void)
@@ -579,22 +598,11 @@ int post_open_inet_sk(void)
 	struct fd_desc *d;
 	struct inet_sk_info *ii;
 	struct sk_opts_entry *opts;
-	int val;
 
 	hlist_for_each_entry(d, &inet_sk_list, node) {
 		ii = container_of(d, struct inet_sk_info, d);
 		opts = &ii->isk->opts;
-
-		/*
-		 * Kernel disables sk_reuse when exiting tcp repair mode. So,
-		 * restore the original val forcely.
-		 */
-		val = opts->reuseaddr;
-		if (restore_opt(d->rebuild_fd, SOL_SOCKET, SO_REUSEADDR, &val))
-			return -1;
-
-		val = opts->so_reuseport;
-		if (restore_opt(d->rebuild_fd, SOL_SOCKET, SO_REUSEPORT, &val))
+		if (restore_reuse_opts(d->rebuild_fd, opts))
 			return -1;
 	}
 

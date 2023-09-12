@@ -79,6 +79,7 @@ struct inet_sk_info {
 	struct list_head rlist;
 };
 
+extern int restore_reuse_opts(int fd, struct sk_opts_entry *opts);
 extern int inet_bind(int sk, struct inet_sk_info *);
 extern int inet_connect(int sk, struct inet_sk_info *);
 
@@ -96,9 +97,6 @@ static inline void tcp_repair_off(int fd)
 
 extern int dump_one_tcp(int sk, struct inet_sk_desc *sd, struct sk_opts_entry *soe);
 extern int restore_one_tcp(int sk, struct inet_sk_info *si);
-
-struct task_restore_args;
-int prepare_tcp_socks(struct task_restore_args *);
 
 union libsoccr_addr;
 int restore_sockaddr(union libsoccr_addr *sa, int family, u32 pb_port, u32 *pb_addr, u32 ifindex);

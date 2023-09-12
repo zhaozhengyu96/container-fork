@@ -75,6 +75,8 @@ err_r:
 
 int dump_one_tcp(int fd, struct inet_sk_desc *sk, struct sk_opts_entry *soe)
 {
+	int val;
+
 	soe->has_tcp_keepcnt = true;
 	if (dump_opt(fd, SOL_TCP, TCP_KEEPCNT, &soe->tcp_keepcnt)) {
 		pr_perror("Can't read TCP_KEEPCNT");
@@ -106,6 +108,10 @@ int dump_one_tcp(int fd, struct inet_sk_desc *sk, struct sk_opts_entry *soe)
 		return -1;
 
 	libsoccr_resume(sk->priv);
+
+	/* restore resue opts after exiting tcp repair mode */
+	if (restore_reuse_opts(fd, &sk->opts))
+		return -1;
 
 	return 0;
 }
