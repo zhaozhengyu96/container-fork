@@ -501,8 +501,6 @@ static int dump_tasks(int tpid)
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	cleanup_injected_fd();
-
 	if (dump_shmem_fds()) {
 		pr_err("dump_shmem_fds failed.\n");
 		exit(-ERR_DUMP_TASKS);

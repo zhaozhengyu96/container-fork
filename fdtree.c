@@ -21,7 +21,6 @@
 #include "rbtree.h"
 #include "fdtree.h"
 #include "pstree.h"
-#include "infect.h"
 #include "files.h"
 #include "spy.h"
 
@@ -328,51 +327,6 @@ int fd_tree_add(pid_t pid, int fd, int pid_idx)
 	return id;
 }
 
-/*
- * NOTICE: sock or logfd may not on fdtree,
- * failure to remove is accepted behavior.
- */
-void fd_tree_remove(pid_t pid, int fd)
-{
-	struct hlist_node *tmp;
-	struct kid_elem e;
-	struct fd_desc *d;
-	struct fd_info *f;
-	char path[128];
-	struct stat s;
-	uint32_t id;
-
-	sprintf(path, "/proc/%d/fd/%d", pid, fd);
-	if (stat(path, &s)) {
-		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
-		return;
-	}
-
-	e.pid = pid;
-	e.idx = fd;
-	e.genid = make_gen_id((uint32_t)s.st_dev, (uint32_t)s.st_ino);
-
-	id = kid_lookup(&fd_tree, &e);
-	if (!id)
-		return;
-
-	d = lookup_fd_desc(id);
-	if (!d)
-		return;
-
-	if (d->pid == pid && d->fd == fd) {
-		hlist_del(&d->hash);
-		return;
-	}
-
-	hlist_for_each_entry_safe(f, tmp, &d->shared_list, node) {
-		if (f->pid == pid && f->fd == fd) {
-			hlist_del(&f->node);
-			return;
-		}
-	}
-}
-
 static inline int dir_dots(const struct dirent *de)
 {
 	return !strcmp(de->d_name, ".") || !strcmp(de->d_name, "..");
@@ -469,19 +423,3 @@ int fdtree_init(void)
 	fdtree_dump();
 	return 0;
 }
-
-void cleanup_injected_fd(void)
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		int sock;
-		int logfd;
-
-		sock = compel_get_remote_tsock(ctl_arr[i]);
-		logfd = compel_get_remote_logfd(ctl_arr[i]);
-		fd_tree_remove(p, sock);
-		fd_tree_remove(p, logfd);
-	}
-}
-
