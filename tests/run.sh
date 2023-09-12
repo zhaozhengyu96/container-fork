@@ -113,6 +113,15 @@ show_pstree() {
 }
 
 pstree_fork() {
+	# sanity check
+	echo -e "\n\n######## sanity check log ######## \n\n"
+	$PSTREE_HOME/pstree-fork -t $tmpl_cpid -c
+	if [ $? -ne 0 ]; then
+		echo "TEST_UNSUPPORTED"
+		exit 1
+	fi
+
+	echo -e "\n\n######## pstree-fork log ########\n\n"
 	if [ -z $batch ]; then
 		$PSTREE_HOME/pstree-fork -t $tmpl_cpid -d $fork_cpid -l $loglevel
 		return

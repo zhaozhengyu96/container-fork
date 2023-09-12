@@ -43,6 +43,12 @@ test_one() {
 	./run.sh -s $case > $log 2>&1
 
 	for i in `seq $retry`; do
+		grep TEST_UNSUPPORTED $log > /dev/null 2>&1
+		if [ $? -eq 0 ]; then
+			state=UNSUPPORTED
+			break;
+		fi
+
 		grep TEST_PASS $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
 			state=PASS
