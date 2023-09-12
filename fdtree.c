@@ -276,6 +276,7 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	int is_new_id = 0;
 	uint32_t id;
 	char path[128];
+	int ret;
 
 	sprintf(path, "/proc/%d/fd/%d", pid, fd);
 	if (stat(path, &s)) {
@@ -291,11 +292,13 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	if (!id)
 		return -ENOMEM;
 
-	if (is_new_id)
-		add_new_fd(pid, fd, id, &s, path, pid_idx);
-	else
-		add_shared_fd(pid, fd, id, pid_idx);
+	if (is_new_id) {
+		ret = add_new_fd(pid, fd, id, &s, path, pid_idx);
+	} else {
+		ret = add_shared_fd(pid, fd, id, pid_idx);
+	}
 
+	/* FIXME: return error after fixing injected fd confliction */
 	return 0;
 }
 
@@ -400,6 +403,11 @@ static int build_fdtree(int pid, int pid_idx)
 		ret = fd_tree_join(pid, atoi(de->d_name), pid_idx);
 		if (ret) {
 			pr_err("fd_tree_join for pid:%d failed\n", pid);
+			if (checker) {
+				nr_chk_err++;
+				continue;
+			}
+
 			return ret;
 		}
 	}

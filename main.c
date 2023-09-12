@@ -23,10 +23,11 @@
 #include "common/xmalloc.h"
 #include "fault-injection.h"
 
+extern int sanity_check(int);
 /*
  * Command line options (see usage()).
  */
-char *cli_flags = "hvt:d:i:es:l:";
+char *cli_flags = "hvt:d:i:es:l:c";
 
 int vflag;
 int tflag;
@@ -38,6 +39,8 @@ int tpid;
 char *sk_path;
 int sk;
 struct exit_info exit_info;
+bool checker = false;
+int nr_chk_err = 0;
 
 void exit_handler(int status, void *arg)
 {
@@ -196,7 +199,8 @@ static void usage(char *cmd)
 		"			    path/to/file\n"
 		"  -e|--external-tcp	reconnect to external tcp server automatically\n"
 		"  -s|--sock-path	the unix domain socket path of pstree-fork server\n"
-		"  -l|--log-level       set log level\n");
+		"  -l|--log-level       set log level\n"
+		"  -c|--checker		sanity check to ensure pstree-fork successfully\n");
 }
 
 static void *init_one_task(void *arg)
@@ -552,8 +556,8 @@ int ack_request(int connfd, int state)
 int main (int argc, char **argv)
 {
 	int c, connfd;
-	int dst_ppid;
 	int status, ret;
+	int dst_ppid = 0;
 	int one_shot = 0;
 	pthread_t child_reaper;
 	struct timeval timestamp[2];
@@ -590,6 +594,7 @@ int main (int argc, char **argv)
 		{"inherit-fd", required_argument, 0, 'i'},
 		{"sock-path", required_argument, 0, 's'},
 		{"log-level", required_argument, 0, 'l'},
+		{"checker", required_argument, 0, 'c'},
 		{0, 0, 0, 0}
 	};
 
@@ -644,19 +649,35 @@ int main (int argc, char **argv)
 				}
 				break;
 
+			case 'c':
+				/* checker */
+				checker = true;
+				break;
+
 			default:
 				usage(argv[0]);
 				abort();
 		}
 	}
 
-	if (tpid == 0 || (!sk_path && !dst_ppid)) {
-		pr_err("Both -t and -d/-s arguments must be supplied!\n");
+	if (tpid == 0 || (!sk_path && !dst_ppid && !checker)) {
+		pr_err("Both -t and -d/-s/-c arguments must be supplied!\n");
 		return -1;
 	} else {
 		exit_info.is_main = true;
 		exit_info.tmpl_cntr = tpid;
 		exit_info.target_cntr = dst_ppid;
+	}
+
+	if (checker) {
+		if (sanity_check(tpid)) {
+			pr_err("checker: sanity check failed\n");
+			return -1;
+		}
+
+		pr_info("checker: %d unsupported features are used by template container\n",
+				nr_chk_err);
+		return nr_chk_err;
 	}
 
 	/* server mode */

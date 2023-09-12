@@ -44,6 +44,8 @@ struct kid_elem {
 	unsigned int idx;
 };
 
+extern bool checker;
+extern int nr_chk_err;
 extern struct kid_tree fd_tree;
 extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot);
 extern int fdtree_init(void);
