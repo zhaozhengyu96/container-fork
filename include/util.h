@@ -25,6 +25,7 @@ struct thread_arg {
 	int src_nspid;
 	int dst_nspid;
 	capability_t *c;
+	futex_t do_infect;
 	futex_t stop;
 	futex_t resume;
 };

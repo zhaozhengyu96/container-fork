@@ -215,10 +215,15 @@ static void *init_one_task(void *arg)
 		pr_err("dump_task_fs failed\n");
 		return ERR_PTR(-1);
 	}
+
+	/* Wait until collect_sockets_thread and init_fdtree_thread finish. */
+	futex_wait_while(&ta->do_infect, 0);
+
 	if (infect_one_task(ta->tpid, ta->pid_idx)) {
 		pr_err("infect_one_task failed\n");
 		return ERR_PTR(-1);
 	}
+
 	if (init_template_process(ta->src_nspid, ta->pid_idx)) {
 		pr_err("init_template_process failed\n");
 		return ERR_PTR(-1);
@@ -423,21 +428,19 @@ static int init_in_parallel(int src_nspid)
 		return -1;
 	}
 
-	/* Fail before infection, exit directly. */
 	for_each_pid_no_first(p, i) {
 		th_args[i].tpid = p;
 		th_args[i].pid_idx = i;
 		th_args[i].src_nspid = src_nspid;
+		futex_init(&th_args[i].do_infect);
 		futex_init(&th_args[i].stop);
 		futex_init(&th_args[i].resume);
-		/* If the infection itself fails, the infection_one_task will exit */
 		if (pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i])) {
 			pr_err("create init_one_task thread failed");
 			return -1;
 		}
 	}
 
-	/* Fail after infection, resume template process before exit. */
 	if (pthread_join(socket_th, &status) || PTR_ERR(status)) {
 		pr_err("execute collect_sockets_thread failed\n");
 		return -1;
@@ -446,6 +449,11 @@ static int init_in_parallel(int src_nspid)
 		pr_err("execute init_fdtree_thread failed\n");
 		return -1;
 	}
+
+	for_each_pid_no_first(p, i) {
+		futex_set_and_wake(&th_args[i].do_infect, 1);
+	}
+
 	for_each_pid_no_first(p, i) {
 		futex_wait_while(&th_args[i].stop, 0);
 		pr_debug("thread %d finished\n", i);
