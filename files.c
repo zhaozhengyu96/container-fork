@@ -489,14 +489,8 @@ int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
 	}
 
 	fd_type = get_fd_type(s, fd_path, fsbuf.f_type, pid, fd);
-	if (fd_type < 0) {
-		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
-		return -1;
-	}
-
 	/* allocate memory based on fd type */
 	d = alloc_fd_desc(fd_type);
-
 	d->pid = pid;
 	d->pid_idx = pid_idx;
 	d->fd = fd;
@@ -507,8 +501,13 @@ int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
 	d->flags &= ~O_CLOEXEC;
 	d->peer = NULL;
 	d->rebuild_fd = -1;
-
 	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+
+	/* report error lazily allows sanity checker to go further */
+	if (fd_type < 0) {
+		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
+		return -1;
+	}
 
 	return 0;
 }

@@ -297,8 +297,7 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 		ret = add_shared_fd(pid, fd, id, pid_idx);
 	}
 
-	/* FIXME: return error after fixing injected fd confliction */
-	return 0;
+	return ret;
 }
 
 /*
@@ -338,7 +337,7 @@ static int build_fdtree(int pid, int pid_idx)
 	struct dirent *de;
 	DIR *fd_dir;
 	int nr_fd = 0;
-	int dfd;
+	int fd, dfd;
 	int ret;
 
 	sprintf(buf, "/proc/%d/fd", pid);
@@ -354,9 +353,10 @@ static int build_fdtree(int pid, int pid_idx)
 		if (dir_dots(de))
 			continue;
 		nr_fd++;
-		ret = fd_tree_join(pid, atoi(de->d_name), pid_idx);
+		fd = atoi(de->d_name);
+		ret = fd_tree_join(pid, fd, pid_idx);
 		if (ret) {
-			pr_err("fd_tree_join for pid:%d failed\n", pid);
+			pr_err("fd_tree_join failed, pid:%d, fd:%d\n", pid, fd);
 			if (checker) {
 				nr_chk_err++;
 				continue;
