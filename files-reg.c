@@ -292,11 +292,6 @@ static int open_reg_file(struct fd_desc *d, int *new_fd)
 {
 	int tmp;
 
-	if (S_ISCHR(d->stat.st_mode)) {
-		pr_warn("WARN: chrdev is not supported now\n");
-		return -1;
-	}
-
 	tmp = open_path(d, do_open_reg, NULL);
 	if (tmp < 0)
 		return -1;

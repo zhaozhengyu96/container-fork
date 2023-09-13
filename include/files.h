@@ -307,6 +307,29 @@ static inline int is_inotify_link(char *link)
 	return is_anon_link_type(link, "inotify");
 }
 
+static inline bool is_supported_chrdev(char *link)
+{
+	/* skip /dev/ */
+	link += 5;
+	if (!strcmp(link, "null"))
+		return true;
+	if (!strcmp(link, "zero"))
+		return true;
+	if (!strcmp(link, "full"))
+		return true;
+	if (!strcmp(link, "random"))
+		return true;
+	if (!strcmp(link, "urandom"))
+		return true;
+
+	return false;
+}
+
+static inline int is_tty_dev(char *link)
+{
+	return !strncmp(link, "/dev/pts", 8);
+}
+
 static inline int is_memfd(dev_t dev)
 {
 	/*

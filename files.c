@@ -667,6 +667,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 			pr_err("Unknow anon fd type, link=%s\n", link);
 			return -1;
 		}
+
+		return type;
 	}
 
 	if (S_ISREG(stat->st_mode) || S_ISDIR(stat->st_mode) || S_ISLNK(stat->st_mode)) {
@@ -679,6 +681,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 			pr_err("Unknow named fd type!\n");
 			return -1;
 		}
+
+		return type;
 	}
 
 	if (S_ISFIFO(stat->st_mode)) {
@@ -687,11 +691,20 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		} else {
 			type = FD_TYPES__FIFO;
 		}
+
+		return type;
 	}
 
-	if (S_ISCHR(stat->st_mode) || S_ISBLK(stat->st_mode)) {
-		pr_warn("WARN: chrdev or blkdev is not supported now\n");
-		type = FD_TYPES__UND;
+	if (S_ISCHR(stat->st_mode)) {
+		if (is_supported_chrdev(link)) {
+			type = FD_TYPES__REG;
+		} else if (is_tty_dev(link)) {
+			/* FIXME: better way to handle tty device isolation */
+			pr_warn("WARN: tty device is not supported now\n");
+			type = FD_TYPES__UND;
+		}
+
+		return type;
 	}
 
 	return type;
