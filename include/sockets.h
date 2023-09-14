@@ -23,6 +23,12 @@ struct socket_desc {
 	struct socket_desc *next;
 };
 
+static inline int sk_decode_shutdown(int val)
+{
+	static const int hows[] = { -1, SHUT_RD, SHUT_WR, SHUT_RDWR };
+	return hows[val];
+}
+
 extern int collect_sockets();
 extern int get_netns_fd(pid_t pid);
 extern int get_mntns_fd(pid_t pid);

@@ -44,12 +44,6 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 #define SIOCUNIXFILE (SIOCPROTOPRIVATE + 0) /* open a socket file with O_PATH */
 #endif
 
-static inline int sk_decode_shutdown(int val)
-{
-	static const int hows[] = { -1, SHUT_RD, SHUT_WR, SHUT_RDWR };
-	return hows[val];
-}
-
 static inline void close_safe(int *pfd)
 {
 	if (*pfd > -1) {

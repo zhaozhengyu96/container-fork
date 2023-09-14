@@ -60,9 +60,10 @@ static void show_one_inet(const char *act, const struct inet_sk_desc *sk)
 	if (!inet_ntop(sk->sd.family, (void *)sk->src_addr, src_addr, INET_ADDR_LEN))
 		pr_perror("Failed to translate address");
 
-	pr_debug("\t%s: ino %#8x family %-10s type %-14s port %8d "
+	pr_debug("\t%s: ino %#8x family %-10s type %-14s port %8d dst_port %8d "
 		 "state %-16s src_addr %s\n",
-		 act, sk->sd.ino, ___socket_family_name(sk->sd.family), ___socket_type_name(sk->type), sk->src_port,
+		 act, sk->sd.ino, ___socket_family_name(sk->sd.family), ___socket_type_name(sk->type),
+		 sk->src_port, sk->dst_port,
 		 ___tcp_state_name(sk->state), src_addr);
 }
 
@@ -100,14 +101,7 @@ int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns)
 	return ret;
 }
 
-#define FD_HASH_SIZE 512
 extern struct hlist_head fd_desc_hash[];
-
-static struct fd_desc *find_udp_peer(struct inet_sk_desc *sk)
-{
-	/* TODO support udp peer */
-	return NULL;
-}
 
 #define IPV4_2_V6_PREFIX "::ffff:"
 #define IPV4_2_V6_PREFIX_LEN 7
@@ -152,46 +146,20 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 	struct fd_desc *d;
 	int i;
 
-	/*
-	 * FIXME: This codes are inspired by lsof get_tcpudp()
-	 * and have not been verified.
-	 */
-	if (sk->state != TCP_ESTABLISHED)
-		return NULL;
-
+	/* this codes are inspired by lsof get_tcpudp() */
 	for (i = 0; i < FD_HASH_SIZE; i++) {
 		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->fd_type == FD_TYPES__INETSK) {
-				p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-				if (!p)
-					continue;
-
-				if (p->state == TCP_ESTABLISHED &&
-				    p->src_port == sk->dst_port &&
-				    is_same_inet_addr(p->sd.family, p->src_addr,
-						      sk->sd.family, sk->dst_addr))
-					return d;
-			}
+			if (d->fd_type != FD_TYPES__INETSK)
+				continue;
+			p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
+			if (!p)
+				continue;
+			if (p->src_port == sk->dst_port && is_same_inet_addr(p->sd.family,
+					p->src_addr, sk->sd.family, sk->dst_addr))
+				return d;
 		}
 	}
-	return NULL;
-}
 
-struct fd_desc *find_inet_peer(struct fd_desc *d)
-{
-	struct inet_sk_desc *sk;
-
-	sk = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-	if (!sk)
-		return NULL;
-
-	/* SOCK_RAW is not supported */
-	if (sk->type == SOCK_RAW)
-		return NULL;
-	if (sk->type == SOCK_DGRAM)
-		return find_udp_peer(sk);
-	if (sk->type == SOCK_STREAM)
-		return find_tcp_peer(sk);
 	return NULL;
 }
 
@@ -238,11 +206,6 @@ static int can_dump_inet_sk(const struct inet_sk_desc *sk)
 		} else {
 			return 1;
 		}
-	}
-
-	if (sk->shutdown) {
-		pr_err("Don't support shutdown state for inet socket yet\n");
-		return 0;
 	}
 
 	if (sk->type != SOCK_STREAM) {
@@ -434,7 +397,7 @@ static bool needs_scope_id(uint32_t *src_addr)
 	return false;
 }
 
-static int do_dump_one_inet_fd(int lfd, struct fd_desc *d)
+static int dump_one_inet_fd(int lfd, struct fd_desc *d)
 {
 	struct inet_sk_desc *sk;
 	struct inet_sk_info *ii;
@@ -553,19 +516,6 @@ err:
 	return ret;
 }
 
-static int dump_one_inet_fd(int lfd, struct fd_desc *d)
-{
-	struct fd_desc *p;
-
-	p = find_inet_peer(d);
-	if (p) {
-		p->peer = d;
-		d->peer = p;
-	}
-
-	return do_dump_one_inet_fd(lfd, d);
-}
-
 static inline int tcp_connection(struct inet_sk_desc *sk)
 {
 	return (sk->proto == IPPROTO_TCP && sk->dst_port);
@@ -671,10 +621,19 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		if (restore_one_tcp(sk, ii))
 			goto err;
 
-		BUG_ON(!d->peer);
+		/*
+		 * All sockets (listening, connected, unconn) are collected
+		 * into sockets hash table during dump stage, we should be
+		 * able to find peer now.
+		 */
+		if (!d->peer) {
+			d->peer = find_tcp_peer(isk);
+			BUG_ON(!d->peer);
+			d->peer->peer = d;
+		}
 
 		/* if both client & server fd are restored, resume them */
-		if (d->peer->rebuild_fd >= 0) {
+		if (d->peer && d->peer->rebuild_fd >= 0) {
 			struct inet_sk_info *peer;
 
 			peer = container_of(d->peer, struct inet_sk_info, d);
@@ -721,6 +680,19 @@ done:
 
 	if (restore_socket_opts(sk, &isk->opts))
 		goto err;
+
+	if (isk->shutdown != SK_SHUTDOWN__NONE &&
+	    (isk->proto == IPPROTO_UDP || isk->proto == IPPROTO_UDPLITE || isk->proto == IPPROTO_TCP)) {
+		if (shutdown(sk, sk_decode_shutdown(isk->shutdown))) {
+			if (isk->state != TCP_CLOSE && errno != ENOTCONN) {
+				pr_perror("Can't shutdown socket into %d", sk_decode_shutdown(isk->shutdown));
+				goto err;
+			} else {
+				pr_debug("Called shutdown on closed socket, proto %d ino %x",
+					isk->proto, isk->sd.ino);
+			}
+		}
+	}
 
 	if (switch_netns(udat.host_netns_fd))
 		goto err;
