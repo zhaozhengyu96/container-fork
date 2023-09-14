@@ -15,7 +15,8 @@
 #define PARASITE_CMD_REPLACE_VMAS	PARASITE_USER_CMDS + 6
 #define PARASITE_CMD_FILE_LOCK		PARASITE_USER_CMDS + 7
 #define PARASITE_CMD_REPARENT		PARASITE_USER_CMDS + 8
-#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 9
+#define PARASITE_CMD_PIDFD		PARASITE_USER_CMDS + 9
+#define PARASITE_CMD_DONE		PARASITE_USER_CMDS + 10
 
 #define PROC_CAP_SIZE			2
 
@@ -165,6 +166,18 @@ struct file_lock_args {
 	common_t common;
 	int nr_flocks;
 	file_lock_t f[0];
+};
+
+struct pidfd_item {
+	int fd;
+	int shared_fd;
+	int pid;
+};
+
+struct pidfd_args {
+	common_t common;
+	int nr;
+	struct pidfd_item pitem[0];
 };
 
 #endif /* __CMD_H__ */

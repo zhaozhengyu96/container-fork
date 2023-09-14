@@ -256,6 +256,15 @@ static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 			continue;
 		}
 
+		if (fdinfo_field(buf, "Pid")) {
+			struct pidfd_info *pi;
+			pi = container_of(d, struct pidfd_info, d);
+			ret = sscanf(buf, "Pid:\t%lld", (unsigned long long *)&pi->pid);
+			if (ret != 1)
+				return -1;
+			continue;
+		}
+
 		if (fdinfo_field(buf, "lock")) {
 			struct file_lock *fl;
 			char *flock_status = buf + sizeof("lock:\t") - 1;
@@ -662,6 +671,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 			type = FD_TYPES__INOTIFY;
 		} else if (is_signalfd_link(link)) {
 			type = FD_TYPES__SIGNALFD;
+		} else if (is_pidfd_link(link)) {
+			type = FD_TYPES__PIDFD;
 		} else {
 			pr_err("Unknow anon fd type, link=%s\n", link);
 			return -1;
@@ -748,6 +759,9 @@ struct fd_desc *alloc_fd_desc(int type)
 			break;
 		case FD_TYPES__SIGNALFD:
 			ops = &signal_fd_ops;
+			break;
+		case FD_TYPES__PIDFD:
+			ops = &pid_fd_ops;
 			break;
 		default:
 			break;

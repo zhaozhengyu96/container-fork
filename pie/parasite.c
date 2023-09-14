@@ -420,6 +420,34 @@ static int file_lock_handle(struct file_lock_args *args)
 	return 0;
 }
 
+static int pidfd_handle(struct pidfd_args *args)
+{
+	int i, pidfd;
+	struct pidfd_item *pitm;
+	int nr = args->nr;
+
+	/* rebuild first, then dup. */
+	for (i = 0; i < nr; i++) {
+		pitm = &args->pitem[i];
+		if (!pitm->shared_fd) {
+			pidfd = sys_pidfd_open(pitm->pid, 0);
+			if (pidfd < 0) {
+				pr_err("sys_pidfd_open failed\n");
+				return -1;
+			}
+			replace_one_fd(pidfd, pitm->fd);
+		}
+	}
+
+	for (i = 0; i < nr; i++) {
+		pitm = &args->pitem[i];
+		if (pitm->shared_fd)
+			sys_dup2(pitm->fd, pitm->shared_fd);
+	}
+
+	return 0;
+}
+
 static int restore_mapping(vma_entry_t *vma_entry)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
@@ -934,6 +962,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_FILE_LOCK:
 			ret = file_lock_handle(args);
+			break;
+		case PARASITE_CMD_PIDFD:
+			ret = pidfd_handle(args);
 			break;
 		case PARASITE_CMD_REPARENT:
 			ret = reparent_handle(args);

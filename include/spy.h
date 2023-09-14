@@ -37,5 +37,6 @@ extern int infect_one_task(int tpid, int pid_idx);
 extern int resume_task(struct parasite_ctl *ctl);
 extern int isolate_tasks(int tpid, int dst_ppid);
 extern int post_fork(int dst_ppid);
+extern int rebuild_pidfd(int pid, int idx);
 
 #endif

@@ -53,6 +53,7 @@ enum fd_type {
 	FD_TYPES__TIMERFD = 9,
 	FD_TYPES__INOTIFY = 10,
 	FD_TYPES__SIGNALFD = 11,
+	FD_TYPES__PIDFD = 12,
 	/*
 	 * Any number above the real used. Not supported by pstree-fork!
 	 */
@@ -164,6 +165,12 @@ struct timerfd_info {
 	uint64_t insec;
 };
 
+struct pidfd_info {
+	struct fd_desc d;
+	int pid;
+	struct list_head list;
+};
+
 struct signalfd_info {
 	struct fd_desc d;
 	uint64_t sigmask;
@@ -235,6 +242,7 @@ extern const struct fd_ops reg_fd_ops;
 extern const struct fd_ops timer_fd_ops;
 extern const struct fd_ops inotify_fd_ops;
 extern const struct fd_ops signal_fd_ops;
+extern const struct fd_ops pid_fd_ops;
 
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
@@ -272,6 +280,7 @@ extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
 extern int make_parent_dirs_if_need(int mntns_root, char *path);
 extern void rm_parent_dirs(int mntns_root, char *path, int count);
 extern int fd_has_data(int lfd);
+extern int get_pidns_fd(pid_t pid);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
@@ -299,6 +308,11 @@ static inline int is_timerfd_link(char *link)
 static inline int is_signalfd_link(char *link)
 {
 	return is_anon_link_type(link, "[signalfd]");
+}
+
+static inline int is_pidfd_link(char *link)
+{
+	return is_anon_link_type(link, "[pidfd]");
 }
 
 /* Checks if file descriptor @lfd is inotify */
