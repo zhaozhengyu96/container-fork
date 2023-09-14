@@ -366,6 +366,10 @@ void close_tsock_channel(void)
 int fork_children(int dst_nspid)
 {
 	int p, i;
+	struct timeval timestamp[2];
+	int index = 0;
+
+	logtime();
 
 	for_each_pid_no_first(p, i) {
 		if (prepare_tsock_channel(dst_nspid, i))
@@ -379,6 +383,8 @@ int fork_children(int dst_nspid)
 		exit(-ERR_FORK_CHILD);
 	}
 
+	logtime();
+	show_time_traces("fork_children", timestamp, index);
 	return 0;
 }
 

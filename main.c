@@ -752,15 +752,15 @@ int main (int argc, char **argv)
 		}
 	}
 
+	logtime();
+	show_time_traces("total time", timestamp, index);
+
 	if (resume_template_tasks()) {
 		/* should kill template process */
 		pr_err("resume_template_tasks failed\n");
 		exit(-ERR_DUMP_TASKS);
 	}
 
-done:
-	logtime();
-	show_time_traces("total time", timestamp, index);
 	return 0;
 
 bad_arg:
