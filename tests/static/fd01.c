@@ -48,6 +48,7 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 	buf[ret] = '\0';
+	close(fd);
 
 	max_nr = (unsigned int)atol(buf);
 	if (max_nr == 0) {
@@ -86,9 +87,6 @@ int main(int argc, char **argv)
 		}
 
 		flags = SIGCHLD;
-		if (i % 2 == 0)
-			flags |= CLONE_FILES;
-
 		pid = sys_clone_unified(flags, NULL, NULL, NULL, 0);
 		if (pid < 0) {
 			fail("fork");
