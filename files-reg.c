@@ -12,6 +12,26 @@
 
 struct task_fs *fs_array;
 
+/*
+ * For pseudo filesystem, its files can't be copied to target container.
+ * Then, the file content may be different between template container and
+ * target container. Two rules are used to check invalid pseudo fs:
+ *
+ * 1. don't support ghost file;
+ * 2. don't support openning file with non-zero file offset;
+ */
+static int invalid_pseudo_fs(char *path, int pos)
+{
+	if (strncmp(path, "/proc/", 6) && strncmp(path, "/sys/", 5))
+		return false;
+	if (is_ghost_file(path))
+		return true;
+	if (pos)
+		return true;
+
+	return false;
+}
+
 static bool should_check_size(int flags)
 {
 	/* Skip size if file has O_APPEND and O_WRONLY flags (e.g. log file). */
@@ -137,6 +157,11 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 	 */
 	if (link->name[1] != '/') {
 		pr_err("The path [%s] is not supported\n", &link->name[1]);
+		return -1;
+	}
+
+	if (invalid_pseudo_fs(&link->name[1], d->pos)) {
+		pr_err("Invalid pseudo fs path [%s], pos = %d\n", &link->name[1], d->pos);
 		return -1;
 	}
 
@@ -315,38 +340,49 @@ const struct fd_ops reg_fd_ops = {
 	.name = reg_file_path,
 };
 
-int dump_task_fs(int pid, int pid_idx)
+static int dump_one_task_fs(char *path, char *buf, bool *deleted)
 {
-	char path[32];
 	size_t len;
 
-	/* cwd */
-	sprintf(path, "/proc/%d/cwd", pid);
-
-	fs_array[pid_idx].cwd[0] = '.';
-	len = read_fd_link(path, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
+	buf[0] = '.';
+	len = read_fd_link(path, &buf[1], PATH_MAX - 1);
 	if (len < 0) {
-		pr_perror("Can't read link for cwd\n");
+		pr_perror("Can't read link for %s\n", path);
 		return -1;
 	}
-	len++;
 
-	fs_array[pid_idx].cwd_deleted = strip_deleted(fs_array[pid_idx].cwd, len);
-
-	/* root */
-	sprintf(path, "/proc/%d/root", pid);
-
-	fs_array[pid_idx].root[0] = '.';
-	len = read_fd_link(path, fs_array[pid_idx].root + 1, PATH_MAX - 1);
-	if (len < 0) {
-		pr_perror("Can't read link for root\n");
+	/* don't support to restore invalid pseudo */
+	if (invalid_pseudo_fs(&buf[1], 0)) {
+		pr_err("Invalid pseudo fs path [%s]\n", &buf[1]);
 		return -1;
 	}
-	len++;
 
-	fs_array[pid_idx].root_deleted = strip_deleted(fs_array[pid_idx].root, len);
-
+	*deleted = strip_deleted(buf, len + 1);
 	return 0;
+}
+
+int dump_task_fs(int pid, int pid_idx)
+{
+	char *cwd, *root;
+	char path[32];
+	bool deleted = 0;
+	int ret = 0;
+
+	cwd = fs_array[pid_idx].cwd;
+	root = fs_array[pid_idx].root;
+
+	/* dump cwd */
+	sprintf(path, "/proc/%d/cwd", pid);
+	ret = dump_one_task_fs(path, cwd, &deleted);
+	fs_array[pid_idx].cwd_deleted = deleted;
+
+	/* dump root */
+	sprintf(path, "/proc/%d/root", pid);
+	ret |= dump_one_task_fs(path, root, &deleted);
+	fs_array[pid_idx].root_deleted = deleted;
+
+	/* report error lazily allows sanity checker to go further */
+	return ret;
 }
 
 int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count)
