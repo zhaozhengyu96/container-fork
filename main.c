@@ -357,7 +357,7 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 	vprint_with_level(lvl, fmt, parms);
 }
 
-static int init_memory(void)
+int init_memory(void)
 {
 	vml_array = xmalloc(sizeof(struct vm_area_list) * nr_pids);
 	if (!vml_array)
@@ -405,11 +405,6 @@ static int init_in_parallel(int src_nspid)
 	pthread_t socket_th;
 	futex_t sk_collected;
 	void *status;
-
-	if (init_memory()) {
-		pr_err("init memory failed.\n");
-		return -1;
-	}
 
 	compel_log_init(print_vmsg, get_log_level());
 	if (setup_alarm_handler()) {
@@ -489,6 +484,11 @@ static int dump_tasks(int tpid)
 	if (init_pstree(tpid)) {
 		pr_err("init_pstree failed.\n");
 		exit(-ERR_DUMP_TASKS);
+	}
+
+	if (init_memory()) {
+		pr_err("init memory failed.\n");
+		return -1;
 	}
 
 	if (init_in_parallel(tpid)) {

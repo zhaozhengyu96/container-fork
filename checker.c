@@ -10,10 +10,12 @@
 #define LOG_PREFIX	"checker: "
 
 extern int nr_chk_err;
+extern int init_memory(void);
 
 int sanity_check(int tpid)
 {
 	struct fd_desc *d;
+	int p, i;
 
 	if (kerndat_init()) {
 		pr_err("kerndat_init failed.\n");
@@ -32,6 +34,11 @@ int sanity_check(int tpid)
 		return -1;
 	}
 
+	if (init_memory()) {
+		pr_err("init memory failed.\n");
+		return -1;
+	}
+
 	if (collect_sockets()) {
 		pr_err("collect_sockets failed\n");
 		return -1;
@@ -46,6 +53,11 @@ int sanity_check(int tpid)
 	/* print unsupported fd flags */
 	for_each_fd_desc(d) {
 		if (dump_fd_desc(d))
+			nr_chk_err++;
+	}
+
+	for_each_pid_no_first(p, i) {
+		if (dump_task_fs(p, i))
 			nr_chk_err++;
 	}
 
