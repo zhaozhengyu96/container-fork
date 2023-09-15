@@ -921,18 +921,27 @@ err:
 	return ret;
 }
 
-int strip_deleted(char *name, int len)
+
+bool is_ghost_file(char *name)
 {
-	const char *deleted_str = " (deleted)";
-	const size_t deleted_len = 10;
-	size_t at;
+	const char *dstr = " (deleted)";
+	const size_t dstr_len = 10;
+	int len = strlen(name);
 
-	if (len <= deleted_len)
-		return 0;
+	if (len <= dstr_len)
+		return false;
+	if (!strcmp(&name[len - dstr_len], dstr))
+		return true;
 
-	at = len - deleted_len;
-	if (!strcmp(&name[at], deleted_str)) {
-		name[at] = '\0';
+	return false;
+}
+
+bool strip_deleted(char *name, int len)
+{
+	const size_t del_len = 10;
+
+	if (is_ghost_file(name)) {
+		name[len - del_len] = '\0';
 		return 1;
 	}
 	return 0;
