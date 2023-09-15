@@ -47,8 +47,10 @@ struct kid_elem {
 extern bool checker;
 extern int nr_chk_err;
 extern struct kid_tree fd_tree;
+
 extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot);
 extern int fdtree_init(void);
+extern uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id);
 extern int fd_tree_join(pid_t pid, int fd, int pid_idx);
 extern int fd_tree_add(pid_t pid, int fd, int pid_idx);
 

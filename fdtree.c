@@ -134,7 +134,7 @@ static uint32_t kid_generate_sub(struct kid_tree *tree, struct kid_entry *e, str
 	return sub->subid;
 }
 
-static uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id)
+uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id)
 {
 	struct rb_node *node = tree->root.rb_node;
 	struct kid_entry *e = NULL;

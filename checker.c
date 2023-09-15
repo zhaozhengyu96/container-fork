@@ -12,6 +12,53 @@
 extern int nr_chk_err;
 extern int init_memory(void);
 
+static DECLARE_KCMP_TREE(vm_tree, KCMP_VM);
+static DECLARE_KCMP_TREE(files_tree, KCMP_FILES);
+static DECLARE_KCMP_TREE(sighand_tree, KCMP_SIGHAND);
+
+static int dump_task_kobj_ids(int pid)
+{
+	int new;
+	struct kid_elem elem;
+	int id;
+
+	elem.pid = pid;
+	elem.idx = 0;   /* really 0 for all */
+	elem.genid = 0;
+
+	new = 0;
+	if (!kid_generate_gen(&vm_tree, &elem, &new)) {
+		pr_err("Can't make VM id for %d\n", pid);
+		return -1;
+	} else if (!new) {
+		nr_chk_err++;
+		pr_err("Share memory space among processes are not supported, "
+		       "pid = %d\n", pid);
+	}
+
+	new = 0;
+	if (!kid_generate_gen(&files_tree, &elem, &new)) {
+		pr_err("Can't make FILES id for %d\n", pid);
+		return -1;
+	} else if (!new) {
+		nr_chk_err++;
+		pr_err("Share fd table among processes are not supported, "
+		       "pid = %d\n", pid);
+	}
+
+	new = 0;
+	if(!kid_generate_gen(&sighand_tree, &elem, &new)) {
+		pr_err("Can't make IO id for %d\n", pid);
+		return -1;
+	} else if (!new) {
+		nr_chk_err++;
+		pr_err("Share sighand table among processes are not supported, "
+		       "pid = %d\n", pid);
+	}
+
+	return 0;
+}
+
 int sanity_check(int tpid)
 {
 	struct fd_desc *d;
@@ -59,6 +106,11 @@ int sanity_check(int tpid)
 	for_each_pid_no_first(p, i) {
 		if (dump_task_fs(p, i))
 			nr_chk_err++;
+	}
+
+	for_each_pid_no_first(p, i) {
+		if (dump_task_kobj_ids(p))
+			return -1;
 	}
 
 	/* TODO: check clone flags */
