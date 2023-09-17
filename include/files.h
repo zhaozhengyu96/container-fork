@@ -146,6 +146,8 @@ struct file_remap {
 	uid_t uid;
 	gid_t gid;
 	int content_fd;
+	/* levels of additional directories created */
+	int count;
 };
 
 struct reg_file_info {
@@ -278,6 +280,7 @@ extern int copy_tmpfs(void);
 extern bool is_ghost_file(char *name);
 extern bool strip_deleted(char* name, int len);
 extern int prepare_remaps(void);
+extern int try_clean_remaps(void);
 extern struct fd_desc *lookup_fd_desc(int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);

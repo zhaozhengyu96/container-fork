@@ -239,6 +239,49 @@ int prepare_remaps(void)
 	return ret;
 }
 
+static int clean_one_remap(struct reg_file_info *rfi)
+{
+	struct file_remap *remap = &rfi->remap;
+	int mnt_id, ret;
+	struct mount_info *mi;
+	char path[PATH_MAX], *rel_path;
+
+	if (remap->rpath[0] == 0)
+		return 0;
+
+	/* remove fake files */
+	snprintf(path, sizeof(path), ".%s", remap->rpath);
+	ret = unlinkat(udat.ns_root_fd, path, 0);
+	if (ret) {
+		pr_perror("Couldn't unlink remap %s", path);
+		return -1;
+	}
+	remap->rpath[0] = 0;
+
+	/* remove ghost files */
+	if (unlinkat(udat.ns_root_fd, rfi->path, 0)) {
+		if (errno != ENOENT) {
+			pr_perror("Failed to unlink the original ghost file");
+			return -1;
+		}
+	}
+	rm_parent_dirs(udat.ns_root_fd, rfi->path, rfi->remap.count);
+
+	return 0;
+}
+
+int try_clean_remaps()
+{
+	struct reg_file_info *rfi;
+	int ret = 0;
+
+	list_for_each_entry(rfi, &remaps, remap_list) {
+			ret |= clean_one_remap(rfi);
+	}
+
+	return ret;
+}
+
 static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 {
 	char pathbuf[PATH_MAX];
@@ -550,7 +593,7 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root,
 		else if (S_ISDIR(d->stat.st_mode))
 			unlinkat(mntns_root, rfi->path, AT_REMOVEDIR);
 
-		rm_parent_dirs(mntns_root, rfi->path, count);
+		rfi->remap.count = count;
 	}
 
 	return tmp;

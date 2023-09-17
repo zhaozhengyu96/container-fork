@@ -914,6 +914,11 @@ int isolate_tasks(int tpid, int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
+	if (try_clean_remaps()) {
+		pr_err("try_clean_remaps error\n");
+		exit(-ERR_WORKER);
+	}
+
 	if (isolate_in_parallel(tpid, dst_ppid)) {
 		pr_err("isolate in parallel error\n");
 		exit(-ERR_WORKER);
