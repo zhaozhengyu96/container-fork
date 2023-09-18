@@ -192,6 +192,7 @@ static void *tcp_client(void *args)
 static int post_fork_cb(void *arg)
 {
 	printf("Hi, I'm post_fork_cb of pid %d\n", getpid());
+	return 0;
 }
 
 int main(int argc, char **argv)
