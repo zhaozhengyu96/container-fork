@@ -39,6 +39,13 @@
 #define pb_repeated_size(__obj, __member) ((size_t)(sizeof(*(__obj)->__member) * (__obj)->n_##__member))
 #define MIN_HANDLES 16
 
+/*
+ * Ghost file size we allow to carry by default.
+ * On nvme disk, sendfile for 1M takes about 700us,
+ * the time grows linearly with size.
+ */
+#define DEFAULT_GHOST_LIMIT (1 << 20)
+
 /* copy from criu/images/fdinfo.pb-c.h */
 enum fd_type {
 	FD_TYPES__UND = 0,

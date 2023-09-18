@@ -167,7 +167,8 @@ static int mkreg_ghost(char *path, struct reg_file_info *rfi)
 
 	gfd = openat(udat.ns_root_fd, path, O_WRONLY | O_CREAT | O_EXCL, rfi->d.stat.st_mode);
 	if (gfd < 0) {
-		pr_perror("open path %s failed\n", path);
+		/* can fail if parent dir doesn't exist, will try grand parent dir again */
+		pr_debug("open path %s failed\n", path);
 		return -1;
 	}
 
@@ -420,7 +421,11 @@ static int dump_ghost_remap(char *path, struct reg_file_info *rfi)
 {
 	pr_info("Dumping ghost file for fd %d id %#x\n", rfi->d.fd, rfi->d.id);
 
-	/* TODO: limit the size of ghost file */
+	if (rfi->d.stat.st_size > DEFAULT_GHOST_LIMIT) {
+		pr_err("Can't dump ghost file %s of %ld size beyond 1M limit\n", path, rfi->d.stat.st_size);
+		return -1;
+	}
+
 	if (dump_ghost_path(path, rfi)) {
 		pr_err("dump_ghost_path failed\n");
 		return -1;
