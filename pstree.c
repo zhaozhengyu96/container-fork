@@ -66,20 +66,41 @@ void dump_pids(void)
 	}
 }
 
+static inline int* add_one_elem(int *ptr, int val, int *used, int *capacity)
+{
+	int batch = 32;
+
+	if (*used == 0) {
+		/* first allocate */
+		*capacity = batch;
+		ptr = xmalloc(*capacity * sizeof(int));
+		if (!ptr)
+			return NULL;
+	} else if (*used == *capacity) {
+		/* expand */
+		*capacity += batch;
+		if (xrealloc_safe(&ptr, *capacity * sizeof(int)))
+			return NULL;
+	}
+
+	ptr[(*used)++] = val;
+	return ptr;
+}
+
+
 /*
- * Get child pids from /proc/pid/task/tid/children
+ * Get child pids from /proc/pid/task/tid/children,
+ * and get threads from /proc/pid/task.
  */
 static int find_children(struct pid_info *parent)
 {
 	char path[64];
 	DIR *dir;
 	struct dirent *dirent;
-	int child_pid;
 	int pid = parent->pid;
-	int *array = NULL;
-	int batch = 32;
-	int capacity;
-	int nr = 0;
+	int *ptr1, *ptr2;
+	int nr1 = 0;
+	int nr2 = 0;
 
 	sprintf(path, "/proc/%d/task", pid);
 
@@ -91,10 +112,22 @@ static int find_children(struct pid_info *parent)
 
 	while ((dirent = readdir(dir)) != NULL) {
 		FILE *fp;
-		int *tmp;
+		int child_pid;
+		int tid;
+		int c1, c2;
 
 		if (dirent->d_name[0] == '.')
 			continue;
+
+		/* collect thread, but skip main thread */
+		tid = atoi(dirent->d_name);
+		if (tid != pid) {
+			ptr1 = add_one_elem(ptr1, tid, &nr1, &c1);
+			if (!ptr1) {
+				pr_err("store tid failed\n");
+				return -1;
+			}
+		}
 
 		sprintf(path, "/proc/%d/task/%s/children", pid, dirent->d_name);
 		fp = fopen(path, "r");
@@ -103,84 +136,21 @@ static int find_children(struct pid_info *parent)
 			return -1;
 		}
 
+		/* collect child process */
 		while (fscanf(fp, "%d", &child_pid) != EOF) {
-			if (nr == 0) {
-				capacity = batch;
-				array = xmalloc(capacity * sizeof(int));
-			} else if (nr == capacity) {
-				capacity += batch;
-				tmp = realloc(array, capacity * sizeof(int));
-				if (!tmp) {
-					xfree(array);
-					closedir(dir);
-					pr_err("alloc tmp failed\n");
-					return -1;
-				}
-				array = tmp;
+			ptr2 = add_one_elem(ptr2, child_pid, &nr2, &c2);
+			if (!ptr2) {
+				pr_err("store child pid failed\n");
+				return -1;
 			}
-
-			array[nr++] = child_pid;
 		}
 		fclose(fp);
 	}
 
-	parent->children = array;
-	parent->nr_child = nr;
-	closedir(dir);
-
-	return 0;
-}
-
-static int find_threads(struct pid_info *self)
-{
-	char path[64];
-	DIR *dir;
-	struct dirent *dirent;
-	int *array = NULL;
-	int batch = 32;
-	int capacity;
-	int nr = 0;
-
-	sprintf(path, "/proc/%d/task", self->pid);
-	dir = opendir(path);
-	if (!dir) {
-		pr_err("Open dir %s error...", path);
-		return -1;
-	}
-
-	while ((dirent = readdir(dir))) {
-		int *tmp;
-		int th;
-
-		/* We expect numbers only here */
-		if (dirent->d_name[0] == '.')
-			continue;
-
-		/* exclude self */
-		th = atoi(dirent->d_name);
-		if (th == self->pid)
-			continue;
-
-		if (nr == 0) {
-			capacity = batch;
-			array = xmalloc(capacity * sizeof(int));
-		} else if (nr == capacity) {
-			capacity += batch;
-			tmp = realloc(array, capacity * sizeof(int));
-			if (!tmp) {
-				xfree(array);
-				closedir(dir);
-				pr_err("alloc tmp failed\n");
-				return -1;
-			}
-			array = tmp;
-		}
-
-		array[nr++] = th;
-	}
-
-	self->threads = array;
-	self->nr_thread = nr;
+	parent->threads = ptr1;
+	parent->nr_thread = nr1;
+	parent->children = ptr2;
+	parent->nr_child = nr2;
 	closedir(dir);
 
 	return 0;
@@ -262,11 +232,6 @@ static int collect_pstree(int pid, int ppid)
 
 	if (find_children(p)) {
 		pr_err("find_children failed for pid:%d\n", p->pid);
-		return -1;
-	}
-
-	if (find_threads(p)) {
-		pr_err("find_threads failed for pid:%d\n", p->pid);
 		return -1;
 	}
 
