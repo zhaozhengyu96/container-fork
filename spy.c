@@ -521,6 +521,8 @@ int infect_one_task(int tpid, int pid_idx)
 	int ret;
 
 	for_each_thread(pi, tpid, t) {
+		if (t == tpid)
+			continue;
 		/* when the TRACER died, the task will resume automatically */
 		if (compel_interrupt_task(t) != 0) {
 			pr_err("Can't interrupt thread:%d\n", t);
@@ -529,6 +531,8 @@ int infect_one_task(int tpid, int pid_idx)
 	}
 
 	for_each_thread(pi, tpid, t) {
+		if (t == tpid)
+			continue;
 		ret = wait4(t, &status, __WALL, NULL);
 		if (ret < 0) {
 			pr_err("Unable to stop thread %d\n", t);

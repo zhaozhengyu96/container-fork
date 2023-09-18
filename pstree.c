@@ -92,7 +92,7 @@ static inline int* add_one_elem(int *ptr, int val, int *used, int *capacity)
  * Get child pids from /proc/pid/task/tid/children,
  * and get threads from /proc/pid/task.
  */
-static int find_children(struct pid_info *parent)
+static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 {
 	char path[64];
 	DIR *dir;
@@ -119,9 +119,9 @@ static int find_children(struct pid_info *parent)
 		if (dirent->d_name[0] == '.')
 			continue;
 
-		/* collect thread, but skip main thread */
-		tid = atoi(dirent->d_name);
-		if (tid != pid) {
+		/* collect thread */
+		if (ctx->flags & DUMP_THREAD) {
+			tid = atoi(dirent->d_name);
 			ptr1 = add_one_elem(ptr1, tid, &nr1, &c1);
 			if (!ptr1) {
 				pr_err("store tid failed\n");
@@ -147,12 +147,15 @@ static int find_children(struct pid_info *parent)
 		fclose(fp);
 	}
 
-	parent->threads = ptr1;
-	parent->nr_thread = nr1;
+	if (ctx->flags & DUMP_THREAD) {
+		parent->threads = ptr1;
+		parent->nr_thread = nr1;
+		ctx->nr_tids += nr1;
+	}
+
 	parent->children = ptr2;
 	parent->nr_child = nr2;
 	closedir(dir);
-
 	return 0;
 }
 
@@ -209,7 +212,7 @@ static int parse_virt_cred(int pid, struct pid_info *p)
 	return 0;
 }
 
-static int collect_pstree(int pid, int ppid)
+static int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx)
 {
 	struct pid_info *p;
 	int i;
@@ -217,26 +220,31 @@ static int collect_pstree(int pid, int ppid)
 	p = xmalloc(sizeof(*p));
 	p->pid = pid;
 	p->ppid = ppid;
-	p->pidfd = syscall(SYS_pidfd_open, pid, 0);
-	if (p->pidfd < 0) {
-		pr_err("Can't get pidfd %d\n", pid);
-		return -1;
+	hlist_add_head(&p->hash, &ctx->hash[pid % PID_HASH_SIZE]);
+	ctx->nr_pids++;
+
+	if (ctx->flags & DUMP_PIDFD) {
+		p->pidfd = syscall(SYS_pidfd_open, p->pid, 0);
+		if (p->pidfd < 0) {
+			pr_err("Can't get pidfd %d\n", p->pid);
+			return -1;
+		}
 	}
 
-	if (parse_virt_cred(pid, p)) {
-		pr_err("parse_virt_cred failed for pid:%d\n", pid);
-		return -1;
+	if (ctx->flags & DUMP_CRED) {
+		if (parse_virt_cred(p->pid, p)) {
+			pr_err("parse_virt_cred failed for pid:%d\n", p->pid);
+			return -1;
+		}
 	}
-	hlist_add_head(&p->hash, &pid_hash[pid % PID_HASH_SIZE]);
-	nr_pids++;
 
-	if (find_children(p)) {
+	if (find_children(p, ctx)) {
 		pr_err("find_children failed for pid:%d\n", p->pid);
 		return -1;
 	}
 
 	for (i = 0; i < p->nr_child; i++) {
-		if (collect_pstree(p->children[i], pid)) {
+		if (collect_pstree(p->children[i], pid, ctx)) {
 			pr_err("collect_pstree for children of pid(%d) failed\n", pid);
 			return -1;
 		}
@@ -298,12 +306,22 @@ int init_pstree(int pid)
 	int i;
 	int j = 0;
 	struct pid_info *p;
+	struct pstree_ctx ctx = {
+		.flags = DUMP_THREAD | DUMP_PIDFD | DUMP_CRED,
+		.nr_pids = 0,
+		.nr_tids = 0,
+		.hash = pid_hash,
+	};
 
 	init_pid_hash();
-	if (collect_pstree(pid, -1)) {
+
+	if (collect_pstree(pid, -1, &ctx)) {
 		pr_err("collect_pstree failed\n");
 		return -1;
 	}
+
+	nr_pids = ctx.nr_pids;
+
 	if (build_pid_array(pid)) {
 		pr_err("build_pid_array failed\n");
 		return -1;

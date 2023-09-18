@@ -4,6 +4,10 @@
 #include <common/list.h>
 #define PID_HASH_SIZE 127
 
+#define DUMP_THREAD		0x0001
+#define DUMP_PIDFD		0x0002
+#define DUMP_CRED		0x0004
+
 struct pid_info {
 	int pid;
 	int ppid;
@@ -24,6 +28,13 @@ struct pid_info {
 	/* child thread (excluding main thread) */
 	int nr_thread;
 	int *threads;
+};
+
+struct pstree_ctx {
+	int flags;
+	int nr_pids;
+	int nr_tids;
+	struct hlist_head *hash;
 };
 
 extern int *pid_array;
