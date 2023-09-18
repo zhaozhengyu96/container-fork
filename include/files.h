@@ -277,6 +277,7 @@ extern int open_proc(int fd, int flags);
 extern int copy_tmpfs(void);
 extern bool is_ghost_file(char *name);
 extern bool strip_deleted(char* name, int len);
+extern int prepare_remaps(void);
 extern struct fd_desc *lookup_fd_desc(int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);

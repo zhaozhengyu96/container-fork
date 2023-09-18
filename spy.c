@@ -900,7 +900,12 @@ int isolate_tasks(int tpid, int dst_ppid)
 	/* setup log for libsoccr */
 	libsoccr_set_log(get_log_level(), print_soccr_vmsg);
 	if (copy_tmpfs()) {
-		pr_err("comy tempfs error\n");
+		pr_err("copy tempfs error\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (prepare_remaps()) {
+		pr_err("prepare_remaps error\n");
 		exit(-ERR_WORKER);
 	}
 

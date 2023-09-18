@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <string.h>
 #include <sys/types.h>
+#include <sys/sendfile.h>
 
 #include "files.h"
 #include "pr.h"
@@ -40,6 +41,202 @@ static bool should_check_size(int flags)
 		return false;
 
 	return true;
+}
+
+/* Trim "a/b/c/d" to "a/b/d" */
+static int trim_last_parent(char *path)
+{
+	char *fname, *p;
+
+	p = strrchr(path, '/');
+	fname = p + 1;
+	if (!p || *fname == '\0')
+		return -1;
+
+	while (p >= path && *p == '/')
+		p--;
+
+	if (p < path)
+		return -1;
+
+	while (p >= path && *p != '/')
+		p--;
+	p++;
+
+	while (*fname != '\0')
+		*p++ = *fname++;
+	*p = '\0';
+
+	return 0;
+}
+
+int copy_file(int fd_out, int fd_in, size_t bytes)
+{
+	ssize_t written = 0;
+	ssize_t ret;
+
+	while (1) {
+		ret = sendfile(fd_out, fd_in, NULL, bytes);
+		if (ret < 0) {
+			pr_perror("Can't transfer data for ghost file");
+			return -1;
+		}
+
+		if (ret == 0) {
+			if (bytes && (written != bytes)) {
+				pr_err("Ghost file size mismatch %zu/%zu\n", written, bytes);
+				return -1;
+			}
+			break;
+		}
+
+		written += ret;
+	}
+
+	return 0;
+}
+
+static int mkreg_ghost(char *path, struct reg_file_info *rfi)
+{
+	int gfd, ret = 0;
+	int lfd;
+
+	gfd = openat(udat.ns_root_fd, path, O_WRONLY | O_CREAT | O_EXCL, rfi->d.stat.st_mode);
+	if (gfd < 0) {
+		pr_perror("open path %s failed\n", path);
+		return -1;
+	}
+
+	ret = copy_file(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+	if (ret < 0) {
+		pr_perror("copy_file with sendfile for path %s failed\n", path);
+		unlink(path);
+	}
+	close(gfd);
+	close(rfi->remap.content_fd);
+
+	return ret;
+}
+
+static int ghost_apply_metadata(const char *path, struct reg_file_info *rfi)
+{
+	struct timespec tv[2];
+	int ret = -1;
+
+	if (S_ISLNK(rfi->d.stat.st_mode)) {
+		if (lchown(path, rfi->d.stat.st_uid, rfi->d.stat.st_gid) < 0) {
+			pr_perror("Can't reset user/group on ghost %s", path);
+			goto err;
+		}
+
+		/*
+		 * We have no lchmod() function, and fchmod() will fail on
+		 * O_PATH | O_NOFOLLOW fd. Yes, we have fchmodat()
+		 * function and flag AT_SYMLINK_NOFOLLOW described in
+		 * man 2 fchmodat, but it is not currently implemented. %)
+		 */
+	} else {
+		if (fchownat(udat.ns_root_fd, path, rfi->d.stat.st_uid, rfi->d.stat.st_gid, 0) < 0) {
+			pr_perror("Can't reset user/group on ghost %s", path);
+			goto err;
+		}
+
+		if (fchmodat(udat.ns_root_fd, path, rfi->d.stat.st_mode, 0)) {
+			pr_perror("Can't set perms %o on ghost %s", rfi->d.stat.st_mode, path);
+			goto err;
+		}
+	}
+
+	tv[0] = rfi->d.stat.st_atim;
+	tv[1] = rfi->d.stat.st_mtim;
+	if (utimensat(udat.ns_root_fd, path, tv, AT_SYMLINK_NOFOLLOW)) {
+		pr_perror("Can't set access and modification times on ghost %s", path);
+		goto err;
+	}
+
+	ret = 0;
+err:
+	return ret;
+}
+
+static int create_ghost(struct reg_file_info *rfi)
+{
+	char path[PATH_MAX];
+	int ret;
+	char *msg;
+
+	snprintf(path, sizeof(path), "./%s", rfi->remap.rpath);
+	ret = -1;
+
+again:
+	if ((ret = mkreg_ghost(path, rfi)) < 0)
+		msg = "Can't create ghost regfile";
+
+	if (ret < 0) {
+		/*
+		 * Use grand parent, if parent directory does not exist.
+		 * By this way, we can definitely find a existing directory.
+		 */
+		if (errno == ENOENT) {
+			if (trim_last_parent(path) < 0) {
+				pr_err("trim failed: @%s@\n", path);
+				goto err;
+			}
+			goto again;
+		}
+
+		pr_perror("%s", msg);
+		goto err;
+	}
+
+	rfi->remap.rpath = xstrdup(path + 1);
+	pr_debug("Remap rpath is %s\n", rfi->remap.rpath);
+
+	ret = -1;
+	if (ghost_apply_metadata(path, rfi))
+		goto err;
+
+	ret = 0;
+err:
+	return ret;
+}
+
+
+static inline void ghost_path(char *path, int plen, struct reg_file_info *rfi)
+{
+	snprintf(path, plen, "%s.cr.%x.ghost", rfi->path, rfi->d.id);
+}
+
+static int open_remap_ghost(struct reg_file_info *rfi)
+{
+	pr_debug("in open_remap_ghost\n");
+	if (rfi->remap.rpath[0])
+		return 0;
+
+	ghost_path(rfi->remap.rpath, PATH_MAX, rfi);
+
+	if (create_ghost(rfi)) {
+		pr_err("create_ghost failed\n");
+		return -1;
+	}
+
+	return 0;
+}
+
+int prepare_remaps(void)
+{
+	struct reg_file_info *rfi;
+	int ret = 0;
+
+	list_for_each_entry(rfi, &remaps, remap_list) {
+		ret = open_remap_ghost(rfi);
+		if (ret) {
+			pr_err("prepare_remaps failed\n");
+			break;
+		}
+	}
+
+	return ret;
 }
 
 static int dump_ghost_path(char *path, struct reg_file_info *rfi)
