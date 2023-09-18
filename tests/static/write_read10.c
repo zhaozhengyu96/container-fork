@@ -70,7 +70,7 @@ int main(int argc, char **argv)
 	test_daemon();
 	test_waitsig();
 
-	if (kill(pid, SIGTERM)) {
+	if (kill(pid, SIGUSR1)) {
 		fail("terminating the child failed");
 		goto out;
 	}
