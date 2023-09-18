@@ -413,10 +413,8 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 		return -1;
 	}
 
-	/* FIXME: fail rightnow will make all unusable, will fixed later */
 	if (check_ghost_path(link, rfi))
-		return 0;
-		/* return -1; */
+		return -1;
 
 	rfi->name = xstrdup(&link->name[1]);
 	rfi->has_mode = true;
@@ -430,6 +428,43 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 		rfi->path = xstrdup(dot);
 	else
 		rfi->path = xstrdup(rfi->name + 1);
+
+	return 0;
+}
+
+static int linkat_hard(int odir, char *opath, int ndir, char *npath, int flags)
+{
+	int ret;
+
+	if (!faccessat(ndir, npath, F_OK, AT_SYMLINK_NOFOLLOW)) {
+		pr_info("already created\n");
+		return 0;
+	}
+
+	ret = linkat(odir, opath, ndir, npath, flags);
+
+	return ret;
+}
+
+/*
+ * This routine properly resolves d's path handling totally/partially invisible.
+ * The open_cb is a routine that does actual open, it differs for
+ * files, directories, fifos, etc.
+ */
+static int rfi_remap(struct reg_file_info *rfi)
+{
+	char path[PATH_MAX];
+	int mntns_root;
+
+	mntns_root = udat.ns_root_fd;
+
+	snprintf(path, sizeof(path), ".%s", rfi->remap.rpath);
+	pr_debug("Link %s -> %s\n", rfi->path, path);
+
+	/* make sure the wanted ghost file exists when open it */
+	if (linkat_hard(mntns_root, path, mntns_root, rfi->path, 0) < 0) {
+		return -1;
+	}
 
 	return 0;
 }
@@ -462,8 +497,11 @@ int open_path(struct fd_desc *d, int (*open_cb)(int mntns_root,
 			count = make_parent_dirs_if_need(mntns_root, rfi->path);
 			mkdirat(mntns_root, rfi->path, d->stat.st_mode);
 		} else {
-			pr_warn("WARN: Invisible file %s not supported now\n", rfi->path);
-			return -1;
+			count = make_parent_dirs_if_need(mntns_root, rfi->path);
+			if (rfi_remap(rfi)) {
+				pr_err("rfi_remap failed\n");
+				return -1;
+			}
 		}
 
 		if (count < 0) {
