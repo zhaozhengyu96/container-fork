@@ -141,6 +141,13 @@ struct eventpoll_info {
 	int capacity;
 };
 
+struct file_remap {
+	char *rpath;
+	uid_t uid;
+	gid_t gid;
+	int content_fd;
+};
+
 struct reg_file_info {
 	struct fd_desc d;
 	bool size_mode_checked;
@@ -151,6 +158,12 @@ struct reg_file_info {
 	bool has_mode;
 	bool has_size;
 	bool deleted;
+	/*
+	 * file_remap is used to create new file with name of rpath,
+	 * and then link original ghost file path to it, this is what remap means.
+	 */
+	struct file_remap remap;
+	struct list_head remap_list;
 };
 
 struct timerfd_info {

@@ -11,6 +11,7 @@
 #include "common/xmalloc.h"
 
 struct task_fs *fs_array;
+static LIST_HEAD(remaps);
 
 /*
  * For pseudo filesystem, its files can't be copied to target container.
@@ -46,17 +47,17 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 	char pathbuf[PATH_MAX];
 	int lfd, ret;
 
-	pr_debug("dump deleted file or dir %s\n", path);
+	pr_debug("dump deleted file or dir (id %#x), path: %s\n", rfi->d.id, path);
 
 	rfi->deleted = true;
 
-	if (S_ISLNK(rfi->d.stat.st_mode)) {
-		lfd = open_as_lfd(rfi->d.pid, rfi->d.fd);
-		if (lfd < 0) {
-			pr_perror("Can't create local fd for  ghost symbol %s", path);
-			return -1;
-		}
+	lfd = open_as_lfd(rfi->d.pid, rfi->d.fd);
+	if (lfd < 0) {
+		pr_perror("Can't create local fd for  ghost symbol %s", path);
+		return -1;
+	}
 
+	if (S_ISLNK(rfi->d.stat.st_mode)) {
 		ret = readlinkat(lfd, "", pathbuf, sizeof(pathbuf) - 1);
 		if (ret < 0) {
 			pr_perror("Can't readlinkat ghost symbol %s", path);
@@ -64,10 +65,52 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 			return -1;
 		}
 
+		if (ret != rfi->d.stat.st_size) {
+			pr_err("Buffer for readlinkat is too small: ret %d, st_size %ld, buf %u %s\n", ret,
+			       rfi->d.stat.st_size, PATH_MAX, pathbuf);
+			close(lfd);
+			return -1;
+		}
+
 		pathbuf[ret] = 0;
 		rfi->symlnk_target = xstrdup(pathbuf);
-		close(lfd);
 	}
+
+	if (S_ISREG(rfi->d.stat.st_mode)) {
+		int fd, ret;
+
+		/*
+		 * Reopen file locally since it may have no read
+		 * permissions when drained
+		 */
+		sprintf(pathbuf, "/proc/self/fd/%d", lfd);
+		fd = open(pathbuf, O_RDONLY);
+		if (fd < 0) {
+			pr_perror("Can't open ghost original file");
+			close(lfd);
+			return -1;
+		}
+		rfi->remap.content_fd = fd;
+	}
+
+	close(lfd);
+
+	return 0;
+}
+
+static int dump_ghost_remap(char *path, struct reg_file_info *rfi)
+{
+	pr_info("Dumping ghost file for fd %d id %#x\n", rfi->d.fd, rfi->d.id);
+
+	/* TODO: limit the size of ghost file */
+	if (dump_ghost_path(path, rfi)) {
+		pr_err("dump_ghost_path failed\n");
+		return -1;
+	}
+
+	/* other ghost scenoria done in other places, only regular file left */
+	if (S_ISREG(rfi->d.stat.st_mode))
+		list_add_tail(&rfi->remap_list, &remaps);
 
 	return 0;
 }
@@ -106,7 +149,7 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 		 */
 		strip_deleted(rpath, link->len);
 		pr_debug("find totally ghost file %s\n", rpath);
-		return dump_ghost_path(rpath, rfi);
+		return dump_ghost_remap(rpath, rfi);
 	}
 
 	ret = fstatat(udat.tpid_ns_root_fd, rpath, &pst, flags);
@@ -120,7 +163,12 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 		if (errno == ENOENT) {
 			strip_deleted(rpath, link->len);
 			pr_debug("find partial ghost file %s\n", rpath);
-			return -1;
+			/*
+			 * In our scenes, linkat with AT_EMPTY_PATH will cross two overlayfs,
+			 * between template container and forked container, and give us "Invalid
+			 * cross-device link" error, so fallback to dump file content.
+			 */
+			return dump_ghost_remap(rpath, rfi);
 		}
 
 		pr_perror("Can't stat path");
@@ -145,6 +193,7 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 	char dot[] = ".";
 
 	rfi = container_of(d, struct reg_file_info, d);
+	rfi->remap.rpath = (char *)xmalloc(PATH_MAX);
 	if (!d->link) {
 		if (dump_fdlink(d))
 			return -1;
