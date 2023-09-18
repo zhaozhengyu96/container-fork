@@ -300,14 +300,47 @@ static int build_pid_array(int pid, struct pstree_ctx *ctx)
 }
 
 /*
+ * Return 1 for changed;
+ * Return 0 for not changed;
+ * Return -1 for error;
+ */
+int pstree_changed(int pid)
+{
+	int i;
+	struct pid_info *p, *tmp;
+	struct pstree_ctx ctx = {
+		.flags = DUMP_THREAD,
+		.nr_pids = 0,
+		.nr_tids = 0,
+	};
+
+	init_pid_hash(&ctx);
+	if (collect_pstree(pid, -1, &ctx)) {
+		pr_err("collect_pstree failed\n");
+		return -1;
+	}
+
+	if (ctx.nr_tids != tmpl_ctx.nr_tids)
+		return 1;
+
+	for (i = 0; i < PID_HASH_SIZE; i++) {
+		hlist_for_each_entry(p, &ctx.hash[i], hash) {
+			tmp = get_pid_info(p->pid);
+			if (!tmp || tmp->nr_thread != p->nr_thread)
+				return 1;
+			if (memcmp(tmp->threads, p->threads, sizeof(int) * p->nr_thread))
+				return 1;
+		}
+	}
+
+	return 0;
+}
+
+/*
  * everyone should call me before using other pstree functions.
  */
 int init_pstree(int pid)
 {
-	int i;
-	int j = 0;
-	struct pid_info *p;
-
 	init_pid_hash(&tmpl_ctx);
 
 	if (collect_pstree(pid, -1, &tmpl_ctx)) {
