@@ -75,7 +75,6 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 {
 	char *rpath = link->name;
-	bool file_exist = true;
 	struct stat pst;
 	int flags = 0;
 	int ret;
@@ -98,36 +97,39 @@ static int check_ghost_path(struct fd_link *link, struct reg_file_info *rfi)
 	if (S_ISLNK(rfi->d.stat.st_mode))
 		flags = AT_SYMLINK_NOFOLLOW;
 
-	if (fstatat(udat.tpid_ns_root_fd, rpath, &pst, flags) < 0) {
-		if (errno != ENOENT) {
-			pr_perror("Can't stat path=%s", rpath);
-			return -1;
-		}
-		file_exist = false;
-	}
-
 	if (rfi->d.stat.st_nlink == 0) {
-		if (file_exist) {
-			pr_err("orignial file %s has been removed, and the path"
-			       "name is reused by other file.\n", rpath);
-			return -1;
-		}
-
+		/*
+		 * Unpleasant, but easy case. File is completely invisible
+		 * from the FS. Just dump its contents and that's it. But
+		 * be careful whether anybody still has any of its hardlinks
+		 * also open.
+		 */
 		strip_deleted(rpath, link->len);
+		pr_debug("find totally ghost file %s\n", rpath);
 		return dump_ghost_path(rpath, rfi);
 	}
 
-	if (!file_exist || strip_deleted(rpath, link->len)) {
-		pr_err("path=%s deleted, but hard link is not zero\n", rpath);
-		/* FIXME: The file may not be inside the container.
-		 * See run_all.sh "./run.sh -s $case > $log 2>&1"
+	ret = fstatat(udat.tpid_ns_root_fd, rpath, &pst, flags);
+	if (ret < 0) {
+		/*
+		 * Linked file, but path is not accessible (unless any
+		 * other error occurred). We can create a temporary link to it
+		 * using linkat with AT_EMPTY_PATH flag and remap it to this
+		 * name.
 		 */
+		if (errno == ENOENT) {
+			strip_deleted(rpath, link->len);
+			pr_debug("find partial ghost file %s\n", rpath);
+			return -1;
+		}
+
+		pr_perror("Can't stat path");
 		return -1;
 	}
 
 	if (pst.st_ino != rfi->d.stat.st_ino ||
 	    pst.st_dev != rfi->d.stat.st_dev) {
-		pr_err("Unaccessible path opened %u:%u, need %u:%u\n",
+		pr_err("Unaccessible path opened %lu:%lu, need %lu:%lu\n",
 		       pst.st_dev, pst.st_ino, rfi->d.stat.st_dev,
 		       rfi->d.stat.st_ino);
 		return -1;
