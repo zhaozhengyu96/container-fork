@@ -34,16 +34,11 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 
-	if (mount("none", dirname, "tmpfs", 0, "") < 0) {
-		fail("can't mount tmpfs to %s", dirname);
-		goto rm_topdir;
-	}
-
 	sprintf(subdir, "%s/" SUBDIR, dirname);
 
 	if (mkdir(subdir, 0777)) {
 		fail("can't create %s", subdir);
-		goto umount;
+		goto rm_topdir;
 	}
 
 	sprintf(fname, "%s/" SUBDIR "/" FNAME, dirname);
@@ -53,14 +48,14 @@ int main(int argc, char **argv)
 	if (fd < 0) {
 		fail("can't open %s", fname);
 		rmdir(subdir);
-		goto umount;
+		goto rm_topdir;
 	}
 
 	if (link(fname, lname) < 0) {
 		fail("can't link %s to %s", fname, lname);
 		unlink(fname);
 		rmdir(subdir);
-		goto umount;
+		goto rm_topdir;
 	}
 
 	if (unlink(fname) || rmdir(subdir)) {
@@ -97,9 +92,6 @@ int main(int argc, char **argv)
 close_file:
 	close(fd);
 	unlink(lname);
-umount:
-	if (umount(dirname) < 0)
-		pr_err("Can't umount\n");
 rm_topdir:
 	if (rmdir(dirname) < 0)
 		pr_err("Can't rmdir()\n");
