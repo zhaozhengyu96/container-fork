@@ -407,7 +407,7 @@ int fdtree_init(void)
 	int p;
 	int i;
 
-	udat.nr_fds = xmalloc(nr_pids * sizeof(int));
+	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
 	if (!udat.nr_fds) {
 		pr_err("malloc udat.nr_fds failed.\n");
 		return -1;

@@ -450,13 +450,13 @@ static int finish_fork(int dst_ppid)
 	struct thread_arg *args;
 	void *status;
 
-	th = xmalloc(sizeof(*th) * nr_pids);
+	th = xmalloc(sizeof(*th) * tmpl_ctx.nr_pids);
 	if (!th) {
 		pr_err("malloc th failed.\n");
 		return -1;
 	}
 
-	args = xmalloc(sizeof(*args) * nr_pids);
+	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
 	if (!args) {
 		pr_err("malloc args failed.\n");
 		ret = -1;
@@ -849,13 +849,13 @@ static int isolate_in_parallel(int src_nspid, int dst_nspid)
 	struct thread_arg *args;
 	void *status;
 
-	th = xmalloc(sizeof(*th) * nr_pids);
+	th = xmalloc(sizeof(*th) * tmpl_ctx.nr_pids);
 	if (!th) {
 		pr_err("malloc th failed.\n");
 		return -1;
 	}
 
-	args = xmalloc(sizeof(*args) * nr_pids);
+	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
 	if (!args) {
 		pr_err("malloc args failed.\n");
 		return -1;

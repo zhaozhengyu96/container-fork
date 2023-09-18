@@ -2,7 +2,7 @@
 #define __PSTREE_H__
 
 #include <common/list.h>
-#define PID_HASH_SIZE 127
+#define PID_HASH_SIZE 31
 
 #define DUMP_THREAD		0x0001
 #define DUMP_PIDFD		0x0002
@@ -34,11 +34,11 @@ struct pstree_ctx {
 	int flags;
 	int nr_pids;
 	int nr_tids;
-	struct hlist_head *hash;
+	int *pid_array;
+	struct hlist_head hash[PID_HASH_SIZE];
 };
 
-extern int *pid_array;
-extern int nr_pids;
+extern struct pstree_ctx tmpl_ctx;
 
 #define for_each_child(pi, p, c)		\
 	pi = get_pid_info(p);			\
@@ -49,10 +49,10 @@ extern int nr_pids;
 	for (int __i = 0; __i < pi->nr_thread && (t = pi->threads[__i]); __i++)
 
 #define for_each_pid(p, i) 		\
-	for (i = 0; i < nr_pids && (p = pid_array[i]); i++)
+	for (i = 0; i < tmpl_ctx.nr_pids && (p = tmpl_ctx.pid_array[i]); i++)
 
 #define for_each_pid_no_first(p, i) 	\
-	for (i = 1; i < nr_pids && (p = pid_array[i]); i++)
+	for (i = 1; i < tmpl_ctx.nr_pids && (p = tmpl_ctx.pid_array[i]); i++)
 
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);

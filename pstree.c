@@ -14,24 +14,25 @@
 #include "common/xmalloc.h"
 #include "util.h"
 
-static struct hlist_head pid_hash[PID_HASH_SIZE];
-int nr_pids;
-int *pid_array;
+struct pstree_ctx tmpl_ctx = {
+	.flags = DUMP_THREAD | DUMP_PIDFD | DUMP_CRED,
+	.nr_pids = 0,
+	.nr_tids = 0,
+};
 
-
-static void init_pid_hash(void)
+static inline void init_pid_hash(struct pstree_ctx *ctx)
 {
 	int i;
 
 	for (i = 0; i < PID_HASH_SIZE; i++)
-		INIT_HLIST_HEAD(&pid_hash[i]);
+		INIT_HLIST_HEAD(&ctx->hash[i]);
 }
 
 int get_ppid(int pid)
 {
 	struct pid_info *p;
 
-	hlist_for_each_entry(p, &pid_hash[pid % PID_HASH_SIZE], hash) {
+	hlist_for_each_entry(p, &tmpl_ctx.hash[pid % PID_HASH_SIZE], hash) {
 		if (p->pid == pid)
 			return p->ppid;
 	}
@@ -43,7 +44,7 @@ struct pid_info *get_pid_info(int pid)
 {
 	struct pid_info *p;
 
-	hlist_for_each_entry(p, &pid_hash[pid % PID_HASH_SIZE], hash) {
+	hlist_for_each_entry(p, &tmpl_ctx.hash[pid % PID_HASH_SIZE], hash) {
 		if (p->pid == pid)
 			return p;
 	}
@@ -57,10 +58,10 @@ void dump_pids(void)
 	struct pid_info *p;
 
 	for (i = 0; i < PID_HASH_SIZE; i++) {
-		if (hlist_empty(&pid_hash[i]))
+		if (hlist_empty(&tmpl_ctx.hash[i]))
 			continue;
 
-		hlist_for_each_entry(p, &pid_hash[i], hash) {
+		hlist_for_each_entry(p, &tmpl_ctx.hash[i], hash) {
 			pr_debug("pid = %d, ppid = %d\n", p->pid, get_ppid(p->pid));
 		}
 	}
@@ -256,15 +257,14 @@ static int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx)
 /*
  * sort pids by BFS
  */
-static int build_pid_array(int pid)
+static int build_pid_array(int pid, struct pstree_ctx *ctx)
 {
 	struct pid_info *p;
-	int c;
+	int *pid_array;
 	int i = 0;
 	int last = 0;
-	int idx;
 
-	pid_array = xmalloc(nr_pids * sizeof(int));
+	pid_array = xmalloc(ctx->nr_pids * sizeof(int));
 	if (!pid_array) {
 		pr_err("malloc pid_array failed.");
 		return -1;
@@ -285,7 +285,7 @@ static int build_pid_array(int pid)
 			pid_array[i++] = p->children[j];
 		}
 
-		if (last == nr_pids - 1)
+		if (last == ctx->nr_pids - 1)
 			break;
 
 		p = get_pid_info(pid_array[++last]);
@@ -295,6 +295,7 @@ static int build_pid_array(int pid)
 		}
 	}
 
+	ctx->pid_array = pid_array;
 	return 0;
 }
 
@@ -306,23 +307,15 @@ int init_pstree(int pid)
 	int i;
 	int j = 0;
 	struct pid_info *p;
-	struct pstree_ctx ctx = {
-		.flags = DUMP_THREAD | DUMP_PIDFD | DUMP_CRED,
-		.nr_pids = 0,
-		.nr_tids = 0,
-		.hash = pid_hash,
-	};
 
-	init_pid_hash();
+	init_pid_hash(&tmpl_ctx);
 
-	if (collect_pstree(pid, -1, &ctx)) {
+	if (collect_pstree(pid, -1, &tmpl_ctx)) {
 		pr_err("collect_pstree failed\n");
 		return -1;
 	}
 
-	nr_pids = ctx.nr_pids;
-
-	if (build_pid_array(pid)) {
+	if (build_pid_array(pid, &tmpl_ctx)) {
 		pr_err("build_pid_array failed\n");
 		return -1;
 	}

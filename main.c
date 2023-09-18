@@ -359,6 +359,8 @@ static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 
 int init_memory(void)
 {
+	int nr_pids = tmpl_ctx.nr_pids;
+
 	vml_array = xmalloc(sizeof(struct vm_area_list) * nr_pids);
 	if (!vml_array)
 		return -1;
