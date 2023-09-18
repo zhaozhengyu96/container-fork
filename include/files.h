@@ -148,6 +148,7 @@ struct file_remap {
 	int content_fd;
 	/* levels of additional directories created */
 	int count;
+	int chunks;
 };
 
 struct reg_file_info {

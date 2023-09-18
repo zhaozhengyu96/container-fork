@@ -96,6 +96,70 @@ int copy_file(int fd_out, int fd_in, size_t bytes)
 	return 0;
 }
 
+static int copy_one_chunk(int out_fd, int in_fd, off_t off, size_t len)
+{
+	int ret;
+
+	while (len > 0) {
+		if (lseek(out_fd, off, SEEK_SET) < 0) {
+			pr_perror("Can't seek file");
+			return -1;
+		}
+
+		ret = sendfile(out_fd, in_fd, &off, len);
+		if (ret <= 0) {
+			pr_debug("ret %d\n", ret);
+			pr_perror("Can't send ghost to outfd");
+			return -1;
+		}
+
+		len -= ret;
+	}
+
+	return 0;
+}
+
+static int copy_by_chunks(int out_fd, int in_fd, size_t file_size)
+{
+	char *buf = NULL;
+	int ret;
+	off_t data, hole = 0;
+	off_t len, off;
+
+	while (hole < file_size ) {
+		data = lseek(in_fd, hole, SEEK_DATA);
+		if (data < 0) {
+			if (errno == ENXIO)
+				/* No data */
+				break;
+			else if (hole == 0) {
+				/* No SEEK_HOLE/DATA by FS */
+				data = 0;
+				hole = file_size;
+			} else {
+				pr_perror("Can't seek file data");
+				return -1;
+			}
+		} else {
+			hole = lseek(in_fd, data, SEEK_HOLE);
+			if (hole < 0) {
+				pr_perror("Can't seek file hole");
+				return -1;
+			}
+		}
+
+		len = hole - data;
+		off = data;
+
+		if (copy_one_chunk(out_fd, in_fd, off, len)) {
+			pr_err("copy_one_chunk fail\n");
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
 static int mkreg_ghost(char *path, struct reg_file_info *rfi)
 {
 	int gfd, ret = 0;
@@ -107,11 +171,19 @@ static int mkreg_ghost(char *path, struct reg_file_info *rfi)
 		return -1;
 	}
 
-	ret = copy_file(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+	if (rfi->remap.chunks) {
+		pr_debug("use chunks\n");
+		ret = copy_by_chunks(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+	} else {
+		pr_debug("use sendfile\n");
+		ret = copy_file(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+	}
+
 	if (ret < 0) {
-		pr_perror("copy_file with sendfile for path %s failed\n", path);
+		pr_perror("copy file content for path %s failed\n", path);
 		unlink(path);
 	}
+
 	close(gfd);
 	close(rfi->remap.content_fd);
 
@@ -282,6 +354,9 @@ int try_clean_remaps()
 	return ret;
 }
 
+/* Tiny files don't need to generate chunks in ghost image. */
+#define GHOST_CHUNKS_THRESH	(3 * 4096)
+
 static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 {
 	char pathbuf[PATH_MAX];
@@ -331,6 +406,9 @@ static int dump_ghost_path(char *path, struct reg_file_info *rfi)
 			return -1;
 		}
 		rfi->remap.content_fd = fd;
+
+		if (rfi->d.stat.st_size >= GHOST_CHUNKS_THRESH)
+			rfi->remap.chunks = true;
 	}
 
 	close(lfd);
@@ -456,8 +534,10 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 		return -1;
 	}
 
-	if (check_ghost_path(link, rfi))
+	if (check_ghost_path(link, rfi)) {
+		pr_err("check_ghost_path failed\n");
 		return -1;
+	}
 
 	rfi->name = xstrdup(&link->name[1]);
 	rfi->has_mode = true;
