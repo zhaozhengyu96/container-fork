@@ -151,8 +151,14 @@ struct done_args {
 typedef enum {
 	FLOCK_LOCK = 1,
 	POSIX_LOCK,
+	LEASE_LOCK,
 	LOCK_TYPE_MAX
 } LOCK_TYPE;
+
+struct file_lease {
+	int type;
+	int uid;
+};
 
 typedef struct {
 	LOCK_TYPE lock_type;
@@ -160,6 +166,7 @@ typedef struct {
 	union {
 		struct flock pl;
 		int flock_cmd;
+		struct file_lease lease;
 	};
 } file_lock_t;
 

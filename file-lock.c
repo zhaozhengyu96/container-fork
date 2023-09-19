@@ -109,39 +109,14 @@ int parse_file_lock_buf(char *buf, struct file_lock *fl, bool is_blocked)
 	return 0;
 }
 
-static int restore_file_lease(struct file_lock *fl)
-{
-	int old_fsuid, ret;
-	struct stat st;
-	int fd = fl->d->rebuild_fd;
-
-	if (fstat(fd, &st)) {
-		pr_perror("Can't get file stat (%i)", fd);
-		return -1;
-	}
-
-	/*
-	 * An unprivileged process may take out a lease only if
-	 * uid of the file matches the fsuid of the process.
-	 */
-	old_fsuid = setfsuid(st.st_uid);
-
-	ret = fcntl(fd, F_SETLEASE, fl->type);
-	if (ret < 0)
-		pr_perror("Can't set lease");
-
-	setfsuid(old_fsuid);
-	return ret;
-}
-
 static int restore_file_lock(struct file_lock *fl)
 {
 	int ret = -1;
 	unsigned int cmd;
 
-	if (fl->flag & (FL_POSIX | FL_FLOCK)) {
-		/* fl_posix and fl_flock type will be addressed in parasite */
-		pr_debug("FILE_LOCK: find flock or posix lock\n");
+	if (fl->flag & (FL_POSIX | FL_FLOCK | FL_LEASE)) {
+		/* fl_posix, fl_flock, lease type will be addressed in parasite */
+		pr_debug("FILE_LOCK: find flock or posix or lease lock\n");
 	} else if (fl->flag & FL_OFD) {
 		struct flock flk = {
 			.l_whence = SEEK_SET, .l_start = fl->start, .l_len = fl->len, .l_pid = 0, .l_type = fl->type
@@ -156,13 +131,6 @@ static int restore_file_lock(struct file_lock *fl)
 			pr_err("Can not set ofd lock!\n");
 			goto err;
 		}
-	} else if (fl->flag & FL_LEASE) {
-		pr_debug("(lease)flag: %d, type: %d, pid: %d, fd: %d, "
-			"start: %8llx, len: %8x \n",
-			fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
-		ret = restore_file_lease(fl);
-		if (ret < 0)
-			goto err;
 	} else {
 		pr_err("Unknown file lock style!\n");
 		goto err;

@@ -716,10 +716,11 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 	struct file_lock *fl;
 	file_lock_t *flt;
 	unsigned int cmd;
+	struct stat st;
 	int j;
 
 	list_for_each_entry(fl, &file_lock_list, list) {
-		if (!(fl->flag & (FL_FLOCK | FL_POSIX)))
+		if (!(fl->flag & (FL_FLOCK | FL_POSIX | FL_LEASE)))
 			continue;
 		if (fl->d->pid_idx != pid_idx)
 			continue;
@@ -729,17 +730,16 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 		flt->fd = fl->fd;
 
 		if (fl->flag & FL_FLOCK) {
-			pr_info("(flock)flag: %d, type: %d, cmd: %d, pid: %d, fd: %d\n", fl->flag, fl->type, cmd,
-				fl->pid, fl->fd);
-
+			pr_debug("(flock)flag: %d, type: %d, cmd: %d, pid: %d, fd: %d\n",
+				 fl->flag, fl->type, cmd, fl->pid, fl->fd);
 
 			flt->lock_type = FLOCK_LOCK;
 			flt->flock_cmd = fl->flock_cmd;
 
 		} else if (fl->flag & FL_POSIX) {
-			pr_info("(posix)flag: %d, type: %d, pid: %d, fd: %d, "
-				"start: %8llx, len: %8x \n",
-				fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len, getpid());
+			pr_debug("(posix)flag: %d, type: %d, pid: %d, fd: %d, "
+				 "start: %8llx, len: %8x \n",
+				 fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len, getpid());
 
 			flt->lock_type = POSIX_LOCK;
 			flt->pl.l_whence = SEEK_SET;
@@ -747,6 +747,17 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 			flt->pl.l_len = fl->len;
 			flt->pl.l_pid = fl->pid;
 			flt->pl.l_type = fl->type;
+		} else if (fl->flag & FL_LEASE) {
+			pr_debug("(lease)flag: %d, type: %d, pid: %d, fd: %d, "
+				 "start: %8llx, len: %8x \n",
+				 fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
+
+			if (fstat(fl->d->rebuild_fd, &st))
+				pr_perror("Can't get file stat (%i)", fl->fd);
+
+			flt->lock_type = LEASE_LOCK;
+			flt->lease.type = fl->type;
+			flt->lease.uid = st.st_uid;
 		}
 
 		args->nr_flocks++;

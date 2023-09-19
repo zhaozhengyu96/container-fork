@@ -427,6 +427,28 @@ static int fix_flock(file_lock_t *flt)
 	return 0;
 }
 
+static int fix_lease(file_lock_t *flt)
+{
+	int old_fsuid, ret;
+	int type = flt->lease.type;
+
+	/*
+	 * An unprivileged process may take out a lease only if
+	 * uid of the file matches the fsuid of the process.
+	 */
+	old_fsuid = sys_setfsuid(flt->lease.uid);
+
+	ret = sys_fcntl(flt->fd, F_SETLEASE, type);
+	if (ret < 0) {
+		pr_err("Can't set lease\n");
+		sys_setfsuid(old_fsuid);
+		return ret;
+	}
+
+	sys_setfsuid(old_fsuid);
+	return ret;
+}
+
 static int file_lock_handle(struct file_lock_args *args)
 {
 	file_lock_t *flt;
@@ -440,6 +462,9 @@ static int file_lock_handle(struct file_lock_args *args)
 				return -1;
 		} else if (flt->lock_type == FLOCK_LOCK) {
 			if (fix_flock(flt))
+				return -1;
+		} else if (flt->lock_type == LEASE_LOCK) {
+			if (fix_lease(flt))
 				return -1;
 		}
 	}
