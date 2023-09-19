@@ -33,6 +33,7 @@ int vflag;
 int tflag;
 int iflag;
 
+pthread_t *tracer_th;
 pthread_t *per_task_th;
 struct thread_arg *th_args;
 int tpid;
@@ -203,7 +204,141 @@ static void usage(char *cmd)
 		"  -c|--checker		sanity check to ensure pstree-fork successfully\n");
 }
 
-static void *init_one_task(void *arg)
+/*
+ * This thread is primarily used to ptrace one template process:
+ *	1. stop the template process and its threads.
+ *	2. inject a parasite engine
+ *	3. resume it
+ */
+#define INIT_TASK	1
+#define RESUME_TASK	2
+static void *tracer_thread(void *arg)
+{
+	struct thread_arg *ta;
+	int tpid, pid_idx;
+
+	ta = arg;
+	tpid = ta->tpid;
+	pid_idx = ta->pid_idx;
+
+	if (stop_one_task(tpid)) {
+		pr_err("stop_one_task failed\n");
+		return ERR_PTR(-1);
+	}
+
+	futex_set_and_wake(&ta->done, 1);
+	futex_wait_until(&ta->work, INIT_TASK);
+
+	if (infect_one_task(tpid, pid_idx)) {
+		pr_err("infect_one_task failed\n");
+		goto err_out;
+	}
+
+	if (init_template_process(ta->src_nspid, pid_idx)) {
+		pr_err("init_template_process failed\n");
+		goto err_out;
+	}
+
+	futex_set_and_wake(&ta->done, 1);
+	futex_wait_until(&ta->work, RESUME_TASK);
+
+	/* If resume failed, kill tmpl process */
+	if (resume_task(ctl_arr[pid_idx])) {
+		pr_err("resume task failed\n");
+		goto err_out;
+	}
+
+	return NULL;
+err_out:
+	ta->rc = -1;
+	futex_set_and_wake(&ta->done, 1);
+	return ERR_PTR(-1);
+}
+
+static inline int __wait_tracers_ret(void)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		futex_wait_while(&th_args[i].done, 0);
+		if (th_args[i].rc)
+			return -1;
+	}
+
+	return 0;
+}
+
+static int start_tracer_threads(int src_nspid)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		th_args[i].tpid = p;
+		th_args[i].pid_idx = i;
+		th_args[i].src_nspid = src_nspid;
+		th_args[i].rc = 0;
+		futex_init(&th_args[i].work);
+		futex_init(&th_args[i].done);
+		if (pthread_create(&tracer_th[i], NULL, &tracer_thread, &th_args[i])) {
+			pr_err("create init_one_task thread failed");
+			return -1;
+		}
+	}
+
+	return __wait_tracers_ret();
+}
+
+/* The real logic is executed in tracer_thread() */
+static int init_template_tasks(void)
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		futex_set(&th_args[i].done, 0);
+		futex_set_and_wake(&th_args[i].work, INIT_TASK);
+	}
+
+	return __wait_tracers_ret();
+}
+
+/* The real logic is executed in tracer_thread() */
+static int resume_template_tasks(void)
+{
+	int p, i;
+	void *status;
+
+	/*
+	 * We cannot resume template tasks in parallel, like:
+	 *	for_each_pid_no_first(p, i) {
+	 *		futex_set_and_wake(&th_args[i].work, RESUME_TASK);
+	 *	}
+	 *	for_each_pid_no_first(p, i) {
+	 *		pthread_join(tracer_th[i], NULL);
+	 *	}
+	 *
+	 * Because we only have one spy process for all the template processes,
+	 * this task is the parent of all tracees. This will mess up logic of
+	 * resume_task() if the template has multiple processes. Because
+	 * compel_stop_on_syscall() calls `wait4(-1, &status, __WALL, NULL)`
+	 * but only want to wait child tracee threads related to `ctl->rpid`.
+	 */
+	for_each_pid_no_first(p, i) {
+		futex_set_and_wake(&th_args[i].work, RESUME_TASK);
+		if (pthread_join(tracer_th[i], &status) || PTR_ERR(status)) {
+			pr_err("execute resume_task of tracer_thread for pid %d failed\n", p);
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
+/*
+ * This thread is executed in parallel with threads collect_sockets_thread()
+ * and dump_fd_thread(), we put these functions together just for performance
+ * reason.
+ */
+static void *dump_misc_thread(void *arg)
 {
 	struct thread_arg *ta;
 	int tpid, pid_idx;
@@ -221,70 +356,7 @@ static void *init_one_task(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	/* Wait until collect_sockets_thread and init_fdtree_thread finish. */
-	futex_wait_while(&ta->do_infect, 0);
-
-	if (stop_one_task(tpid)) {
-		pr_err("stop_one_task failed\n");
-		return ERR_PTR(-1);
-	}
-
-	if (infect_one_task(tpid, pid_idx)) {
-		pr_err("infect_one_task failed\n");
-		return ERR_PTR(-1);
-	}
-
-	if (init_template_process(ta->src_nspid, pid_idx)) {
-		pr_err("init_template_process failed\n");
-		return ERR_PTR(-1);
-	}
-
-	futex_set_and_wake(&ta->stop, 1);
-
-	/*
-	 * Don't exit! otherwise, template process will exit ptrace mode
-	 * and continue to run.
-	 */
-	futex_wait_while(&ta->resume, 0);
-
-	/* If resume failed, kill tmpl process */
-	if (resume_task(ctl_arr[pid_idx])) {
-		pr_err("resume task failed\n");
-		return ERR_PTR(-1);
-	}
-
 	return NULL;
-}
-
-static int resume_template_tasks(void)
-{
-	int p, i;
-	void *status;
-
-	/*
-	 * We cannot resume template tasks in parallel, like:
-	 *	for_each_pid_no_first(p, i) {
-	 *		futex_set_and_wake(&th_args[i].resume, 1);
-	 *	}
-	 *	for_each_pid_no_first(p, i) {
-	 *		pthread_join(per_task_th[i], NULL);
-	 *	}
-	 *
-	 * Because we only have one spy process for all the template processes,
-	 * this task is the parent of all tracees. This will mess up logic of
-	 * resume_task() if the template has multiple processes. Because
-	 * compel_stop_on_syscall() calls `wait4(-1, &status, __WALL, NULL)`
-	 * but only want to wait child tracee threads related to `ctl->rpid`.
-	 */
-	for_each_pid_no_first(p, i) {
-		futex_set_and_wake(&th_args[i].resume, 1);
-		if (pthread_join(per_task_th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute resume_task of init_one_task for pid %d failed\n", p);
-			return -1;
-		}
-	}
-
-	return 0;
 }
 
 static void *dump_fd_thread(void *arg)
@@ -383,6 +455,10 @@ int init_memory(void)
 	if(!fs_array)
 		goto err_fs_array;
 
+	tracer_th = xmalloc(sizeof(*tracer_th) * nr_pids);
+	if (!tracer_th)
+		goto err_tracer_th;
+
 	per_task_th = xmalloc(sizeof(*per_task_th) * nr_pids);
 	if (!per_task_th)
 		goto err_per_task_th;
@@ -402,6 +478,8 @@ err_tsock_ch:
 err_th_args:
 	xfree(per_task_th);
 err_per_task_th:
+	xfree(tracer_th);
+err_tracer_th:
 	xfree(fs_array);
 err_fs_array:
 	xfree(ctl_arr);
@@ -418,13 +496,6 @@ static int init_in_parallel(int src_nspid)
 	futex_t sk_collected;
 	void *status;
 
-	compel_log_init(print_vmsg, get_log_level());
-	if (setup_alarm_handler()) {
-		pr_err("setup_alarm_handler failed.\n");
-		return -1;
-	}
-	alarm(5);
-
 	futex_init(&sk_collected);
 	if (pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected)) {
 		pr_err("create collect_sockets_thread failed");
@@ -434,20 +505,19 @@ static int init_in_parallel(int src_nspid)
 		pr_err("create init_fdtree_thread failed");
 		return -1;
 	}
-
 	for_each_pid_no_first(p, i) {
-		th_args[i].tpid = p;
-		th_args[i].pid_idx = i;
-		th_args[i].src_nspid = src_nspid;
-		futex_init(&th_args[i].do_infect);
-		futex_init(&th_args[i].stop);
-		futex_init(&th_args[i].resume);
-		if (pthread_create(&per_task_th[i], NULL, &init_one_task, &th_args[i])) {
+		if (pthread_create(&per_task_th[i], NULL, &dump_misc_thread, &th_args[i])) {
 			pr_err("create init_one_task thread failed");
 			return -1;
 		}
 	}
 
+	for_each_pid_no_first(p, i) {
+		if (pthread_join(per_task_th[i], &status) || PTR_ERR(status)) {
+			pr_err("execute dump_misc_thread for pid %d failed\n", p);
+			return -1;
+		}
+	}
 	if (pthread_join(socket_th, &status) || PTR_ERR(status)) {
 		pr_err("execute collect_sockets_thread failed\n");
 		return -1;
@@ -457,16 +527,6 @@ static int init_in_parallel(int src_nspid)
 		return -1;
 	}
 
-	for_each_pid_no_first(p, i) {
-		futex_set_and_wake(&th_args[i].do_infect, 1);
-	}
-
-	for_each_pid_no_first(p, i) {
-		futex_wait_while(&th_args[i].stop, 0);
-		pr_debug("thread %d finished\n", i);
-	}
-
-	alarm(0);
 	dump_mappings();
 
 	return 0;
@@ -500,13 +560,37 @@ static int dump_tasks(int tpid)
 
 	if (init_memory()) {
 		pr_err("init memory failed.\n");
-		return -1;
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	compel_log_init(print_vmsg, get_log_level());
+	if (setup_alarm_handler()) {
+		pr_err("setup_alarm_handler failed.\n");
+		exit(-ERR_DUMP_TASKS);
+	}
+	alarm(5);
+
+	if (start_tracer_threads(tpid)) {
+		pr_err("start tracer threads failed.\n");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	if (pstree_changed(tpid)) {
+		pr_err("Template pstree changed during stopping\n");
+		exit(-ERR_DUMP_TASKS);
 	}
 
 	if (init_in_parallel(tpid)) {
 		pr_err("init in parallel failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
+
+	if (init_template_tasks()) {
+		pr_err("init template processes failed.\n");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	alarm(0);
 
 	if (fault_injected(FI_DUMP_TASKS)) {
 		pr_err("fault: pre fork failure!\n");

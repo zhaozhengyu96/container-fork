@@ -58,5 +58,6 @@ extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
 extern void dump_pids(void);
 extern int init_pstree(int pid);
+extern int pstree_changed(int pid);
 
 #endif
