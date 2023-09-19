@@ -205,13 +205,18 @@ static void usage(char *cmd)
 
 static void *init_one_task(void *arg)
 {
-	struct thread_arg *ta = arg;
+	struct thread_arg *ta;
+	int tpid, pid_idx;
 
-	if (collect_mappings(ta->tpid, ta->pid_idx)) {
+	ta = arg;
+	tpid = ta->tpid;
+	pid_idx = ta->pid_idx;
+
+	if (collect_mappings(tpid, pid_idx)) {
 		pr_err("collect_mappings failed\n");
 		return ERR_PTR(-1);
 	}
-	if (dump_task_fs(ta->tpid, ta->pid_idx)) {
+	if (dump_task_fs(tpid, pid_idx)) {
 		pr_err("dump_task_fs failed\n");
 		return ERR_PTR(-1);
 	}
@@ -219,12 +224,17 @@ static void *init_one_task(void *arg)
 	/* Wait until collect_sockets_thread and init_fdtree_thread finish. */
 	futex_wait_while(&ta->do_infect, 0);
 
-	if (infect_one_task(ta->tpid, ta->pid_idx)) {
+	if (stop_one_task(tpid)) {
+		pr_err("stop_one_task failed\n");
+		return ERR_PTR(-1);
+	}
+
+	if (infect_one_task(tpid, pid_idx)) {
 		pr_err("infect_one_task failed\n");
 		return ERR_PTR(-1);
 	}
 
-	if (init_template_process(ta->src_nspid, ta->pid_idx)) {
+	if (init_template_process(ta->src_nspid, pid_idx)) {
 		pr_err("init_template_process failed\n");
 		return ERR_PTR(-1);
 	}
@@ -238,7 +248,7 @@ static void *init_one_task(void *arg)
 	futex_wait_while(&ta->resume, 0);
 
 	/* If resume failed, kill tmpl process */
-	if (resume_task(ctl_arr[ta->pid_idx])) {
+	if (resume_task(ctl_arr[pid_idx])) {
 		pr_err("resume task failed\n");
 		return ERR_PTR(-1);
 	}

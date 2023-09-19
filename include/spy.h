@@ -33,6 +33,7 @@ extern int init_template_process(int src_nspid, int pid_idx);
 extern void close_tsock_channel(void);
 extern int fork_children(int dst_nspid);
 extern int setup_alarm_handler(void);
+extern int stop_one_task(int tpid);
 extern int infect_one_task(int tpid, int pid_idx);
 extern int resume_task(struct parasite_ctl *ctl);
 extern int isolate_tasks(int tpid, int dst_ppid);

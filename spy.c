@@ -87,20 +87,8 @@ struct parasite_ctl **ctl_arr;
 
 static struct parasite_ctl *do_infection(int tpid)
 {
-	int state;
 	struct parasite_ctl *ctl;
 	struct infect_ctx *ictx;
-
-	/*
-	 * wait4() may hang for some reason. Enable timer and fire SIGALRM
-	 * if timeout reached. SIGALRM handler will do  the necessary
-	 * cleanups and terminate current process.
-	 */
-	state = compel_stop_task(tpid);
-	if (state < 0) {
-		pr_err("Can't stop task %d\n", tpid);
-		return NULL;
-	}
 
 	ctl = compel_prepare(tpid);
 	if (!ctl) {
@@ -513,12 +501,13 @@ int setup_alarm_handler(void)
 	return 0;
 }
 
-int infect_one_task(int tpid, int pid_idx)
+int stop_one_task(int tpid)
 {
 	struct pid_info *pi;
-	int t;
 	int status;
+	int state;
 	int ret;
+	int t;
 
 	for_each_thread(pi, tpid, t) {
 		if (t == tpid)
@@ -540,6 +529,22 @@ int infect_one_task(int tpid, int pid_idx)
 		}
 	}
 
+	/*
+	 * wait4() may hang for some reason. Enable timer and fire SIGALRM
+	 * if timeout reached. SIGALRM handler will do  the necessary
+	 * cleanups and terminate current process.
+	 */
+	state = compel_stop_task(tpid);
+	if (state < 0) {
+		pr_err("Can't stop task %d\n", tpid);
+		return -1;
+	}
+
+	return 0;
+}
+
+int infect_one_task(int tpid, int pid_idx)
+{
 	ctl_arr[pid_idx] = do_infection(tpid);
 	if (!ctl_arr[pid_idx]) {
 		pr_err("Can't prepare parasite_ctl for pid_idx:%d\n", pid_idx);
