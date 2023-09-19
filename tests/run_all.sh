@@ -43,16 +43,12 @@ test_one() {
 	./run.sh -s $case > $log 2>&1
 
 	for i in `seq $retry`; do
+		sleep 0.1;
+
 		grep TEST_UNSUPPORTED $log > /dev/null 2>&1
 		if [ $? -eq 0 ]; then
 			state=UNSUPPORTED
 			break;
-		fi
-
-		grep TEST_PASS $log > /dev/null 2>&1
-		if [ $? -eq 0 ]; then
-			state=PASS
-			break
 		fi
 
 		grep -e TEST_FAIL -e TEST_ERROR $log > /dev/null 2>&1
@@ -61,7 +57,11 @@ test_one() {
 			break;
 		fi
 
-		sleep 0.1;
+		grep TEST_PASS $log > /dev/null 2>&1
+		if [ $? -eq 0 ]; then
+			state=PASS
+			break
+		fi
 	done
 
 	printf "%-40s %s\n" $case $state | tee -a $result
