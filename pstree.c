@@ -337,6 +337,26 @@ int pstree_changed(int pid)
 }
 
 /*
+ * The vpid means the pid in container. For now, process number
+ * in container is very small ( < 10), it's fine to traverse hash
+ * table.
+ */
+int get_host_pid(int vpid, struct pstree_ctx *ctx)
+{
+	int i;
+	struct pid_info *p;
+
+	for (i = 0; i < PID_HASH_SIZE; i++) {
+		hlist_for_each_entry(p, &ctx->hash[i], hash) {
+			if (p->vpid == vpid)
+				return p->pid;
+		}
+	}
+
+	return -1;
+}
+
+/*
  * everyone should call me before using other pstree functions.
  */
 int init_pstree(int pid)
