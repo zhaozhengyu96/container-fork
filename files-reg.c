@@ -282,7 +282,7 @@ static inline void ghost_path(char *path, int plen, struct reg_file_info *rfi)
 
 static int open_remap_ghost(struct reg_file_info *rfi)
 {
-	pr_debug("in open_remap_ghost\n");
+	pr_debug("in open_remap_ghost %s\n", rfi->path);
 	if (rfi->remap.rpath[0])
 		return 0;
 
@@ -516,7 +516,7 @@ int dump_one_reg_file(int lfd, struct fd_desc *d)
 	char dot[] = ".";
 
 	rfi = container_of(d, struct reg_file_info, d);
-	rfi->remap.rpath = (char *)xmalloc(PATH_MAX);
+	rfi->remap.rpath = (char *)xzalloc(PATH_MAX);
 	if (!d->link) {
 		if (dump_fdlink(d))
 			return -1;
