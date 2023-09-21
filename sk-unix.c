@@ -481,6 +481,12 @@ err_revert_and_exit:
 static int restore_file_perms(struct unix_sk_info *ui)
 {
 	char fname[PATH_MAX];
+	bool has_perms = ui->usk->namelen && *ui->usk->name;
+
+	if (!has_perms) {
+		pr_debug("doesn't have perms\n");
+		return 0;
+	}
 
 	if (ui->usk->namelen >= sizeof(fname)) {
 		pr_err("The file name is too long\n");
