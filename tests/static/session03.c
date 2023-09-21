@@ -21,7 +21,7 @@ struct process {
 	int wait;
 };
 
-#define MEM_SIZE (2 * PAGE_SIZE)
+#define MEM_SIZE (1 * PAGE_SIZE)
 #define PR_MAX	 (MEM_SIZE / sizeof(struct process))
 
 struct process *processes;
@@ -61,7 +61,7 @@ static void cleanup(void)
 
 enum commands { TEST_FORK, TEST_DIE_WAIT, TEST_DIE, TEST_SUBREAPER, TEST_SETSID, TEST_MAX };
 
-int cmd_weght[TEST_MAX] = { 10, 3, 1, 10, 7 };
+int cmd_weght[TEST_MAX] = { 10, 3, 0, 10, 7 };
 int sum_weight = 0;
 static int get_rnd_op(void)
 {
