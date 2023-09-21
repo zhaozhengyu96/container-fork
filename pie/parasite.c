@@ -30,6 +30,10 @@
 #define PR_GET_POST_FORK_CB		1004
 /* Drop child task's caps during clone */
 #define PR_CLONE_DROPCAPS		1005
+/* Set session ID */
+#define PR_SET_SID			1006
+/* Set process group ID */
+#define PR_SET_PGID			1007
 
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
@@ -116,6 +120,10 @@ siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
 int injected_fd[MAX_INJECTED_FDS] = { 0 };
 int injected_fd_nr = 0;
 
+/* original sid & pgid */
+int pgid = -1;
+int sid = -1;
+
 /* fault injection test */
 static enum faults fi_strategy;
 bool fault_injected(enum faults f)
@@ -196,6 +204,18 @@ static int init_handle(struct init_args *args)
 		return tpid_ns;
 	}
 
+	sid = sys_getsid(0);
+	if (sid < 0) {
+		pr_err("Fail to get session id\n");
+		return -1;
+	}
+
+	pgid = sys_getpgid(0);
+	if (pgid < 0) {
+		pr_err("Fail to get pgid\n");
+		return -1;
+	}
+
 	if (sys_get_robust_list(tpid, &futex_head, &futex_len)) {
 		pr_err("Fail to get robust_list\n");
 		return -1;
@@ -247,6 +267,8 @@ static int restore_signals(void)
 
 static int inherit_misc_state(void)
 {
+	int ret;
+
 	if (sys_set_robust_list(futex_head, futex_len)) {
 		pr_err("Fail to set robust_list\n");
 		return -1;
@@ -264,6 +286,11 @@ static int inherit_misc_state(void)
 
 	if (restore_signals()) {
 		pr_err("Fail to restore signals\n");
+		return -1;
+	}
+
+	if ((ret = sys_prctl(PR_SET_SID, sid, 0, 0, 0)) < 0) {
+		pr_err("Fail to restore session id, ret = %d\n", ret);
 		return -1;
 	}
 
@@ -890,7 +917,6 @@ static int attach_handle(struct attach_args *args)
 		return -1;
 	}
 
-
 	if (update_fs()) {
 		pr_err("update task fs failed\n");
 		return -1;
@@ -912,6 +938,17 @@ static int reparent_handle(struct reparent_args *args)
 	if (ret) {
 		pr_err("reparent to pid %d failed\n", args->dst_ppid);
 		return ret;
+	}
+
+	/*
+	 * All sids should be restored before pgid, they are separated by
+	 * CMD_REPARENT.
+	 */
+	if (sid != pgid) {
+		if ((ret = sys_prctl(PR_SET_PGID, pgid, 0, 0, 0)) < 0) {
+			pr_err("restore pgid failed, ret =%d\n", ret);
+			return ret;
+		}
 	}
 
 	return 0;
