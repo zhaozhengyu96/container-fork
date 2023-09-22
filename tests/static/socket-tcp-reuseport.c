@@ -52,6 +52,18 @@ int write_data(int fd, const unsigned char *buf, int size)
 	return 0;
 }
 
+static int tcp_accept_srv(int sock)
+{
+	struct sockaddr_in maddr;
+	int sock2;
+	socklen_t addrlen;
+
+	addrlen = sizeof(maddr);
+	sock2 = accept(sock, (struct sockaddr *)&maddr, &addrlen);
+
+	return sock2;
+}
+
 int main(int argc, char **argv)
 {
 	struct zdtm_tcp_opts opts = { .reuseaddr = false, .reuseport = true, .flags = SOCK_NONBLOCK };
@@ -89,9 +101,9 @@ int main(int argc, char **argv)
 	/*
 	 * parent is server of TCP connection
 	 */
-	fd = tcp_accept_server(fd_s);
+	fd = tcp_accept_srv(fd_s);
 	if (fd < 0)
-		fd = tcp_accept_server(fd_s2);
+		fd = tcp_accept_srv(fd_s2);
 	if (fd < 0) {
 		pr_err("can't accept client connection\n");
 		return 1;
@@ -149,9 +161,9 @@ int main(int argc, char **argv)
 		/*
 		 * parent is server of TCP connection
 		 */
-		fd = tcp_accept_server(fd_s2);
+		fd = tcp_accept_srv(fd_s2);
 		if (fd < 0) {
-			fd = tcp_accept_server(fd_s);
+			fd = tcp_accept_srv(fd_s);
 			close(fd_s);
 		} else {
 			close(fd_s2);
