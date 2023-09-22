@@ -114,6 +114,26 @@ int compel_stop_task(int pid)
 	return ret;
 }
 
+/*
+ * This function can only be used to take over a running parasite daemon in
+ * the child process (forked from an injected template). We re-ptrace this
+ * child and then we can do most of the compel_xxx operations.
+ */
+int compel_take_over_task(struct parasite_ctl *ctl, int pid)
+{
+	int ret;
+
+	ret = ptrace(PTRACE_SEIZE, pid, NULL, 0);
+	if (ret < 0) {
+		pr_warn("Unable to interrupt task: %d (%s)\n", pid, strerror(errno));
+		return ret;
+	}
+
+	ctl->rpid = pid;
+
+	return 0;
+}
+
 int compel_interrupt_task(int pid)
 {
 	int ret;

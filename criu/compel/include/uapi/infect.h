@@ -31,6 +31,7 @@ extern int __must_check compel_wait_task(int pid, int ppid,
 
 extern int __must_check compel_stop_task(int pid);
 extern int compel_resume_task(pid_t pid, int orig_state, int state);
+extern int __must_check compel_take_over_task(struct parasite_ctl *ctl, int rpid);
 
 struct parasite_ctl;
 struct parasite_thread_ctl;

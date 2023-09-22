@@ -958,3 +958,27 @@ int post_fork(int dst_ppid)
 
 	return 0;
 }
+
+/* This function will modify ctl_arr, so its caller must be worker process!! */
+int resume_one_child(int pid, int pid_idx)
+{
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	int state = COMPEL_TASK_ALIVE;
+
+	if (compel_take_over_task(ctl, pid)) {
+		pr_err("Can't take over child %d\n", pid);
+		return -1;
+	}
+
+	if (compel_cure_remote(ctl)) {
+		pr_err("Can't cure child %d\n", pid);
+		return -1;
+	}
+
+	if (compel_resume_task(pid, state, state)) {
+		pr_err("Can't unseize child task %d\n", pid);
+		return -1;
+	}
+
+	return 0;
+}
