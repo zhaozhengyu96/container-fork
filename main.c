@@ -42,6 +42,7 @@ int sk;
 struct exit_info exit_info;
 bool checker = false;
 int nr_chk_err = 0;
+int *child_vpids;
 
 void exit_handler(int status, void *arg)
 {
@@ -333,6 +334,46 @@ static int resume_template_tasks(void)
 	return 0;
 }
 
+static int resume_child_tasks(int dst_ppid)
+{
+	int pid, i;
+	struct pstree_ctx dst_ctx = {
+		.flags = DUMP_CRED,
+		.nr_pids = 0,
+	};
+
+	init_pid_hash(&dst_ctx);
+	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
+		pr_err("init_pstree for dst container failed.\n");
+		return -1;
+	}
+
+	if (dst_ctx.nr_pids != tmpl_ctx.nr_pids) {
+		pr_err("Number of processes mismatch!\n");
+		return -1;
+	}
+
+	/*
+	 * We cannot resume child tasks in muti-threads, see comments in
+	 * resume_template_tasks() for details.
+	 */
+	for (i = 1; i < dst_ctx.nr_pids; i++) {
+		pid = get_host_pid(child_vpids[i], &dst_ctx);
+
+		if (resume_one_child(pid, i)) {
+			pr_info("Can't resume child pid %d vpid=%d\n",
+				pid, child_vpids[i]);
+			return -1;
+		}
+	}
+
+	/*
+	 * Leave the job of cleaning up pstree_ctx to the exiting of worker
+	 * process.
+	 */
+	return 0;
+}
+
 /*
  * This thread is executed in parallel with threads collect_sockets_thread()
  * and dump_fd_thread(), we put these functions together just for performance
@@ -471,8 +512,14 @@ int init_memory(void)
 	if (!tsock_ch)
 		goto err_tsock_ch;
 
+	child_vpids = xmalloc(nr_pids * sizeof(int));
+	if (!child_vpids)
+		goto err_child_vpids;
+
 	return 0;
 
+err_child_vpids:
+	xfree(tsock_ch);
 err_tsock_ch:
 	xfree(th_args);
 err_th_args:
@@ -812,7 +859,7 @@ int main (int argc, char **argv)
 		 * Parasite args area is still shared yet, execute CMD_FORK
 		 * in serial
 		 */
-		fork_children(dst_ppid);
+		fork_children(dst_ppid, child_vpids);
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
@@ -825,6 +872,11 @@ int main (int argc, char **argv)
 
 			if (post_fork(dst_ppid)) {
 				pr_err("post_fork failed.\n");
+				exit(-ERR_WORKER);
+			}
+
+			if (resume_child_tasks(dst_ppid)) {
+				pr_err("resume child tasks failed.\n");
 				exit(-ERR_WORKER);
 			}
 

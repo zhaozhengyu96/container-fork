@@ -351,7 +351,7 @@ void close_tsock_channel(void)
 	}
 }
 
-int fork_children(int dst_nspid)
+int fork_children(int dst_nspid, int *child_vpids)
 {
 	int p, i;
 	struct timeval timestamp[2];
@@ -362,7 +362,9 @@ int fork_children(int dst_nspid)
 	for_each_pid_no_first(p, i) {
 		if (prepare_tsock_channel(dst_nspid, i))
 			exit(-ERR_FORK_CHILD);
-		if (fork_one_process(dst_nspid, i) <= 0)
+
+		child_vpids[i] = fork_one_process(dst_nspid, i);
+		if (child_vpids[i] <= 0)
 			exit(-ERR_FORK_CHILD);
 	}
 

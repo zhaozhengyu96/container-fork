@@ -54,10 +54,20 @@ extern struct pstree_ctx tmpl_ctx;
 #define for_each_pid_no_first(p, i) 	\
 	for (i = 1; i < tmpl_ctx.nr_pids && (p = tmpl_ctx.pid_array[i]); i++)
 
+static inline void init_pid_hash(struct pstree_ctx *ctx)
+{
+	int i;
+
+	for (i = 0; i < PID_HASH_SIZE; i++)
+		INIT_HLIST_HEAD(&ctx->hash[i]);
+}
+
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
 extern void dump_pids(void);
 extern int init_pstree(int pid);
+extern int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx);
+extern int get_host_pid(int vpid, struct pstree_ctx *ctx);
 extern int pstree_changed(int pid);
 
 #endif

@@ -20,14 +20,6 @@ struct pstree_ctx tmpl_ctx = {
 	.nr_tids = 0,
 };
 
-static inline void init_pid_hash(struct pstree_ctx *ctx)
-{
-	int i;
-
-	for (i = 0; i < PID_HASH_SIZE; i++)
-		INIT_HLIST_HEAD(&ctx->hash[i]);
-}
-
 int get_ppid(int pid)
 {
 	struct pid_info *p;
@@ -213,7 +205,7 @@ static int parse_virt_cred(int pid, struct pid_info *p)
 	return 0;
 }
 
-static int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx)
+int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx)
 {
 	struct pid_info *p;
 	int i;
