@@ -69,8 +69,6 @@ int sanity_check(int tpid)
 		return -1;
 	}
 
-	/* TODO: stop task (but don't infect task) */
-
 	if (init_tpid_data(tpid)) {
 		pr_err("init_tpid_data failed.\n");
 		return -1;
@@ -78,6 +76,17 @@ int sanity_check(int tpid)
 
 	if (init_pstree(tpid)) {
 		pr_err("init_pstree failed.\n");
+		return -1;
+	}
+
+	/* stop task (but don't infect task) */
+	for_each_pid_no_first(p, i) {
+		if (stop_one_task(p))
+			return -1;
+	}
+
+	if (pstree_changed(tpid)) {
+		pr_err("template pstree changed during stopping\n");
 		return -1;
 	}
 
@@ -108,12 +117,12 @@ int sanity_check(int tpid)
 			nr_chk_err++;
 	}
 
+	/* check clone flags */
 	for_each_pid_no_first(p, i) {
 		if (dump_task_kobj_ids(p))
 			return -1;
 	}
 
-	/* TODO: check clone flags */
 	/* TODO: check vma flags */
 	return 0;
 }
