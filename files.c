@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <ftw.h>
 #include <poll.h>
+#include <compel/infect-rpc.h>
+#include <compel/infect-util.h>
 
 #include "syscall.h"
 #include "pstree.h"
@@ -29,6 +31,8 @@
 #include "sockets.h"
 #include "compel/cmd.h"
 #include "file-lock.h"
+#include "pie/parasite.h"
+
 
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);
@@ -349,10 +353,78 @@ static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 	return 0;
 }
 
+static int fill_fds_fown(struct fd_desc *d)
+{
+	int ret, lfd;
+	struct f_owner_ex owner_ex;
+	uint32_t v[2];
+	struct fown *fown = &d->fown;
+
+	lfd = open_as_lfd(d->pid, d->fd);
+	if (lfd < 0) {
+		pr_perror("open_as_lfd failed pid = %d, fd = %d",
+			  d->pid, d->fd);
+		return -1;
+	}
+
+	ret = fcntl(lfd, F_GETFL, 0);
+	if (ret < 0) {
+		pr_err("fcntl(%d, F_GETFL) -> %d\n", lfd, ret);
+		goto out;
+	}
+
+	/*
+	 * For O_PATH opened files there is no owner at all.
+	 */
+	if (ret & O_PATH) {
+		ret = 0;
+		goto out;
+	}
+
+	ret = fcntl(lfd, F_GETSIG, 0);
+	if (ret < 0) {
+		pr_perror("Can't get owner signum on %d", lfd);
+		goto out;
+	}
+	fown->signum = ret;
+
+	ret = fcntl(lfd, F_GETOWN_EX, (long)&owner_ex);
+	if (ret < 0) {
+		pr_err("fcntl(%d, F_GETOWN_EX) -> %d\n", lfd, ret);
+		goto out;
+	}
+
+	/*
+	 * Simple case -- nothing is changed.
+	 */
+	if (!owner_ex.pid) {
+		ret = 0;
+		goto out;
+	}
+
+	ret = fcntl(lfd, F_GETOWNER_UIDS, (long)&v);
+	if (ret < 0) {
+		pr_err("fcntl(%d, F_GETOWNER_UIDS) -> %d\n", lfd, ret);
+		goto out;
+	}
+	fown->uid = v[0];
+	fown->euid = v[1];
+	fown->pid_type = owner_ex.type;
+	fown->pid = owner_ex.pid;
+out:
+	close(lfd);
+	return ret;
+}
+
 int dump_fd_desc(struct fd_desc *d)
 {
 	if (parse_fdinfo(d->pid, d->fd, d)) {
 		pr_err("Get pid=%d fd=%d fdinfo failed\n", d->pid, d->fd);
+		return -1;
+	}
+
+	if (fill_fds_fown(d)) {
+		pr_err("fill_fds_fown pid=%d fd=%d failed\n", d->pid, d->fd);
 		return -1;
 	}
 
@@ -609,6 +681,60 @@ int set_fd_flags(int fd, int flags)
 err:
 	pr_perror("fcntl call on fd %d (flags %x) failed", fd, flags);
 	return -1;
+}
+
+static struct fown *fown_item(struct fown *pitem, struct fown *fown)
+{
+	int vpid = 0;
+
+	if (fown->pid) {
+		vpid = get_vpid(fown->pid);
+		if (vpid < 0)
+			return NULL;
+	}
+	memcpy(pitem, fown, sizeof(struct fown));
+	pitem->pid = vpid;
+
+	return pitem;
+}
+
+int rebuild_fown(int pid, int idx)
+{
+	struct fd_desc *d;
+	struct fown_args *args;
+	struct fown *pown;
+	int nr_fds = 0;
+
+	args = compel_parasite_args(ctl_arr[idx], *args);
+	for_each_fd_desc(d) {
+		if (idx != d->pid_idx)
+			continue;
+		if (d->fd_type == FD_TYPES__UND)
+			continue;
+		pown = &args->fown[nr_fds];
+		d->fown.fd = d->fd;
+		pown = fown_item(pown, &d->fown);
+		if (!pown) {
+			pr_err("fown_item failed");
+			return -1;
+		}
+
+		pr_debug("task: %d nr_fd = %d, fd = %d, uid = %d, euid = %d, vpid = %d, "
+			 "pid_type = %d, signum = %d\n", pid, nr_fds, pown->fd, pown->uid,
+			 pown->euid, pown->pid, pown->pid_type, pown->signum);
+
+		nr_fds++;
+	}
+
+	if (nr_fds) {
+		args->nr = nr_fds;
+		if (compel_rpc_call_sync(PARASITE_CMD_FOWN, ctl_arr[idx])) {
+			pr_err("Can't run parasite command %d\n", PARASITE_CMD_FOWN);
+			return -1;
+		}
+	}
+
+	return 0;
 }
 
 static int get_socket_type(int pid, int fd)

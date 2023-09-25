@@ -841,6 +841,11 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
+	if (rebuild_fown(p, i)) {
+		pr_err("rebuild_fown failed\n");
+		return ERR_PTR(-1);
+	}
+
 	if (epoll_restore_tfd(i)) {
 		pr_err("epoll restore tfd failed\n");
 		return ERR_PTR(-1);

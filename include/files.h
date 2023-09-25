@@ -114,6 +114,7 @@ struct fd_desc {
 	int fd;			/* origin fd */
 	off_t pos;
 	unsigned int flags;	/* file flags */
+	struct fown fown;	/* file owner */
 	int eventfd_count;
 	struct stat stat;
 	struct fd_link *link;	/* file path */
@@ -307,6 +308,8 @@ extern int make_parent_dirs_if_need(int mntns_root, char *path);
 extern void rm_parent_dirs(int mntns_root, char *path, int count);
 extern int fd_has_data(int lfd);
 extern int get_pidns_fd(pid_t pid);
+extern int get_vpid(int pid_on_host);
+extern int rebuild_fown(int pid, int idx);
 
 static inline int is_anon_link_type(char *link, char *type)
 {

@@ -475,6 +475,54 @@ static int pidfd_handle(struct pidfd_args *args)
 	return 0;
 }
 
+static int restore_fds_fown(struct fown *fown)
+{
+	struct f_owner_ex owner;
+	int uids[3];
+
+	if (fown->signum) {
+		if (sys_fcntl(fown->fd, F_SETSIG, fown->signum)) {
+			pr_err("Can't set signum");
+			return -1;
+		}
+	}
+
+	/* May be untouched */
+	if (!fown->pid)
+		return 0;
+
+	if (sys_getresuid(&uids[0], &uids[1], &uids[2])) {
+		pr_err("Can't get current UIDs");
+		return -1;
+	}
+	if (sys_setresuid(fown->uid, fown->euid, uids[2])) {
+		pr_err("Can't set UIDs");
+		return -1;
+	}
+	owner.type = fown->pid_type;
+	owner.pid = fown->pid;
+	if (sys_fcntl(fown->fd, F_SETOWN_EX, (long)&owner)) {
+		pr_err("Can't setup %d file owner pid", fown->fd);
+		return -1;
+	}
+	if (sys_setresuid(uids[0], uids[1], uids[2])) {
+		pr_err("Can't revert UIDs back");
+		return -1;
+	}
+
+	return 0;
+}
+
+static int fown_handle(struct fown_args *args)
+{
+	int i;
+
+	for (i = 0; i < args->nr; i++)
+		restore_fds_fown(&args->fown[i]);
+
+	return 0;
+}
+
 static int restore_mapping(vma_entry_t *vma_entry)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
@@ -1002,6 +1050,9 @@ int parasite_daemon_cmd(int cmd, void *args)
 			break;
 		case PARASITE_CMD_PIDFD:
 			ret = pidfd_handle(args);
+			break;
+		case PARASITE_CMD_FOWN:
+			ret = fown_handle(args);
 			break;
 		case PARASITE_CMD_REPARENT:
 			ret = reparent_handle(args);

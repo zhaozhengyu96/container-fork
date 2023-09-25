@@ -42,7 +42,7 @@ const struct fd_ops pid_fd_ops = {
 	.open = pidfd_open,
 };
 
-static int get_vpid(int pid_on_host)
+int get_vpid(int pid_on_host)
 {
 	struct pid_info *p;
 
