@@ -29,6 +29,8 @@ struct params {
 	int pipe_sig[2];
 } * shared;
 
+uid_t o_largefile;
+
 static void signal_handler_io(int status)
 {
 	shared->sigio++;
@@ -45,6 +47,14 @@ static void fill_pipe_params(struct params *p, int *pipes)
 	p->pipe_pid[0] = fcntl(pipes[0], F_GETOWN);
 	p->pipe_pid[1] = fcntl(pipes[1], F_GETOWN);
 
+	/*
+	 * man fcntl:
+	 * The pid field is a positive integer representing a thread ID,
+	 * process  ID, or process group ID.  See F_SETOWN_EX for more details.
+	 */
+	if (!p->pipe_pid[1] || !p->pipe_pid[0])
+		test_msg("TEST_WARN: Get owner.pid = 0, maybe not in the pid namespace\n");
+
 	p->pipe_sig[0] = fcntl(pipes[0], F_GETSIG);
 	p->pipe_sig[1] = fcntl(pipes[1], F_GETSIG);
 }
@@ -54,7 +64,8 @@ static int cmp_pipe_params(struct params *p1, struct params *p2)
 	int i;
 
 	for (i = 0; i < 2; i++) {
-		if (p1->pipe_flags[i] != p2->pipe_flags[i]) {
+		/* O_LARGEFILE maybe set by open() */
+		if ((p1->pipe_flags[i] & ~o_largefile) != (p2->pipe_flags[i] & ~o_largefile)) {
 			fail("pipe flags failed [%d] expected %08o got %08o", i, p1->pipe_flags[i], p2->pipe_flags[i]);
 			return -1;
 		}
@@ -80,6 +91,13 @@ int main(int argc, char *argv[])
 	pid_t pid;
 
 	test_init(argc, argv);
+
+	/* Get current system's O_LARGEFILE */
+	int fd = open(".", O_RDONLY);
+	int ret = fcntl(fd, F_GETFL, 0);
+	o_largefile = ret & ~O_RDONLY;
+	test_msg("o_largefile = %08o\n", o_largefile);
+	close(fd);
 
 	shared = (void *)mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if ((void *)shared == MAP_FAILED) {
