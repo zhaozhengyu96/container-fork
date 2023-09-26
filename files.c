@@ -18,6 +18,7 @@
 #include <poll.h>
 #include <compel/infect-rpc.h>
 #include <compel/infect-util.h>
+#include <compel/infect.h>
 
 #include "syscall.h"
 #include "pstree.h"
@@ -31,8 +32,6 @@
 #include "sockets.h"
 #include "compel/cmd.h"
 #include "file-lock.h"
-#include "pie/parasite.h"
-
 
 struct hlist_head fd_desc_hash[FD_HASH_SIZE];
 struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);

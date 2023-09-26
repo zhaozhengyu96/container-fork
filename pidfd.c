@@ -7,10 +7,10 @@
 #include <compel/cmd.h>
 #include <compel/infect-rpc.h>
 #include <compel/infect-util.h>
+#include <compel/infect.h>
 
 #include "files.h"
 #include "pstree.h"
-#include "pie/parasite.h"
 #include "pr.h"
 #include "spy.h"
 
