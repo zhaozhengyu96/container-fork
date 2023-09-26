@@ -282,7 +282,7 @@ static int dump_tcp_uncon_shutdown(int lfd, struct inet_sk_desc *sk)
 	return 0;
 }
 
-static struct inet_sk_desc *gen_uncon_sk(int lfd, const struct fd_desc *d, int proto, int type)
+static struct inet_sk_desc *gen_other_sk(int lfd, const struct fd_desc *d, int proto, int type)
 {
 	struct inet_sk_desc *sk;
 	union libsoccr_addr address;
@@ -346,18 +346,12 @@ static struct inet_sk_desc *gen_uncon_sk(int lfd, const struct fd_desc *d, int p
 			goto err;
 		}
 
-		if (info.tcpi_state != TCP_CLOSE) {
-			pr_err("Socket state %d obtained but expected %d\n", info.tcpi_state, TCP_CLOSE);
-			goto err;
-		}
-
 		sk->wqlen = info.tcpi_backoff;
+		sk->state = info.tcpi_state;
 
-		if (dump_tcp_uncon_shutdown(lfd, sk))
+		if (sk->state == TCP_CLOSE && dump_tcp_uncon_shutdown(lfd, sk))
 			goto err;
 	}
-
-	sk->state = TCP_CLOSE;
 
 	sk_collect_one(sk->sd.ino, sk->sd.family, &sk->sd, NULL);
 
@@ -426,8 +420,8 @@ static int dump_one_inet_fd(int lfd, struct fd_desc *d)
 	if (IS_ERR(sk))
 		goto err;
 	if (!sk) {
-		/* sock_diag can't collect unconnected (not listened yet) tcp sockets */
-		sk = gen_uncon_sk(lfd, d, proto, type);
+		/* Only listening sockets are collected by sock_diag */
+		sk = gen_other_sk(lfd, d, proto, type);
 		if (!sk)
 			goto err;
 	}

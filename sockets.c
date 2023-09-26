@@ -419,10 +419,15 @@ int collect_sockets(void)
 	req.r.i.sdiag_family = AF_INET;
 	req.r.i.sdiag_protocol = IPPROTO_TCP;
 	req.r.i.idiag_ext = 0;
-	/* Only listening and established sockets supported yet */
-	req.r.i.idiag_states = (1 << TCP_LISTEN) | (1 << TCP_ESTABLISHED) | (1 << TCP_FIN_WAIT1) |
-			       (1 << TCP_FIN_WAIT2) | (1 << TCP_CLOSE_WAIT) | (1 << TCP_LAST_ACK) | (1 << TCP_CLOSING) |
-			       (1 << TCP_SYN_SENT);
+	/*
+	 * Only listening and established sockets supported by tcp_diag yet. However,
+	 * dumping established sockets takes much longer time (~1.7 ms). More details
+	 * please refer kernel code inet_diag_dump_icsk() and tcp_hashinfo->ehash_mask.
+	 * We only collect listening sockets here, and other sockets will be collected
+	 * at sk-inet dump callback. As a result, it's more easier to implement parallel
+	 * optimization
+	 */
+	req.r.i.idiag_states = (1 << TCP_LISTEN);
 	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
 	if (tmp)
 		err = tmp;
@@ -440,10 +445,8 @@ int collect_sockets(void)
 	req.r.i.sdiag_family = AF_INET6;
 	req.r.i.sdiag_protocol = IPPROTO_TCP;
 	req.r.i.idiag_ext = 0;
-	/* Only listening sockets supported yet */
-	req.r.i.idiag_states = (1 << TCP_LISTEN) | (1 << TCP_ESTABLISHED) | (1 << TCP_FIN_WAIT1) |
-			       (1 << TCP_FIN_WAIT2) | (1 << TCP_CLOSE_WAIT) | (1 << TCP_LAST_ACK) | (1 << TCP_CLOSING) |
-			       (1 << TCP_SYN_SENT);
+	/* Just like IPv4, only collect listening sockets */
+	req.r.i.idiag_states = (1 << TCP_LISTEN);
 	tmp = do_collect_req(nl, &req, sizeof(req), inet_receive_one, collect_err, NULL, &req.r.i);
 	if (tmp)
 		err = tmp;
