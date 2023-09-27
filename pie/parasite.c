@@ -96,6 +96,7 @@ struct linux_dirent {
 };
 
 static int get_threads(int pid);
+static int restore_fds_fown(struct fown *fown);
 
 /*
  * Global data
@@ -467,6 +468,8 @@ static int break_lease(file_lock_t *flt)
 static int fix_lease(file_lock_t *flt)
 {
 	int old_fsuid, ret;
+	struct fown fown;
+	uid_t task_uids[3];
 	int type = flt->lease.type;
 
 	if (type & LEASE_BREAKING)
@@ -488,6 +491,24 @@ static int fix_lease(file_lock_t *flt)
 	sys_setfsuid(old_fsuid);
 
 	if (flt->lease.type & LEASE_BREAKING) {
+		if (sys_getresuid((int *)&task_uids[0], (int *)&task_uids[1], (int *)&task_uids[2])) {
+			pr_err("Can't get current UIDs");
+			return -1;
+		}
+
+		/* Don't worry. This will be fixed in rebuild_fown(). */
+		fown.uid = task_uids[0] + 1;
+		fown.euid = task_uids[1] + 1;
+		fown.fd = flt->fd;
+		fown.pid = sys_getpid();
+		fown.pid_type = F_OWNER_PID;
+
+		ret = restore_fds_fown(&fown);
+		if (ret) {
+			pr_err("can't prepare fown for breaking lease\n");
+			return ret;
+		}
+
 		ret = break_lease(flt);
 		if (ret) {
 			pr_err("Can't restore breaking lease\n");
