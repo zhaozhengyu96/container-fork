@@ -1,3 +1,4 @@
+#include "cmd.h"
 #include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -717,6 +718,7 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 	file_lock_t *flt;
 	unsigned int cmd;
 	struct stat st;
+	struct reg_file_info *rfi;
 	int j;
 
 	list_for_each_entry(fl, &file_lock_list, list) {
@@ -755,6 +757,10 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 			if (fstat(fl->d->rebuild_fd, &st))
 				pr_perror("Can't get file stat (%i)", fl->fd);
 
+			rfi = container_of(fl->d, struct reg_file_info, d);
+			flt->lease.path[0] = '/';
+			memcpy(flt->lease.path + 1, rfi->path, strlen(rfi->path));
+
 			flt->lock_type = LEASE_LOCK;
 			flt->lease.type = fl->type;
 			flt->lease.uid = st.st_uid;
@@ -767,10 +773,14 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 static int fix_file_lock(int pid_idx)
 {
 	struct file_lock_args *args;
+	int size;
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
 	args->nr_flocks = 0;
 	fill_file_lock(args, pid_idx);
+
+	size = sizeof(struct file_lock_args) + args->nr_flocks * sizeof(file_lock_t);
+	BUG_ON(size > PARASITE_ARG_SIZE);
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FILE_LOCK, ctl_arr[pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FILE_LOCK);

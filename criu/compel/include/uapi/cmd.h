@@ -3,6 +3,7 @@
 
 #include "common/scm.h"
 #include "common/lock.h"
+#include <linux/limits.h>
 #include <sys/fcntl.h>
 #include <sys/un.h>
 #include <signal.h>
@@ -158,6 +159,7 @@ typedef enum {
 struct file_lease {
 	int type;
 	int uid;
+	char path[PATH_MAX];
 };
 
 typedef struct {

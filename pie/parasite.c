@@ -1,3 +1,4 @@
+#include <asm-generic/errno.h>
 #include <errno.h>
 #include <sys/types.h>
 #include <fcntl.h>
@@ -34,6 +35,8 @@
 #define PR_SET_SID			1006
 /* Set process group ID */
 #define PR_SET_PGID			1007
+
+#define LEASE_BREAKING			4
 
 #define MAX_NAMESPACES			10
 #define MAX_NUM_THREADS 		1024
@@ -427,10 +430,47 @@ static int fix_flock(file_lock_t *flt)
 	return 0;
 }
 
+static int break_lease(file_lock_t *flt)
+{
+	int break_flags, ret;
+	int flags;
+	int target_type = flt->lease.type & (~LEASE_BREAKING);
+
+	/*
+	 * Flags for open call chosen in a way to even
+	 * 'target lease type' returned by fcntl(F_GETLEASE)
+	 * and lease type from the image.
+	 */
+	if (target_type == F_UNLCK) {
+		break_flags = O_WRONLY;
+	} else if (target_type == F_RDLCK) {
+		break_flags = O_RDONLY;
+	} else {
+		pr_err("Incorrect target lease type\n");
+		return -1;
+	}
+
+	flags = break_flags | O_NONBLOCK;
+	ret = sys_open(flt->lease.path, flags, 0);
+	if (ret >= 0) {
+		pr_err("Conflicting lease wasn't found\n");
+		return -1;
+	} else if (ret != -EWOULDBLOCK) {
+		pr_err("Can't break lease path %s ret %d", flt->lease.path, ret);
+		return -1;
+	}
+
+	return 0;
+}
+
+
 static int fix_lease(file_lock_t *flt)
 {
 	int old_fsuid, ret;
 	int type = flt->lease.type;
+
+	if (type & LEASE_BREAKING)
+		type = F_WRLCK;
 
 	/*
 	 * An unprivileged process may take out a lease only if
@@ -446,7 +486,16 @@ static int fix_lease(file_lock_t *flt)
 	}
 
 	sys_setfsuid(old_fsuid);
-	return ret;
+
+	if (flt->lease.type & LEASE_BREAKING) {
+		ret = break_lease(flt);
+		if (ret) {
+			pr_err("Can't restore breaking lease\n");
+			return ret;
+		}
+	}
+
+	return 0;
 }
 
 static int file_lock_handle(struct file_lock_args *args)
