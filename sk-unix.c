@@ -73,6 +73,11 @@ static int can_dump_unix_sk(const struct unix_sk_desc *sk)
 		return 0;
 	}
 
+	if (sk->state != TCP_LISTEN && (sk->rqlen || sk->wqlen)) {
+		pr_err("Read or write queue of the %x unix socket isn't empty\n", sk->sd.ino);
+		return 0;
+	}
+
 	switch (sk->state) {
 	case TCP_LISTEN:
 	case TCP_ESTABLISHED:
@@ -283,6 +288,7 @@ skip:
 static int unix_collect_one(const struct unix_diag_msg *m, struct nlattr **tb, struct ns_id *ns)
 {
 	struct unix_sk_desc *d;
+	struct unix_diag_rqlen *rq;
 	int ret = 0;
 
 	d = xzalloc(sizeof(*d));
@@ -307,6 +313,12 @@ static int unix_collect_one(const struct unix_diag_msg *m, struct nlattr **tb, s
 			goto err;
 		if (ret == 1)
 			goto skip;
+	}
+
+	if (tb[UNIX_DIAG_RQLEN]) {
+		rq = (struct unix_diag_rqlen *)RTA_DATA(tb[UNIX_DIAG_RQLEN]);
+		d->rqlen = rq->udiag_rqueue;
+		d->wqlen = rq->udiag_wqueue;
 	}
 
 	sk_collect_one(m->udiag_ino, AF_UNIX, &d->sd, ns);

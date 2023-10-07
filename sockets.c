@@ -410,7 +410,7 @@ int collect_sockets(void)
 	/* Collect UNIX sockets */
 	req.r.u.sdiag_family = AF_UNIX;
 	req.r.u.udiag_states = -1; /* All */
-	req.r.u.udiag_show = UDIAG_SHOW_NAME | UDIAG_SHOW_VFS | UDIAG_SHOW_PEER;
+	req.r.u.udiag_show = UDIAG_SHOW_NAME | UDIAG_SHOW_VFS | UDIAG_SHOW_PEER | UDIAG_SHOW_RQLEN;
 	tmp = do_collect_req(nl, &req, sizeof(req), unix_receive_one, collect_err, NULL, &req.r.u);
 	if (tmp)
 		err = tmp;

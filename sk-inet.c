@@ -201,7 +201,7 @@ static int can_dump_inet_sk(const struct inet_sk_desc *sk)
 	 */
 	if (sk->type == SOCK_DGRAM) {
 		if (sk->wqlen || sk->rqlen) {
-			pr_warn("Read or write queue of the %x socket isn't empty\n", sk->sd.ino);
+			pr_err("Read or write queue of the %x inet socket isn't empty\n", sk->sd.ino);
 			return 0;
 		} else {
 			return 1;
