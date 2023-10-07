@@ -614,11 +614,11 @@ int rebuild_fds(void)
 
 	for_each_fd_desc(d) {
 		/* fd may be rebuilt by peer */
-		if (d->rebuild_fd < 0 && d->ops) {
+		if (d->rebuild_fd < 0 && d->ops && d->ops->open) {
 			ret = d->ops->open(d, &new_fd);
 			if (ret < 0) {
 				pr_err("rebuild fd %d open failed.\n", d->fd);
-				// return -1;
+				return -1;
 			}
 		}
 	}

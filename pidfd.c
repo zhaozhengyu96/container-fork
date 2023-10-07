@@ -30,16 +30,10 @@ static int dump_one_pidfd(int lfd, struct fd_desc *d)
 	return 0;
 }
 
-static int pidfd_open(struct fd_desc *d, int *new_fd)
-{
-	/* See PARASITE_CMD_PIDFD */
-	return 0;
-}
-
 const struct fd_ops pid_fd_ops = {
 	.size = sizeof(struct pidfd_info),
 	.dump = dump_one_pidfd,
-	.open = pidfd_open,
+	.open = NULL,	/* See PARASITE_CMD_PIDFD */
 };
 
 int get_vpid(int pid_on_host)

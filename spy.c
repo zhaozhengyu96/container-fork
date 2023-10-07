@@ -572,13 +572,7 @@ static void inline prepare_fds(struct replace_args *args, struct fd_array *fds,
 	args->nr_fds++;
 
 	j = fds->nr_fds;
-	/* FIXME: rebuild_fd is not corretly now, bypass it */
-	if (new_fd >= 0) {
-		fds->fds[j] = new_fd;
-	} else {
-		fds->fds[j] = 2;
-	}
-
+	fds->fds[j] = new_fd;
 	fds->nr_fds++;
 }
 
@@ -605,6 +599,10 @@ static int replace_fds(int pid_idx)
 	fd_arr->nr_fds = 0;
 
 	for_each_fd_desc(d) {
+		/* pidfd is re-created in parasite */
+		if (!d->ops || !d->ops->open)
+			continue;
+
 		if (d->pid_idx == pid_idx)
 			prepare_fds(args, fd_arr, d->fd, d->rebuild_fd);
 
@@ -625,8 +623,10 @@ static int replace_fds(int pid_idx)
 
 	tsock = compel_rpc_sock(ctl_arr[i]);
 	ret = send_fds(tsock, NULL, 0, fd_arr->fds, fd_arr->nr_fds, NULL, 0);
-	if (ret)
+	if (ret) {
 		pr_err("Can't send FDs to socket\n");
+		return ret;
+	}
 
 	ret |= compel_rpc_sync(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 
