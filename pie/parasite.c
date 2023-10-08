@@ -618,7 +618,7 @@ static int fown_handle(struct fown_args *args)
 	return 0;
 }
 
-static int restore_mapping(vma_entry_t *vma_entry)
+static int restore_mapping(vma_entry_t *vma_entry, int root)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
 	unsigned long addr = vma_entry->start;
@@ -627,9 +627,9 @@ static int restore_mapping(vma_entry_t *vma_entry)
 	int fd;
 
 	if (vma_entry->fd == -1) {
-		fd = sys_open(vma_entry->path, vma_entry->fdflags, 0);
+		fd = sys_openat(root, vma_entry->rpath, vma_entry->fdflags, 0);
 		if (fd < 0) {
-			pr_err("Open %s for mmap failed\n", vma_entry->path);
+			pr_err("Open %s for mmap failed\n", vma_entry->rpath);
 			return -1;
 		}
 	} else {
@@ -653,7 +653,17 @@ static int restore_mapping(vma_entry_t *vma_entry)
 static int replace_vma_handle(struct vma_args *args)
 {
 	vma_entry_t *vma_entry;
-	int i;
+	int i, dst_mntns_root;
+	char path[32];
+	int ret = 0;
+
+	/* Assume that the root of init process is same as the mntns root. */
+	std_sprintf(path, "./proc/%d/root", args->dst_nspid);
+	dst_mntns_root = sys_openat(host_root_fd, path, O_DIRECTORY | O_PATH, 0);
+	if (dst_mntns_root < 0) {
+		pr_err("Open dst_mntns_root failed, ret=%d\n", dst_mntns_root);
+		return -1;
+	}
 
 	for (i = 0; i < args->nr_vmas; i++) {
 		vma_entry = args->e + i;
@@ -671,11 +681,14 @@ static int replace_vma_handle(struct vma_args *args)
 		if (!(vma_entry->flags & MAP_SHARED))
 			continue;
 
-		if (restore_mapping(vma_entry))
-			return -1;
+		if (restore_mapping(vma_entry, dst_mntns_root)) {
+			ret = -1;
+			break;
+		}
 	}
 
-	return 0;
+	sys_close(dst_mntns_root);
+	return ret;
 }
 
 static int post_fork_callback(void)

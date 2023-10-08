@@ -33,7 +33,7 @@
 #include "fault-injection.h"
 
 #define PAIR_PID_HASH_SIZE 127
-#define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
+#define PARASITE_ARG_SIZE  (64 * PARASITE_ARG_SIZE_MIN)
 
 struct udata udat;
 struct tsock_channel *tsock_ch;
@@ -684,7 +684,7 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
-static int fix_mappings(int pid_idx)
+static int fix_mappings(int pid_idx, int dst_nspid)
 {
 	struct vma_args *args;
 	struct vma_area *vma;
@@ -700,7 +700,7 @@ static int fix_mappings(int pid_idx)
 
 	args = compel_parasite_args(ctl_arr[i], struct vma_args);
 	args->nr_vmas = vml_array[i].nr;
-
+	args->dst_nspid = dst_nspid;
 	list_for_each_entry(vma, &vml_array[i].h, list)
 		args->e[j++] = vma->e;
 
@@ -847,7 +847,7 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (fix_mappings(i)) {
+	if (fix_mappings(i, ta->dst_nspid)) {
 		pr_err("fix mappings failed\n");
 		return ERR_PTR(-1);
 	}

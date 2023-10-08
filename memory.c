@@ -227,6 +227,7 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 	struct stat *st_buf;
 	int vm_file_fd = -1;
 	int ret = -1;
+	int error;
 
 	if (vma_get_mapfile(file_path, vma_area, map_files_dir, vfi, &vm_file_fd)) {
 		pr_perror("Can't open %d's mapfile link 0x%lx", pid, vma_area->e.start);
@@ -259,7 +260,11 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 			vma_area->e.status |= VMA_FILE_PRIVATE;
 		} else {
 			vma_area->e.status |= VMA_FILE_SHARED;
-			strcpy(vma_area->e.path, file_path);
+			error = snprintf(vma_area->e.rpath, PATH_MAX, ".%s", file_path);
+			if (error < 0 || error >= PATH_MAX) {
+				pr_err("snprintf path %s failed, ret=%d\n", file_path, error);
+				goto err;
+			}
 		}
 	}
 

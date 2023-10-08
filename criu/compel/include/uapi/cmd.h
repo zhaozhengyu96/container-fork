@@ -130,12 +130,13 @@ typedef struct {
 	int fd;
 	uint32_t status;
 	uint32_t fdflags; /* file status flags */
-	char path[1024];
+	char rpath[PATH_MAX]; /* relative path */
 } vma_entry_t;
 
 struct vma_args {
 	common_t common;
 	int nr_vmas;
+	int dst_nspid;
 	vma_entry_t e[0];
 };
 
