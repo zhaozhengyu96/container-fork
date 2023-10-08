@@ -708,8 +708,6 @@ int rebuild_fown(int pid, int idx)
 	for_each_fd_desc(d) {
 		if (idx != d->pid_idx)
 			continue;
-		if (d->fd_type == FD_TYPES__UND)
-			continue;
 		pown = &args->fown[nr_fds];
 		d->fown.fd = d->fd;
 		pown = fown_item(pown, &d->fown);
@@ -834,9 +832,8 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 		if (is_supported_chrdev(link)) {
 			type = FD_TYPES__REG;
 		} else if (is_tty_dev(link)) {
-			/* FIXME: better way to handle tty device isolation */
-			pr_warn("WARN: tty device is not supported now\n");
-			type = FD_TYPES__UND;
+			pr_warn("tty device is not isolated\n");
+			type = FD_TYPES__TTY;
 		}
 
 		return type;

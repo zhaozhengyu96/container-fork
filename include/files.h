@@ -48,7 +48,7 @@
 
 /* copy from criu/images/fdinfo.pb-c.h */
 enum fd_type {
-	FD_TYPES__UND = 0,
+	FD_TYPES__TTY = 0,
 	FD_TYPES__REG = 1,
 	FD_TYPES__PIPE = 2,
 	FD_TYPES__FIFO = 3,

@@ -599,7 +599,7 @@ static int replace_fds(int pid_idx)
 	fd_arr->nr_fds = 0;
 
 	for_each_fd_desc(d) {
-		/* pidfd is re-created in parasite */
+		/* pidfd is re-created in parasite, and tty is not isolated */
 		if (!d->ops || !d->ops->open)
 			continue;
 
