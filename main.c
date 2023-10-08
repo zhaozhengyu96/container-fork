@@ -615,12 +615,14 @@ static int dump_tasks(int tpid)
 		pr_err("setup_alarm_handler failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
-	alarm(5);
+	alarm(10);
 
 	if (start_tracer_threads(tpid)) {
 		pr_err("start tracer threads failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
+
+	alarm(0);
 
 	if (pstree_changed(tpid)) {
 		pr_err("Template pstree changed during stopping\n");
@@ -636,8 +638,6 @@ static int dump_tasks(int tpid)
 		pr_err("init template processes failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
-
-	alarm(0);
 
 	if (fault_injected(FI_DUMP_TASKS)) {
 		pr_err("fault: pre fork failure!\n");
