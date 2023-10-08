@@ -677,12 +677,25 @@ static int restore_madvise(unsigned long addr, unsigned long len, uint64_t advs)
 	return 0;
 }
 
-static int restore_mapping(vma_entry_t *vma_entry, int root)
+static int __replace_mapping(vma_entry_t *vma_entry, int root)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
 	unsigned long addr = vma_entry->start;
 	int flags = vma_entry->flags | MAP_FIXED;
 	int fd;
+
+	/*
+	 * TODO: Support private mapping.
+	 *
+	 * The reasons for not supporting private mappings is as follows:
+	 * If a file is mapped with MAP_PRIVATE, it is unlikely that
+	 * a process will open the file in write mode, because there
+	 * will be a conflict if mutiple processes write this file,
+	 * and the written content may not be seen by the reader with
+	 * private mapping.
+	 */
+	if (!(vma_entry->flags & MAP_SHARED))
+		return 0;
 
 	if (vma_entry->fd == -1) {
 		fd = sys_openat(root, vma_entry->rpath, vma_entry->fdflags, 0);
@@ -711,6 +724,13 @@ static int restore_mapping(vma_entry_t *vma_entry, int root)
 	return 0;
 }
 
+static int __fix_mlock(vma_entry_t *e)
+{
+	if (!(e->flags & MAP_LOCKED))
+		return 0;
+	return sys_mlock((void *)e->start,  e->end - e->start);
+}
+
 static int replace_vma_handle(struct vma_args *args)
 {
 	vma_entry_t *vma_entry;
@@ -729,23 +749,12 @@ static int replace_vma_handle(struct vma_args *args)
 	for (i = 0; i < args->nr_vmas; i++) {
 		vma_entry = args->e + i;
 
-		/*
-		 * TODO: Support private mapping.
-		 *
-		 * The reasons for not supporting private mappings is as follows:
-		 * If a file is mapped with MAP_PRIVATE, it is unlikely that
-		 * a process will open the file in write mode, because there
-		 * will be a conflict if mutiple processes write this file,
-		 * and the written content may not be seen by the reader with
-		 * private mapping.
-		 */
-		if (!(vma_entry->flags & MAP_SHARED))
-			continue;
-
-		if (restore_mapping(vma_entry, dst_mntns_root)) {
-			ret = -1;
+		if (vma_entry->replace_vma)
+			ret = __replace_mapping(vma_entry, dst_mntns_root);
+		else
+			ret = __fix_mlock(vma_entry);
+		if (ret)
 			break;
-		}
 	}
 
 	sys_close(dst_mntns_root);

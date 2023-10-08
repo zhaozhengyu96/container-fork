@@ -140,6 +140,7 @@ typedef struct {
 	int fd;
 	uint32_t status;
 	uint32_t fdflags;	/* file status flags */
+	bool replace_vma;
 	uint64_t madv;		/* madvise flags bitmap */
 	char rpath[PATH_MAX];	/* relative path */
 } vma_entry_t;

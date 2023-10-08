@@ -296,6 +296,31 @@ static bool __is_vma_range_fmt(char *line)
 #undef ____is_vma_addr_char
 }
 
+static bool __parse_one_vma(struct vma_area *vma_area, struct vm_area_list *vm_area_list)
+{
+	bool drop_vma = true;
+
+	if (vma_area->e.status & VMA_DUMP_MASK || vma_area->e.flags & MAP_LOCKED) {
+		drop_vma = false;
+		vm_area_list->nr++;
+		list_add_tail(&vma_area->list, &vm_area_list->h);
+
+		if (vma_area->e.status & VMA_DUMP_MASK) {
+			vma_area->e.replace_vma = true;
+			if (vma_area->e.status & VMA_AREA_MEMFD)
+				vm_area_list->nr_memfd++;
+		}
+	}
+
+	if (vma_area->e.madv & (1ul << MADV_DONTFORK)) {
+		drop_vma = false;
+		vm_area_list->nr_dontfork_vmas++;
+		list_add_tail(&vma_area->dontfork_list, &vm_area_list->dontfork);
+	}
+
+	return drop_vma;
+}
+
 int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 {
 #define STR_SIZE 256
@@ -366,24 +391,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		}
 
 		if (vma_area) {
-			bool drop_vma = true;
-
-			if (vma_area->e.status & VMA_DUMP_MASK) {
-				drop_vma = false;
-				vm_area_list->nr++;
-				list_add_tail(&vma_area->list, &vm_area_list->h);
-
-				if (vma_area->e.status & VMA_AREA_MEMFD)
-					vm_area_list->nr_memfd++;
-			}
-
-			if (vma_area->e.madv & (1ul << MADV_DONTFORK)) {
-				drop_vma = false;
-				vm_area_list->nr_dontfork_vmas++;
-				list_add_tail(&vma_area->dontfork_list, &vm_area_list->dontfork);
-			}
-
-			if (drop_vma)
+			if (__parse_one_vma(vma_area, vm_area_list))
 				xfree(vma_area);
 		}
 
