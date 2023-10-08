@@ -18,6 +18,45 @@ kill_container() {
 	done
 }
 
+setup_xfs_device() {
+	# XFS_DEVICE_RELATED
+	# the file to be losetup as LOOP_DEVICE
+	local XFS_IMG_FILE="/tmp/xfs-loop.img"
+	local LOOP_DEVICE="/dev/loop100"
+	# the mountpoint of xfs filesystem
+	local XFS_DISK="/tmp/xfs_disk"
+	local XFS_TEST_SRC=$XFS_DISK/$RELATIVE_TEST_PATH
+	local XFS_PSTREE_FORK_SRC=$XFS_TEST_SRC/../
+
+	# for xfs mode, we do two things:
+	# 1. make out a xfs disk to test
+	# 2. change global variable with xfs version
+	# We can skip step1 if xfs disk exists.
+	device_ready=`mount -t xfs | grep $XFS_DISK`
+	if [ -z "$device_ready" ]; then
+		umount $XFS_DISK
+		losetup -d $LOOP_DEVICE
+		rm $XFS_DISK $XFS_IMG_FILE -rf
+
+		# mkfs xfs and mount
+		mkdir -p $XFS_DISK
+		dd if=/dev/zero of=$XFS_IMG_FILE bs=1G count=1
+		mkfs.xfs  -m reflink=1 $XFS_IMG_FILE
+		losetup $LOOP_DEVICE $XFS_IMG_FILE
+		mount -t xfs $LOOP_DEVICE $XFS_DISK
+
+		# copy source code of pstree-fork to xfs_disk
+		mkdir -p $XFS_PSTREE_FORK_SRC
+		cp -r $PSTREE_HOME $XFS_PSTREE_FORK_SRC
+	fi
+
+	TEST_SRC=$XFS_TEST_SRC
+	PSTREE_HOME=$XFS_PSTREE_FORK_SRC
+	LOWDIR=$XFS_DISK/"debian-rootfs"
+	TEST_DIR=$XFS_DISK/"pstree-fork-test"
+	cd $XFS_TEST_SRC
+}
+
 prepare_lowdir() {
 	lowdir=$1
 	rm $lowdir -rf
@@ -154,7 +193,8 @@ send_sigusr1() {
 }
 
 usage() {
-	echo "Usage: $0 [-s] [-p] [test_case]";
+	echo "Usage: $0 [-x] [-s] [-p] [test_case]";
+	echo "       -x: run in xfs filesystem"
 	echo "       -s: skip build and prepare stage"
 	echo "       -p: run performance test"
 	exit 1;
@@ -169,8 +209,19 @@ else
 	exit
 fi
 
-while getopts "spb:" o; do
+# this may be changed by xfs mode, so put it here.
+TEST_SRC=`pwd`
+RELATIVE_TEST_PATH=$(basename "$(dirname "$TEST_SRC")")/$(basename "$TEST_SRC")
+PSTREE_HOME=$TEST_SRC/../
+CRIU_SRC=$PSTREE_HOME/criu/
+LOWDIR="/tmp/debian-rootfs"
+TEST_DIR="/tmp/pstree-fork-test"
+
+while getopts "xspb:" o; do
 	case "${o}" in
+	x)
+		setup_xfs_device
+		;;
 	s)
 		skip=true
 		;;
@@ -188,11 +239,6 @@ while getopts "spb:" o; do
 done
 shift $((OPTIND-1))
 
-TEST_SRC=`pwd`
-PSTREE_HOME=$TEST_SRC/../
-CRIU_SRC=$PSTREE_HOME/criu/
-LOWDIR="/tmp/debian-rootfs"
-TEST_DIR="/tmp/pstree-fork-test"
 TEST_CASE=$1
 TEST_BIN=$TEST_SRC/static/$TEST_CASE
 PERF_FLAG="PERF="

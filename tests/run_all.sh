@@ -7,6 +7,10 @@ build() {
 	# clean firstly to avoid using obsolete files (w/o update libcompel)
 	make -j `nproc` -C $PSTREE_HOME clean
 	make -j `nproc` -C $PSTREE_HOME
+	# this is required to make debian-rootfs(./run.sh -s skip this)
+	if [ ! -z $use_xfs ]; then
+		./run.sh -x >/dev/null 2>&1
+	fi
 }
 
 clean() {
@@ -30,6 +34,38 @@ clean() {
 	killall -9 pstree-fork
 }
 
+setup_xfs_device() {
+	# XFS_DEVICE_RELATED
+	# the file to be losetup as LOOP_DEVICE
+	local XFS_IMG_FILE="/tmp/xfs-loop.img"
+	local LOOP_DEVICE="/dev/loop100"
+	# the mountpoint of xfs filesystem
+	local XFS_DISK="/tmp/xfs_disk"
+	local XFS_TEST_SRC=$XFS_DISK/$RELATIVE_TEST_PATH
+	local XFS_PSTREE_FORK_SRC=$XFS_TEST_SRC/../
+
+	umount $XFS_DISK
+	losetup -d $LOOP_DEVICE
+	rm $XFS_DISK $XFS_IMG_FILE -rf
+
+	# mkfs xfs and mount
+	mkdir -p $XFS_DISK
+	dd if=/dev/zero of=$XFS_IMG_FILE bs=1G count=1
+	mkfs.xfs  -m reflink=1 $XFS_IMG_FILE
+	losetup $LOOP_DEVICE $XFS_IMG_FILE
+	mount -t xfs $LOOP_DEVICE $XFS_DISK
+
+	# copy source code of pstree-fork to xfs_disk
+	mkdir -p $XFS_PSTREE_FORK_SRC
+	cp -r $PSTREE_HOME $XFS_PSTREE_FORK_SRC
+
+	TEST_SRC=$XFS_TEST_SRC
+	PSTREE_HOME=$XFS_PSTREE_FORK_SRC
+	OUTPATH=$TEST_SRC/"output"
+	mkdir -p $OUTPATH
+	cd $XFS_TEST_SRC
+}
+
 test_one() {
 	local case=$1
 	local job=$2
@@ -40,7 +76,11 @@ test_one() {
 	local state=INVALID
 	local i
 
-	./run.sh -s $case > $log 2>&1
+	if [ ! -z $use_xfs ]; then
+		./run.sh -x -s $case > $log 2>&1
+	else
+		./run.sh -s $case > $log 2>&1
+	fi
 
 	for i in `seq $retry`; do
 		sleep 0.1;
@@ -84,7 +124,8 @@ run_one_job() {
 }
 
 usage() {
-	echo "Usage: $0 [-j nr_jobs]";
+	echo "Usage: $0 [-x] [-j nr_jobs]";
+	echo "       -x: run test in xfs filesystem"
 	echo "       -j nr_jobs: run test in multiple process mode"
 	exit 1;
 }
@@ -97,8 +138,24 @@ else
 	exit
 fi
 
-while getopts "j:" o; do
+# this may be changed by xfs mode, so put it here.
+TEST_SRC=`pwd`
+RELATIVE_TEST_PATH=$(basename "$(dirname "$TEST_SRC")")/$(basename "$TEST_SRC")
+PSTREE_HOME=$TEST_SRC/../
+CRIU_SRC=$PSTREE_HOME/criu
+TEST_CASES=`cd $TEST_SRC/static/; ls *.c | sed 's/\.c//g'; cd $TEST_SRC`
+OUTPATH="output"
+ORIG_TEST_SRC=$TEST_SRC
+
+# first kill all containers and umount their rootfs
+clean
+
+while getopts "xj:" o; do
 	case "${o}" in
+	x)
+		setup_xfs_device
+		use_xfs=true
+		;;
 	j)
 		jobs=$OPTARG
 		;;
@@ -110,13 +167,6 @@ while getopts "j:" o; do
 done
 shift $((OPTIND-1))
 
-TEST_SRC=`pwd`
-PSTREE_HOME=$TEST_SRC/../
-CRIU_SRC=$PSTREE_HOME/criu
-TEST_CASES=`cd $TEST_SRC/static/; ls *.c | sed 's/\.c//g'; cd $TEST_SRC`
-OUTPATH="output"
-
-clean
 build
 
 if [ -z $jobs ]; then
@@ -131,3 +181,9 @@ done
 wait
 sort -k1 $OUTPATH/test*.result > result
 rm -rf $OUTPATH/test*.result
+
+if [ ! -z $use_xfs ]; then
+	# move log from xfs_disk pstree-fork test dir to current dir
+	cp result $ORIG_TEST_SRC
+	cp -r $OUTPATH $ORIG_TEST_SRC
+fi
