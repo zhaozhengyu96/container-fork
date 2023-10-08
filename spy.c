@@ -759,7 +759,7 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 
 			rfi = container_of(fl->d, struct reg_file_info, d);
 			flt->lease.path[0] = '/';
-			memcpy(flt->lease.path + 1, rfi->path, strlen(rfi->path));
+			strcpy(flt->lease.path + 1, rfi->path);
 
 			flt->lock_type = LEASE_LOCK;
 			flt->lease.type = fl->type;

@@ -505,9 +505,7 @@ static int restore_file_perms(struct unix_sk_info *ui)
 		return -E2BIG;
 	}
 
-	memcpy(fname, ui->usk->name, ui->usk->namelen);
-	fname[ui->usk->namelen] = '\0';
-
+	strcpy(fname, ui->usk->name);
 	if (fchownat(AT_FDCWD, fname, ui->usk->uid, ui->usk->gid, 0) < 0) {
 		pr_perror("Unable to change file owner and group");
 		return -1;
@@ -543,9 +541,9 @@ static int bind_on_deleted(int sk, struct fd_desc *d)
 	memcpy(&addr.sun_path, ui->usk->name, ui->usk->namelen);
 
 	if (ui->usk->name[0] == '.')
-		memcpy(pos, ui->usk->name, ui->usk->namelen);
+		strcpy(pos, ui->usk->name);
 	else {
-		memcpy(pos + 1, ui->usk->name, ui->usk->namelen);
+		strcpy(pos + 1, ui->usk->name);
 		pos[0] = '.';
 	}
 	count = make_parent_dirs_if_need(udat.ns_root_fd, pos);
