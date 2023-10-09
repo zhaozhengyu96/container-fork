@@ -88,6 +88,7 @@ static int dump_memfd_inode(struct memfd_info *info)
 {
 	struct fd_desc *d = &info->d;
 	int fd, ret = -1;
+	struct stat st;
 
 	fd = open_as_lfd(d->pid, d->fd);
 	if (fd < 0) {
@@ -97,6 +98,12 @@ static int dump_memfd_inode(struct memfd_info *info)
 
 	if (dump_one_memfd_shmem(info, fd, d->stat.st_ino, d->stat.st_size) < 0)
 		goto err;
+
+	if (fstat(fd, &st)) {
+		pr_perror("Can't get file stat (%i)", fd);
+		goto err;
+	}
+	d->stat.st_mode = st.st_mode;
 
 	info->seals = fcntl(fd, F_GET_SEALS);
 
@@ -182,7 +189,8 @@ int restore_memfd_shmem_content(struct memfd_info *info, int fd,
 static int memfd_open_inode(struct memfd_info *info)
 {
 	struct fd_desc *d = &info->d;
-	int fd;
+	int fd, ret;
+	struct stat *st = &d->stat;
 
 	fd = memfd_create(info->name, MFD_ALLOW_SEALING);
 	if (fd < 0) {
@@ -192,6 +200,13 @@ static int memfd_open_inode(struct memfd_info *info)
 
 	if (restore_memfd_shmem_content(info, fd, d->stat.st_ino, d->stat.st_size))
 		goto err_out;
+
+	ret = cr_fchperm(fd, 0, 0, st->st_mode);
+	if (ret) {
+		pr_perror("Can't set permissions { uid %d gid %d mode %#o }",
+			  0, 0, (int)st->st_mode);
+		goto err_out;
+	}
 
 	return fd;
 err_out:

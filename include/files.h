@@ -310,6 +310,7 @@ extern int fd_has_data(int lfd);
 extern int get_pidns_fd(pid_t pid);
 extern int get_vpid(int pid_on_host);
 extern int rebuild_fown(int pid, int idx);
+extern int cr_fchperm(int fd, uid_t new_uid, gid_t new_gid, mode_t new_mode);
 
 static inline int is_anon_link_type(char *link, char *type)
 {
