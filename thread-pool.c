@@ -1,0 +1,114 @@
+#include <errno.h>
+#include <pthread.h>
+
+#include "pr.h"
+#include "common/xmalloc.h"
+#include "common/err.h"
+#include "common/lock.h"
+#include "thread-pool.h"
+
+static void *task_thread(void *arg)
+{
+	struct thread_ctx *ctx = arg;
+	struct task_queue *queue = &ctx->queue;
+	int (*func)(void *);
+	int ret;
+	int i;
+
+	while(1) {
+		futex_wait_until(&ctx->run, 1);
+
+		for (i = 0; i < queue->nr_tasks; i++) {
+			func = queue->tasks[i].op_func;
+			ret = func(queue->tasks[i].op_arg);
+			if (ret)
+				return ERR_PTR(-1);
+		}
+
+		queue->nr_tasks = 0;
+		futex_set(&ctx->run, 0);
+	}
+
+	return NULL;
+}
+
+struct thread_pool* create_thread_pool(int nr)
+{
+	struct thread_pool *pool;
+	struct thread_ctx *ctx;
+	int i;
+
+	pool = xzalloc(sizeof(*pool) + nr * sizeof(struct thread_ctx));
+	if (!pool)
+		return NULL;
+
+	for (i = 0; i < nr; i++) {
+		ctx = &pool->threads[i];
+		ctx->tid = i;
+		if (pthread_create(&ctx->th, NULL, &task_thread, ctx))
+			return NULL;
+	}
+
+	pool->nr_threads = nr;
+	return pool;
+}
+
+int destroy_thread_pool(struct thread_pool *pool)
+{
+	return 0;
+}
+
+int submit_tasks(struct thread_pool *pool, int tid, struct task_queue *q)
+{
+	struct thread_ctx *ctx = &pool->threads[tid];
+
+	if (q->nr_tasks > TASK_QUEUE_SIZE)
+		return -EINVAL;
+	if (ctx->queue.nr_tasks || futex_get(&ctx->run))
+		return -EBUSY;
+
+	memcpy(&pool->threads[tid].queue, q, sizeof(*q));
+	return 0;
+}
+
+int get_idle_thread(struct thread_pool *pool)
+{
+	int i;
+
+	for (i = 0; i < pool->nr_threads; i++) {
+		if (pool->threads[i].queue.nr_tasks == 0)
+			return i;
+	}
+
+	return -1;
+}
+
+int run_all_threads(struct thread_pool *pool)
+{
+	int i;
+
+	for (i = 0; i < pool->nr_threads; i++)
+		futex_set_and_wake(&pool->threads[i].run, 1);
+
+	return 0;
+}
+
+int run_one_thread(struct thread_pool *pool, int tid)
+{
+	futex_set_and_wake(&pool->threads[tid].run, 1);
+	return 0;
+}
+
+int op_wait(futex_t *f)
+{
+	futex_wait_until(f, 0);
+	return 0;
+}
+
+int op_wake(futex_t *f)
+{
+	/* wakeup by the last thread */
+	if (!atomic_dec_and_test(&f->raw))
+		futex_wake(f);
+	return 0;
+}

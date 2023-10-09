@@ -37,7 +37,8 @@ OBJS 		:=			\
 		kerndat.o		\
 		util.o			\
 		fault-injection.o	\
-		checker.o
+		checker.o		\
+		thread-pool.o
 
 all: pstree-fork test
 
