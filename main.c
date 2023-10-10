@@ -531,8 +531,14 @@ int init_memory(void)
 	if (!child_vpids)
 		goto err_child_vpids;
 
+	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
+	if (!udat.nr_fds)
+		goto err_udat_nr_fds;
+
 	return 0;
 
+err_udat_nr_fds:
+	xfree(child_vpids);
 err_child_vpids:
 	xfree(tsock_ch);
 err_tsock_ch:

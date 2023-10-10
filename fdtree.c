@@ -261,6 +261,7 @@ struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *el
  * This module has a similar effect to file-ids.c.
  */
 DECLARE_KCMP_TREE(fd_tree, KCMP_FILE);
+pthread_spinlock_t fd_tree_lock;
 
 /*
  * fd_tree_join() - join fd to global fd tree.
@@ -287,6 +288,7 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	e.idx = fd;
 	e.genid = make_gen_id((uint32_t)s.st_dev, (uint32_t)s.st_ino);
 
+	pthread_spin_lock(&fd_tree_lock);
 	id = kid_generate_gen(&fd_tree, &e, &is_new_id);
 	if (!id)
 		return -ENOMEM;
@@ -296,6 +298,7 @@ int fd_tree_join(pid_t pid, int fd, int pid_idx)
 	} else {
 		ret = add_shared_fd(pid, fd, id, pid_idx);
 	}
+	pthread_spin_unlock(&fd_tree_lock);
 
 	return ret;
 }
@@ -331,15 +334,17 @@ static inline int dir_dots(const struct dirent *de)
 	return !strcmp(de->d_name, ".") || !strcmp(de->d_name, "..");
 }
 
-static int build_fdtree(int pid, int pid_idx)
+int build_fdtree(int pid_idx)
 {
 	char buf[128];
 	struct dirent *de;
 	DIR *fd_dir;
 	int nr_fd = 0;
 	int fd, dfd;
+	int pid;
 	int ret;
 
+	pid = get_pid_by_idx(pid_idx);
 	sprintf(buf, "/proc/%d/fd", pid);
 	dfd = open(buf, O_RDONLY);
 	if (dfd < 0)
@@ -407,17 +412,14 @@ int fdtree_init(void)
 	int p;
 	int i;
 
-	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
-	if (!udat.nr_fds) {
-		pr_err("malloc udat.nr_fds failed.\n");
-		return -1;
-	}
+	/* init fd_tree_lock*/
+	pthread_spin_init(&fd_tree_lock, 0);
+
 	for_each_pid_no_first(p, i) {
-		if (build_fdtree(p, i)) {
+		if (build_fdtree(i)) {
 			pr_err("build_fdtree failed.\n");
 			return -1;
 		}
-
 	}
 
 	fdtree_dump();
