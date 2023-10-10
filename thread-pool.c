@@ -58,16 +58,23 @@ int destroy_thread_pool(struct thread_pool *pool)
 	return 0;
 }
 
-int submit_tasks(struct thread_pool *pool, int tid, struct task_queue *q)
+int submit_tasks(struct thread_pool *pool, int tid, struct operate *ops,
+	         int ops_size)
+
 {
 	struct thread_ctx *ctx = &pool->threads[tid];
+	struct task_queue *curr = &ctx->queue;
+	int csize = curr->nr_tasks;
+	int size = ops_size / sizeof(*ops);
 
-	if (q->nr_tasks > TASK_QUEUE_SIZE)
-		return -EINVAL;
-	if (ctx->queue.nr_tasks || futex_get(&ctx->run))
+	if (futex_get(&ctx->run))
 		return -EBUSY;
+	if (csize + size > TASK_QUEUE_SIZE)
+		return -ENOMEM;
 
-	memcpy(&pool->threads[tid].queue, q, sizeof(*q));
+	memcpy(&curr->tasks[csize], ops, ops_size);
+	curr->nr_tasks += size;
+
 	return 0;
 }
 
