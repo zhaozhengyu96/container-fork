@@ -29,7 +29,7 @@ static inline int sk_decode_shutdown(int val)
 	return hows[val];
 }
 
-extern int collect_sockets();
+extern int collect_sockets(void *dummy);
 extern int get_netns_fd(pid_t pid);
 extern int get_mntns_fd(pid_t pid);
 extern int switch_netns(int netns_fd);

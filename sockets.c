@@ -379,7 +379,7 @@ int switch_netns(int netns_fd)
 	return 0;
 }
 
-int collect_sockets(void)
+int collect_sockets(void *dummy)
 {
 	int err = 0, tmp;
 	int nl;

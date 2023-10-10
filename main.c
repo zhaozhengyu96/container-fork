@@ -400,6 +400,21 @@ static void *dump_misc_thread(void *arg)
 	return NULL;
 }
 
+int dump_one_fdtype(void *arg)
+{
+	enum fd_type type = (int)(unsigned long)arg;
+	struct fd_desc *d;
+
+	for_each_fd_desc(d) {
+		if (d->fd_type == type) {
+			if (dump_fd_desc(d))
+				return -1;
+		}
+	}
+
+	return 0;
+}
+
 static void *dump_fd_thread(void *arg)
 {
 	enum fd_type type = (int)(unsigned long)arg;
@@ -466,7 +481,7 @@ static void *collect_sockets_thread(void *arg)
 {
 	futex_t *sk_collected = arg;
 
-	if (collect_sockets()) {
+	if (collect_sockets(NULL)) {
 		pr_err("collect_sockets failed\n");
 		return ERR_PTR(-1);
 	}

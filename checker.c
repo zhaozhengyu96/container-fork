@@ -122,7 +122,7 @@ int sanity_check(int tpid)
 		return -1;
 	}
 
-	if (collect_sockets()) {
+	if (collect_sockets(NULL)) {
 		pr_err("collect_sockets failed\n");
 		return -1;
 	}
