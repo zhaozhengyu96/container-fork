@@ -1,7 +1,10 @@
 #ifndef __THREAD_POOL_H__
 #define __THREAD_POOL_H__
+#include "common/bug.h"
+#include "common/lock.h"
 
 #define TASK_QUEUE_SIZE		32
+#define SYNC_ARG_SIZE		32
 #define cpu_relax()		asm volatile("rep; nop")
 
 
@@ -23,11 +26,28 @@ struct thread_ctx {
 	struct task_queue queue;	/* task qeueue */
 };
 
+struct sync_arg {
+	futex_t f;
+} __cacheline_aligned;
+
 struct thread_pool {
 	int nr_threads;
+	struct sync_arg area[SYNC_ARG_SIZE];
 	struct thread_ctx threads[];
 };
 
+
+static inline void *get_sync_arg(struct thread_pool *pool, unsigned int i)
+{
+	BUG_ON(i >= SYNC_ARG_SIZE);
+	return &pool->area[i];
+}
+
+static inline void init_sync_arg(struct thread_pool *pool, unsigned int i, int val)
+{
+	BUG_ON(i >= SYNC_ARG_SIZE);
+	futex_set(&pool->area[i].f, val);
+}
 
 extern struct thread_pool* create_thread_pool(int nr);
 extern int destroy_thread_pool(struct thread_pool *pool);
