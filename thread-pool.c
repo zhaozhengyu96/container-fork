@@ -19,7 +19,10 @@ static void *task_thread(void *arg)
 		futex_wait_until(&ctx->run, 1);
 
 		for (i = 0; i < queue->nr_tasks; i++) {
+			/* skip noop operate */
 			func = queue->tasks[i].op_func;
+			if (!func)
+				continue;
 			ret = func(queue->tasks[i].op_arg);
 			if (ret)
 				return ERR_PTR(-1);
