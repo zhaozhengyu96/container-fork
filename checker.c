@@ -59,6 +59,33 @@ static int dump_task_kobj_ids(int pid)
 	return 0;
 }
 
+int fd_uid_checker(struct fd_desc *d)
+{
+	struct stat st;
+	int fd, ret = -1;
+
+	fd = open_as_lfd(d->pid, d->fd);
+	if (fd < 0) {
+		pr_err("open_as_lfd failed\n");
+		return -1;
+	}
+
+	if (fstat(fd, &st)) {
+		pr_err("Can't get file stat (%i)\n", fd);
+		goto err;
+	}
+
+	if (st.st_uid) {
+		pr_err("Currently only supports root users\n");
+		goto err;
+	}
+
+	ret = 0;
+err:
+	close(fd);
+	return ret;
+}
+
 int sanity_check(int tpid)
 {
 	struct fd_desc *d;
@@ -109,6 +136,9 @@ int sanity_check(int tpid)
 	/* print unsupported fd flags */
 	for_each_fd_desc(d) {
 		if (dump_fd_desc(d))
+			nr_chk_err++;
+
+		if (fd_uid_checker(d))
 			nr_chk_err++;
 	}
 
