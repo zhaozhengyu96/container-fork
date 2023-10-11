@@ -51,7 +51,6 @@ extern struct kid_tree fd_tree;
 extern pthread_spinlock_t fd_tree_lock;
 
 extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot);
-extern int fdtree_init(void);
 extern  int build_fdtree(int pid_idx);
 extern uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id);
 extern int fd_tree_join(pid_t pid, int fd, int pid_idx);

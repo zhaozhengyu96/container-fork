@@ -127,10 +127,11 @@ int sanity_check(int tpid)
 		return -1;
 	}
 
-	/* print unsupported fd type */
-	if (fdtree_init()) {
-		pr_err("fdtree_init failed.\n");
-		return -1;
+	/* init fd_tree_lock*/
+	pthread_spin_init(&fd_tree_lock, 0);
+	for_each_pid_no_first(p, i) {
+		if (build_fdtree(i))
+			nr_chk_err++;
 	}
 
 	/* print unsupported fd flags */

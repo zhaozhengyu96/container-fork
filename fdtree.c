@@ -406,22 +406,3 @@ static void fdtree_dump(void)
 		pr_debug("\n");
 	}
 }
-
-int fdtree_init(void)
-{
-	int p;
-	int i;
-
-	/* init fd_tree_lock*/
-	pthread_spin_init(&fd_tree_lock, 0);
-
-	for_each_pid_no_first(p, i) {
-		if (build_fdtree(i)) {
-			pr_err("build_fdtree failed.\n");
-			return -1;
-		}
-	}
-
-	fdtree_dump();
-	return 0;
-}

@@ -375,32 +375,6 @@ static int resume_child_tasks(int dst_ppid)
 	return 0;
 }
 
-/*
- * This thread is executed in parallel with threads collect_sockets_thread()
- * and dump_fd_thread(), we put these functions together just for performance
- * reason.
- */
-static void *dump_misc_thread(void *arg)
-{
-	struct thread_arg *ta;
-	int pid_idx;
-
-	ta = arg;
-	pid_idx = ta->pid_idx;
-
-	if (collect_mappings(pid_idx)) {
-		pr_err("collect_mappings failed\n");
-		return ERR_PTR(-1);
-	}
-
-	if (dump_task_fs(pid_idx)) {
-		pr_err("dump_task_fs failed\n");
-		return ERR_PTR(-1);
-	}
-
-	return NULL;
-}
-
 int dump_one_fdtype(void *arg)
 {
 	enum fd_type type = (int)(unsigned long)arg;
@@ -414,80 +388,6 @@ int dump_one_fdtype(void *arg)
 	}
 
 	return 0;
-}
-
-static void *dump_fd_thread(void *arg)
-{
-	enum fd_type type = (int)(unsigned long)arg;
-	struct fd_desc *d;
-
-	for_each_fd_desc(d) {
-		if (d->fd_type == type) {
-			if (dump_fd_desc(d))
-				return ERR_PTR(-1);
-		}
-	}
-
-	return NULL;
-}
-
-static void *init_fdtree_thread(void *arg)
-{
-	pthread_t th[FD_TYPES__MAX];
-	futex_t *sk_collected = arg;
-	enum fd_type type;
-	void *status;
-
-	if (fdtree_init()) {
-		pr_err("fdtree_init failed.\n");
-		return ERR_PTR(-1);
-	}
-
-	for (type = 0; type < FD_TYPES__MAX; type++) {
-		if (!is_socket_type(type)) {
-			if (pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type)) {
-				pr_err("create dump_fd_thread for non-socket type failed\n");
-				return ERR_PTR(-1);
-			}
-		}
-	}
-
-	/* dump sockets */
-	futex_wait_while(sk_collected, 0);
-	for (type = 0; type < FD_TYPES__MAX; type++) {
-		if (is_socket_type(type)) {
-			if (pthread_create(&th[type], NULL, &dump_fd_thread, (void *)type)) {
-				pr_err("create dump_fd_thread for socket type failed\n");
-				return ERR_PTR(-1);
-			}
-		}
-	}
-
-	for (type = 0; type < FD_TYPES__MAX; type++) {
-		if (pthread_join(th[type], &status) || PTR_ERR(status)) {
-			pr_err("execute dump_fd_thread %d failed\n", type);
-			return ERR_PTR(-1);
-		}
-	}
-
-	if (flush_eventpoll_dinfo_queue()) {
-		pr_err("flush eventpoll dinfo failed.\n");
-		return ERR_PTR(-1);
-	}
-
-	return NULL;
-}
-
-static void *collect_sockets_thread(void *arg)
-{
-	futex_t *sk_collected = arg;
-
-	if (collect_sockets(NULL)) {
-		pr_err("collect_sockets failed\n");
-		return ERR_PTR(-1);
-	}
-	futex_set_and_wake(sk_collected, 1);
-	return NULL;
 }
 
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
