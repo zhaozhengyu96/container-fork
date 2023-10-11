@@ -377,12 +377,12 @@ int build_fdtree(int pid_idx)
 	return 0;
 }
 
-static void fdtree_dump(void)
+void show_fdtree(void)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
 
-	if (!can_dump_msg())
+	if (!show_debug_info())
 		return;
 
 	for_each_fd_desc(d) {

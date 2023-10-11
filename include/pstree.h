@@ -70,7 +70,7 @@ static inline int get_pid_by_idx(int pid_idx)
 
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
-extern void dump_pids(void);
+extern void show_pids(void);
 extern int init_pstree(int pid);
 extern int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx);
 extern int get_host_pid(int vpid, struct pstree_ctx *ctx);

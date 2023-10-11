@@ -44,10 +44,13 @@ struct pid_info *get_pid_info(int pid)
 	return NULL;
 }
 
-void dump_pids(void)
+void show_pids(void)
 {
 	int i;
 	struct pid_info *p;
+
+	if (!show_debug_info())
+		return;
 
 	for (i = 0; i < PID_HASH_SIZE; i++) {
 		if (hlist_empty(&tmpl_ctx.hash[i]))

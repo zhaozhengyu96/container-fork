@@ -82,12 +82,15 @@ int submit_tasks(struct thread_pool *pool, int tid, struct operate *ops,
 	return 0;
 }
 
-void dump_all_tasks(struct thread_pool *pool)
+void show_task_queues(struct thread_pool *pool)
 {
 	int i, j;
 	Dl_info info;
 	void *addr;
 	struct task_queue *q;
+
+	if (!show_debug_info())
+		return;
 
 	for (i = 0; i < pool->nr_threads; i++) {
 		q = &pool->threads[i].queue;

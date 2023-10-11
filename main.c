@@ -520,10 +520,11 @@ static int init_in_parallel(void)
 		submit_tasks(pool, i+1, ops, sizeof(ops));
 	}
 
-	dump_all_tasks(pool);
+	show_task_queues(pool);
 	run_all_threads(pool);
 	op_wait(get_sync_arg(pool, DUMP_FD_DONE));
 	flush_eventpoll_dinfo_queue();
+        show_fdtree();
 
 	return 0;
 }

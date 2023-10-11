@@ -25,7 +25,12 @@ extern void vprint_with_level(enum log_level level, const char *restrict fmt, va
 extern enum log_level get_log_level(void);
 extern int set_log_level(enum log_level level);
 
-static inline int can_dump_msg(void)
+/*
+ * Although output may be suppressed by loglevel,
+ * additional show function execution overhead still exits.
+ * Avoid such calling overhead by using this helper.
+ */
+static inline int show_debug_info(void)
 {
 	return get_log_level() == LOGLEVEL_DEBUG ? 1 : 0;
 }

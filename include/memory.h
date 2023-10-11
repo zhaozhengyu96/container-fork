@@ -93,6 +93,6 @@ extern struct vm_area_list *vml_array;
 
 extern int collect_mappings(int pid_idx);
 extern int dump_shmem_fds(void);
-extern void dump_mappings(void);
+extern void show_mappings(void);
 
 #endif /* __CR_SHMEM_H__ */

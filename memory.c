@@ -425,13 +425,13 @@ err:
 	return ret;
 }
 
-void dump_mappings(void)
+void show_mappings(void)
 {
 	struct vma_area *vma;
 	int i;
 	int p;
 
-	if (!can_dump_msg())
+	if (!show_debug_info())
 		return;
 
 	for_each_pid_no_first(p, i) {
