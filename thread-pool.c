@@ -138,8 +138,11 @@ int op_wait(futex_t *f)
 
 int op_wake(futex_t *f)
 {
-	/* wakeup by the last thread */
-	if (!atomic_dec_and_test(&f->raw))
+	/*
+	 * Wakeup by the last thread. atomic_dec_and_test() atomically decrements
+	 * arg by 1 and returns true if the result is 0.
+	 */
+	if (atomic_dec_and_test(&f->raw))
 		futex_wake(f);
 	return 0;
 }
