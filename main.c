@@ -22,6 +22,7 @@
 #include "files.h"
 #include "common/xmalloc.h"
 #include "fault-injection.h"
+#include "thread-pool.h"
 
 extern int sanity_check(int);
 /*
@@ -556,46 +557,73 @@ err_ctl_arr:
 	return -1;
 }
 
-static int init_in_parallel(int src_nspid)
+static int init_in_parallel(void)
 {
+#define SK_COLLECTED	0
+#define FDTREE_READY	1
+#define DUMP_FD_DONE	2
+
+	struct thread_pool *pool;
 	int p, i;
-	pthread_t fdtree_th;
-	pthread_t socket_th;
-	futex_t sk_collected;
-	void *status;
 
-	futex_init(&sk_collected);
-	if (pthread_create(&socket_th, NULL, &collect_sockets_thread, &sk_collected)) {
-		pr_err("create collect_sockets_thread failed");
+	pool = create_thread_pool(1 + max(tmpl_ctx.nr_pids, FD_TYPES__MAX));
+	if (!pool) {
+		pr_err("create thread pool failed\n");
 		return -1;
 	}
-	if (pthread_create(&fdtree_th, NULL, &init_fdtree_thread, &sk_collected)) {
-		pr_err("create init_fdtree_thread failed");
-		return -1;
-	}
+
+	/* init fd_tree_lock*/
+	pthread_spin_init(&fd_tree_lock, 0);
+
+	/* init sync variables */
+	init_sync_arg(pool, SK_COLLECTED, 1);
+	init_sync_arg(pool, FDTREE_READY, tmpl_ctx.nr_pids - 1);
+	init_sync_arg(pool, DUMP_FD_DONE, FD_TYPES__MAX);
+
+	/* setup collect_sockets task */
+	for (i = 0; i < 1; i++) {
+		struct operate ops[] = {
+			{&collect_sockets, NULL},
+			{&op_wake, get_sync_arg(pool, SK_COLLECTED)},
+		};
+
+		submit_tasks(pool, i, ops, sizeof(ops));
+	};
+
+	/* setup build fdtree tasks & dump misc tasks */
 	for_each_pid_no_first(p, i) {
-		if (pthread_create(&per_task_th[i], NULL, &dump_misc_thread, &th_args[i])) {
-			pr_err("create init_one_task thread failed");
-			return -1;
-		}
+		struct operate ops[] = {
+			{&build_fdtree, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, FDTREE_READY)},
+			{&collect_mappings, (void *)(long)i},
+			{&dump_task_fs, (void *)(long)i},
+		};
+
+		submit_tasks(pool, i, ops, sizeof(ops));
 	}
 
-	for_each_pid_no_first(p, i) {
-		if (pthread_join(per_task_th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute dump_misc_thread for pid %d failed\n", p);
-			return -1;
+	/* setup dump fd tasks */
+	for (i = 0; i < FD_TYPES__MAX; i++) {
+		struct operate ops[] = {
+			{&op_wait, get_sync_arg(pool, FDTREE_READY)},
+			{NULL, NULL}, /* nop operate */
+			{&dump_one_fdtype, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, DUMP_FD_DONE)},
+		};
+
+		if (is_socket_type(i)) {
+			struct operate op = {&op_wait, get_sync_arg(pool, SK_COLLECTED)};
+			ops[1] = op;
 		}
-	}
-	if (pthread_join(socket_th, &status) || PTR_ERR(status)) {
-		pr_err("execute collect_sockets_thread failed\n");
-		return -1;
-	}
-	if (pthread_join(fdtree_th, &status) || PTR_ERR(status)) {
-		pr_err("execute init_fdtree_thread failed\n");
-		return -1;
+
+		/* skip the first thread used by collect socket */
+		submit_tasks(pool, i+1, ops, sizeof(ops));
 	}
 
-	dump_mappings();
+	dump_all_tasks(pool);
+	run_all_threads(pool);
+	op_wait(get_sync_arg(pool, DUMP_FD_DONE));
+	flush_eventpoll_dinfo_queue();
 
 	return 0;
 }
@@ -650,7 +678,7 @@ static int dump_tasks(int tpid)
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	if (init_in_parallel(tpid)) {
+	if (init_in_parallel()) {
 		pr_err("init in parallel failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
