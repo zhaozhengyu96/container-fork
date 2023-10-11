@@ -143,7 +143,7 @@ int sanity_check(int tpid)
 	}
 
 	for_each_pid_no_first(p, i) {
-		if (dump_task_fs(p, i))
+		if (dump_task_fs(i))
 			nr_chk_err++;
 	}
 

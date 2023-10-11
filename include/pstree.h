@@ -62,6 +62,12 @@ static inline void init_pid_hash(struct pstree_ctx *ctx)
 		INIT_HLIST_HEAD(&ctx->hash[i]);
 }
 
+/* get init pid of template containre */
+static inline int get_pid_by_idx(int pid_idx)
+{
+	return tmpl_ctx.pid_array[pid_idx];
+}
+
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
 extern void dump_pids(void);

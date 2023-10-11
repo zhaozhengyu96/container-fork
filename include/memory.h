@@ -91,7 +91,7 @@ struct vma_area {
 
 extern struct vm_area_list *vml_array;
 
-extern int collect_mappings(int tpid, int pid_idx);
+extern int collect_mappings(int pid_idx);
 extern int dump_shmem_fds(void);
 extern void dump_mappings(void);
 

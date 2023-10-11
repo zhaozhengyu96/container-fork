@@ -443,14 +443,16 @@ void dump_mappings(void)
 	}
 }
 
-int collect_mappings(int tpid, int pid_idx)
+int collect_mappings(int pid_idx)
 {
+	int pid;
 	int ret;
 
 	INIT_LIST_HEAD(&vml_array[pid_idx].h);
 	vml_array[pid_idx].nr = 0;
 	vml_array[pid_idx].nr_memfd = 0;
-	ret = parse_smaps(tpid, &vml_array[pid_idx]);
+	pid = get_pid_by_idx(pid_idx);
+	ret = parse_smaps(pid, &vml_array[pid_idx]);
 
 	return ret;
 }

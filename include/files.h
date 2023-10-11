@@ -301,7 +301,7 @@ extern struct fd_desc *find_memfd(int pid, int dev, int ino);
 extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d);
 extern int restore_pipe_data(int pfd, struct pipe_data *data);
 extern int dump_one_reg_file(int lfd, struct fd_desc *d);
-extern int dump_task_fs(int pid, int pid_idx);
+extern int dump_task_fs(int pid_idx);
 extern int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count);
 extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
 extern int make_parent_dirs_if_need(int mntns_root, char *path);

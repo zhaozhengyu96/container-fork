@@ -9,6 +9,7 @@
 #include "files.h"
 #include "pr.h"
 #include "spy.h"
+#include "pstree.h"
 #include "common/xmalloc.h"
 
 struct task_fs *fs_array;
@@ -775,15 +776,17 @@ static int dump_one_task_fs(char *path, char *buf, bool *deleted)
 	return 0;
 }
 
-int dump_task_fs(int pid, int pid_idx)
+int dump_task_fs(int pid_idx)
 {
 	char *cwd, *root;
 	char path[32];
 	bool deleted = 0;
+	int pid;
 	int ret = 0;
 
 	cwd = fs_array[pid_idx].cwd;
 	root = fs_array[pid_idx].root;
+	pid = get_pid_by_idx(pid_idx);
 
 	/* dump cwd */
 	sprintf(path, "/proc/%d/cwd", pid);

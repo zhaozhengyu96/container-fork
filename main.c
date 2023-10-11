@@ -382,17 +382,17 @@ static int resume_child_tasks(int dst_ppid)
 static void *dump_misc_thread(void *arg)
 {
 	struct thread_arg *ta;
-	int tpid, pid_idx;
+	int pid_idx;
 
 	ta = arg;
-	tpid = ta->tpid;
 	pid_idx = ta->pid_idx;
 
-	if (collect_mappings(tpid, pid_idx)) {
+	if (collect_mappings(pid_idx)) {
 		pr_err("collect_mappings failed\n");
 		return ERR_PTR(-1);
 	}
-	if (dump_task_fs(tpid, pid_idx)) {
+
+	if (dump_task_fs(pid_idx)) {
 		pr_err("dump_task_fs failed\n");
 		return ERR_PTR(-1);
 	}
