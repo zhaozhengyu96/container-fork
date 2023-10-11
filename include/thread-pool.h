@@ -53,6 +53,7 @@ extern struct thread_pool* create_thread_pool(int nr);
 extern int destroy_thread_pool(struct thread_pool *pool);
 extern int submit_tasks(struct thread_pool *pool, int tid, struct operate *ops,
 			int opt_size);
+extern void dump_all_tasks(struct thread_pool *pool);
 extern int get_idle_thread(struct thread_pool *pool);
 extern int run_all_threads(struct thread_pool *pool);
 extern int run_one_thread(struct thread_pool *pool, int tid);

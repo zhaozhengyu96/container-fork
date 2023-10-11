@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <pthread.h>
+#include <dlfcn.h>
 
 #include "pr.h"
 #include "common/xmalloc.h"
@@ -79,6 +80,26 @@ int submit_tasks(struct thread_pool *pool, int tid, struct operate *ops,
 	curr->nr_tasks += size;
 
 	return 0;
+}
+
+void dump_all_tasks(struct thread_pool *pool)
+{
+	int i, j;
+	Dl_info info;
+	void *addr;
+	struct task_queue *q;
+
+	for (i = 0; i < pool->nr_threads; i++) {
+		q = &pool->threads[i].queue;
+		pr_debug("task_queue %d: nr = %d\n", i, q->nr_tasks);
+
+		for (j = 0; j < q->nr_tasks; j++) {
+			memset(&info, 0, sizeof(Dl_info));
+			addr = q->tasks[j].op_func;
+			dladdr(addr, &info);
+			pr_debug("	task %d = %p, %s\n", j, addr, info.dli_sname);
+		}
+	}
 }
 
 int get_idle_thread(struct thread_pool *pool)
