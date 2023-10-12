@@ -109,7 +109,7 @@ static void parse_vma_vmflags(char *buf, struct vma_area *vma_area)
 {
 	int io_pf = 0;
 
-	__parse_vmflags(buf, &vma_area->e.flags, &vma_area->madv, &io_pf);
+	__parse_vmflags(buf, &vma_area->e.flags, &vma_area->e.madv, &io_pf);
 
 	/*
 	 * vmsplice doesn't work for VM_IO and VM_PFNMAP mappings, the

@@ -83,7 +83,6 @@ struct vma_area {
 	struct list_head list;
 	struct fd_desc *fd_desc;
 	struct stat *vmst;
-	uint64_t madv; /* madvise flags bitmap */
 	int vm_socket_id;
 	int shmid;
 	int pid;

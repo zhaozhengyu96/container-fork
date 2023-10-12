@@ -618,12 +618,37 @@ static int fown_handle(struct fown_args *args)
 	return 0;
 }
 
+static int restore_madvise(unsigned long addr, unsigned long len, uint64_t advs)
+{
+	unsigned long m;
+	int ret;
+
+	if (!advs)
+		return 0;
+
+	for (m = 0; m < sizeof(advs) * 8; m++) {
+		if (!(advs & (1ul << m)))
+			continue;
+
+		ret = sys_madvise(addr, len, m);
+		if (ret) {
+			pr_err("madvise 0x%lx with 0x%lx failed, ret=%d\n",
+			       addr, m, ret);
+			return -1;
+		}
+		advs &= ~(1ul << m);
+		if (!advs)
+			return 0;
+	}
+
+	return 0;
+}
+
 static int restore_mapping(vma_entry_t *vma_entry, int root)
 {
 	unsigned long len = vma_entry->end - vma_entry->start;
 	unsigned long addr = vma_entry->start;
 	int flags = vma_entry->flags | MAP_FIXED;
-	int ret = 0;
 	int fd;
 
 	if (vma_entry->fd == -1) {
@@ -641,13 +666,16 @@ static int restore_mapping(vma_entry_t *vma_entry, int root)
 	if (addr != vma_entry->start) {
 		pr_err("Can't restore 0x%lx mapping with %lx\n",
 		       vma_entry->start, addr);
-		ret = -1;
+		return -1;
 	}
+
+	if (restore_madvise(addr, len, vma_entry->madv))
+		return -1;
 
 	if (vma_entry->fd == -1)
 		sys_close(fd);
 
-	return ret;
+	return 0;
 }
 
 static int replace_vma_handle(struct vma_args *args)

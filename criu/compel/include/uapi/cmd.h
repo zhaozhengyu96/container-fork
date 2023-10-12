@@ -129,8 +129,9 @@ typedef struct {
 	int flags;
 	int fd;
 	uint32_t status;
-	uint32_t fdflags; /* file status flags */
-	char rpath[PATH_MAX]; /* relative path */
+	uint32_t fdflags;	/* file status flags */
+	uint64_t madv;		/* madvise flags bitmap */
+	char rpath[PATH_MAX];	/* relative path */
 } vma_entry_t;
 
 struct vma_args {
