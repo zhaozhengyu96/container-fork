@@ -43,6 +43,7 @@
 #define BUF_SIZE			1024
 #define MAX_NUM_SIGNALS 		200
 #define MAX_INJECTED_FDS		256
+#define MAX_DONTFORK_VMAS		32
 
 struct cgroup_v1_subsys {
 	const char *subsys;
@@ -123,6 +124,9 @@ siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
 /* injected fds */
 int injected_fd[MAX_INJECTED_FDS] = { 0 };
 int injected_fd_nr = 0;
+/* MADV_DONTFORK VMAS */
+dontfork_vma_t dvmas[MAX_DONTFORK_VMAS] = { 0 };
+int nr_dontfork_vmas = 0;
 
 /* original sid & pgid */
 int pgid = -1;
@@ -159,6 +163,29 @@ static int inject_fds(struct init_args *args)
 		ifd[i].rfd = fd;
 		injected_fd[i] = fd;
 	}
+
+	return 0;
+}
+
+static int inherit_dontfork_vmas(struct init_args *args)
+{
+	dontfork_vma_t *e;
+	int i;
+
+	nr_dontfork_vmas = args->nr_dontfork_vmas;
+	if (nr_dontfork_vmas > MAX_DONTFORK_VMAS) {
+		pr_info("Number of MADV_DOFORK vmas exceeds limit\n");
+		return -1;
+	}
+
+	e = ADDR_ADD(args, args->dontfork_vmas_off);
+	for (i = 0; i < nr_dontfork_vmas; i++) {
+		if (sys_madvise(e[i].start, e[i].len, MADV_DOFORK)) {
+			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", e[i].start);
+			return -1;
+		}
+	}
+	memcpy(dvmas, e, sizeof(dontfork_vma_t) * nr_dontfork_vmas);
 
 	return 0;
 }
@@ -236,6 +263,9 @@ static int init_handle(struct init_args *args)
 	}
 
 	if (inject_fds(args))
+		return -1;
+
+	if (inherit_dontfork_vmas(args))
 		return -1;
 
 	return 0;
@@ -319,6 +349,9 @@ void parasite_cleanup(void)
 
 	for (i = 0; i < injected_fd_nr; i++)
 		sys_close(injected_fd[i]);
+
+	for (i = 0; i < nr_dontfork_vmas; i++)
+		sys_madvise(dvmas[i].start, dvmas[i].len, MADV_DONTFORK);
 }
 
 /* replace dst_fd with src_fd */

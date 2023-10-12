@@ -126,6 +126,7 @@ int init_template_process(int src_nspid, int pid_idx)
 	struct init_args *args;
 	struct vma_area *vma;
 	injectfd_t *ifd;
+	dontfork_vma_t *dvma;
 	int nr;
 
 	/* host root fd */
@@ -154,11 +155,13 @@ int init_template_process(int src_nspid, int pid_idx)
 	compel_copy_sigpnd(ctl_arr[pid_idx], ADDR_ADD(args, args->pnd_sigs_off),
 			   &args->nr_private, &args->nr_shared);
 
-	/* fill injectfd args */
+	/* fill vma related args */
 	args->nr_fds = vml_array[pid_idx].nr_memfd;
 	args->injectfd_off = sizeof(siginfo_t) * (args->nr_private + args->nr_shared) +
 		args->pnd_sigs_off;
-	BUG_ON(sizeof(injectfd_t) * args->nr_fds + args->injectfd_off  > PARASITE_ARG_SIZE);
+	args->nr_dontfork_vmas = vml_array[pid_idx].nr_dontfork_vmas;
+	args->dontfork_vmas_off = sizeof(injectfd_t) * args->nr_fds + args->injectfd_off;
+	BUG_ON(sizeof(dontfork_vma_t) * args->nr_dontfork_vmas + args->dontfork_vmas_off  > PARASITE_ARG_SIZE);
 
 	ifd = ADDR_ADD(args, args->injectfd_off);
 	nr = 0;
@@ -171,6 +174,15 @@ int init_template_process(int src_nspid, int pid_idx)
 		}
 	}
 	BUG_ON(nr != vml_array[pid_idx].nr_memfd);
+
+	dvma = ADDR_ADD(args, args->dontfork_vmas_off);
+	nr = 0;
+	list_for_each_entry(vma, &vml_array[pid_idx].dontfork, dontfork_list) {
+		dvma[nr].start = vma->e.start;
+		dvma[nr].len = vma->e.end - vma->e.start;
+		nr++;
+	}
+	BUG_ON(nr != vml_array[pid_idx].nr_dontfork_vmas);
 
 	/* setup fault injection strategy */
 	args->fi_strategy = fi_strategy;

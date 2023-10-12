@@ -74,13 +74,16 @@
 
 struct vm_area_list {
 	struct list_head h;
+	struct list_head dontfork;
 	unsigned int nr;
 	unsigned int nr_memfd;
+	unsigned int nr_dontfork_vmas;
 };
 
 struct vma_area {
 	vma_entry_t e;
 	struct list_head list;
+	struct list_head dontfork_list;
 	struct fd_desc *fd_desc;
 	struct stat *vmst;
 	int vm_socket_id;

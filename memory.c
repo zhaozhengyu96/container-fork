@@ -366,12 +366,24 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		}
 
 		if (vma_area) {
+			bool drop_vma = true;
+
 			if (vma_area->e.status & VMA_DUMP_MASK) {
-				list_add_tail(&vma_area->list, &vm_area_list->h);
+				drop_vma = false;
 				vm_area_list->nr++;
+				list_add_tail(&vma_area->list, &vm_area_list->h);
+
 				if (vma_area->e.status & VMA_AREA_MEMFD)
 					vm_area_list->nr_memfd++;
-			} else
+			}
+
+			if (vma_area->e.madv & (1ul << MADV_DONTFORK)) {
+				drop_vma = false;
+				vm_area_list->nr_dontfork_vmas++;
+				list_add_tail(&vma_area->dontfork_list, &vm_area_list->dontfork);
+			}
+
+			if (drop_vma)
 				xfree(vma_area);
 		}
 
@@ -454,8 +466,10 @@ int collect_mappings(int pid_idx)
 	int ret;
 
 	INIT_LIST_HEAD(&vml_array[pid_idx].h);
+	INIT_LIST_HEAD(&vml_array[pid_idx].dontfork);
 	vml_array[pid_idx].nr = 0;
 	vml_array[pid_idx].nr_memfd = 0;
+	vml_array[pid_idx].nr_dontfork_vmas = 0;
 	pid = get_pid_by_idx(pid_idx);
 	ret = parse_smaps(pid, &vml_array[pid_idx]);
 

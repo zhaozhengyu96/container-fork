@@ -45,6 +45,11 @@ typedef struct {
 	int rfd; /* return template fd to spy */
 } injectfd_t;
 
+typedef struct {
+	uint64_t start;
+	uint64_t len;
+} dontfork_vma_t;
+
 /*
  * The memory layout of struct init_args is the following:
  * Low address start first.
@@ -54,6 +59,8 @@ typedef struct {
  * |   (nr_private + nr_shared) * sizeof(siginfo_t)       |
  * +------------------------------------------------------+ <--- injectfd_off
  * |   nr_fds * sizeof(inject_fd_t)                       |
+ * +------------------------------------------------------+ <-- dontfork_vmas_off
+ * |   nr_dontfork_vmas * sizeof(dontfork_vma_t)          |
  * +------------------------------------------------------+
  * |   empty args area                                    |
  * +------------------------------------------------------+ <--- PARASITE_ARG_SIZE
@@ -70,6 +77,9 @@ struct init_args {
 
 	int nr_fds;
 	unsigned long injectfd_off;
+
+	int nr_dontfork_vmas;
+	unsigned long dontfork_vmas_off;
 };
 
 struct fork_args {
