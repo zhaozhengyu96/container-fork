@@ -36,6 +36,11 @@ struct exit_info {
 	int target_cntr;
 };
 
+static inline long timediff(struct timeval start, struct timeval end)
+{
+	return 1000000 * (end.tv_sec - start.tv_sec) + end.tv_usec - start.tv_usec;
+}
+
 extern void print_backtrace();
 
 #ifdef PERF_TEST

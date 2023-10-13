@@ -5,6 +5,7 @@
 
 #define TASK_QUEUE_SIZE		32
 #define SYNC_ARG_SIZE		32
+#define TIME_SLOTS		8
 #define cpu_relax()		asm volatile("rep; nop")
 
 
@@ -23,6 +24,8 @@ struct thread_ctx {
 	futex_t run;			/* kick thread to run */
 	pthread_t th;			/* ID returned by pthread_create() */
 	int tid;			/* thread id (numbering from 0) */
+	int ts_idx;			/* current idx of ts array */
+	struct timeval ts[TIME_SLOTS];	/* logtime array */
 	struct task_queue queue;	/* task qeueue */
 };
 
@@ -49,6 +52,11 @@ static inline void init_sync_arg(struct thread_pool *pool, unsigned int i, int v
 	futex_set(&pool->area[i].f, val);
 }
 
+static inline void *get_thread_ctx(struct thread_pool *pool, int tid)
+{
+	return &pool->threads[tid];
+}
+
 extern struct thread_pool* create_thread_pool(int nr);
 extern int destroy_thread_pool(struct thread_pool *pool);
 extern int submit_tasks(struct thread_pool *pool, int tid, struct operate *ops,
@@ -59,5 +67,7 @@ extern int run_all_threads(struct thread_pool *pool);
 extern int run_one_thread(struct thread_pool *pool, int tid);
 extern int op_wait(futex_t *f);
 extern int op_wake(futex_t *f);
+extern int op_logtime(struct thread_ctx *ctx);
+extern void show_task_queue_traces(struct thread_pool *pool);
 
 #endif

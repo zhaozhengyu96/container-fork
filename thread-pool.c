@@ -1,8 +1,10 @@
 #include <errno.h>
 #include <pthread.h>
 #include <dlfcn.h>
+#include <sys/time.h>
 
 #include "pr.h"
+#include "util.h"
 #include "common/xmalloc.h"
 #include "common/err.h"
 #include "common/lock.h"
@@ -24,6 +26,13 @@ static void *task_thread(void *arg)
 			func = queue->tasks[i].op_func;
 			if (!func)
 				continue;
+
+			/* special handle for logtime */
+			if (func == (void *)&op_logtime) {
+				func(ctx);
+				continue;
+			}
+
 			ret = func(queue->tasks[i].op_arg);
 			if (ret)
 				return ERR_PTR(-1);
@@ -148,4 +157,26 @@ int op_wake(futex_t *f)
 	if (atomic_dec_and_test(&f->raw))
 		futex_wake(f);
 	return 0;
+}
+
+int op_logtime(struct thread_ctx *ctx)
+{
+	gettimeofday(&ctx->ts[ctx->ts_idx++], NULL);
+	return 0;
+}
+
+void show_task_queue_traces(struct thread_pool *pool)
+{
+	struct thread_ctx *ctx;
+	int i, j;
+
+	for (i = 0; i < pool->nr_threads; i++) {
+		ctx = &pool->threads[i];
+		printf("task_queue %d (us):", i);
+		for (j = 0; j < ctx->ts_idx - 1; j++) {
+			printf("\t%-10ld", timediff(ctx->ts[j], ctx->ts[j+1]));
+		}
+
+		printf("\n");
+	}
 }

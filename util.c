@@ -8,11 +8,6 @@
 
 static enum log_level loglevel = LOGLEVEL_INFO;
 
-static inline long timediff(struct timeval start, struct timeval end)
-{
-	return 1000000 * (end.tv_sec - start.tv_sec) + end.tv_usec - start.tv_usec;
-}
-
 #ifdef PERF_TEST
 void time_trace(struct timeval *ts, int *index)
 {
