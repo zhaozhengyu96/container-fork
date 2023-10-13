@@ -231,12 +231,12 @@ static void *tracer_thread(void *arg)
 	futex_set_and_wake(&ta->done, 1);
 	futex_wait_until(&ta->work, INIT_TASK);
 
-	if (infect_one_task(tpid, pid_idx)) {
+	if (infect_one_task(pid_idx)) {
 		pr_err("infect_one_task failed\n");
 		goto err_out;
 	}
 
-	if (init_template_process(ta->src_nspid, pid_idx)) {
+	if (init_template_process(pid_idx)) {
 		pr_err("init_template_process failed\n");
 		goto err_out;
 	}
@@ -245,7 +245,7 @@ static void *tracer_thread(void *arg)
 	futex_wait_until(&ta->work, RESUME_TASK);
 
 	/* If resume failed, kill tmpl process */
-	if (resume_task(ctl_arr[pid_idx])) {
+	if (resume_task(pid_idx)) {
 		pr_err("resume task failed\n");
 		goto err_out;
 	}

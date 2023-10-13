@@ -29,13 +29,13 @@ extern struct tsock_channel *tsock_ch;
 extern struct parasite_ctl **ctl_arr;
 
 extern int init_tpid_data(int tpid);
-extern int init_template_process(int src_nspid, int pid_idx);
+extern int init_template_process(int pid_idx);
 extern void close_tsock_channel(void);
 extern int fork_children(int dst_nspid, int *child_vpids);
 extern int setup_alarm_handler(void);
 extern int stop_one_task(int tpid);
-extern int infect_one_task(int tpid, int pid_idx);
-extern int resume_task(struct parasite_ctl *ctl);
+extern int infect_one_task(int pid_idx);
+extern int resume_task(int pid_idx);
 extern int resume_one_child(int pid, int pid_idx);
 extern int isolate_tasks(int tpid, int dst_ppid);
 extern int post_fork(int dst_ppid);

@@ -119,7 +119,8 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-int init_template_process(int src_nspid, int pid_idx)
+extern int tpid;
+int init_template_process(int pid_idx)
 {
 	int ret, tsock;
 	int fds[2];
@@ -127,6 +128,7 @@ int init_template_process(int src_nspid, int pid_idx)
 	struct vma_area *vma;
 	injectfd_t *ifd;
 	dontfork_vma_t *dvma;
+	int src_nspid = tpid;
 	int nr;
 
 	/* host root fd */
@@ -406,10 +408,11 @@ static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
 	return 0;
 }
 
-int resume_task(struct parasite_ctl *ctl)
+int resume_task(int pid_idx)
 {
 	int state = COMPEL_TASK_ALIVE;
-	int pid = compel_get_rpid(ctl);
+	int pid = get_pid_by_idx(pid_idx);
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
 
 	if (compel_cure(ctl)) {
 		pr_err("Can't cure victim %d\n", pid);
@@ -558,9 +561,9 @@ int stop_one_task(int tpid)
 	return 0;
 }
 
-int infect_one_task(int tpid, int pid_idx)
+int infect_one_task(int pid_idx)
 {
-	ctl_arr[pid_idx] = do_infection(tpid);
+	ctl_arr[pid_idx] = do_infection(get_pid_by_idx(pid_idx));
 	if (!ctl_arr[pid_idx]) {
 		pr_err("Can't prepare parasite_ctl for pid_idx:%d\n", pid_idx);
 		return -1;
