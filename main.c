@@ -34,9 +34,6 @@ int vflag;
 int tflag;
 int iflag;
 
-pthread_t *tracer_th;
-pthread_t *per_task_th;
-struct thread_arg *th_args;
 int tpid;
 char *sk_path;
 int sk;
@@ -206,103 +203,6 @@ static void usage(char *cmd)
 		"  -c|--checker		sanity check to ensure pstree-fork successfully\n");
 }
 
-/*
- * This thread is primarily used to ptrace one template process:
- *	1. stop the template process and its threads.
- *	2. inject a parasite engine
- *	3. resume it
- */
-#define INIT_TASK	1
-#define RESUME_TASK	2
-static void *tracer_thread(void *arg)
-{
-	struct thread_arg *ta;
-	int tpid, pid_idx;
-
-	ta = arg;
-	tpid = ta->tpid;
-	pid_idx = ta->pid_idx;
-
-	if (stop_one_task(tpid)) {
-		pr_err("stop_one_task failed\n");
-		return ERR_PTR(-1);
-	}
-
-	futex_set_and_wake(&ta->done, 1);
-	futex_wait_until(&ta->work, INIT_TASK);
-
-	if (infect_one_task(pid_idx)) {
-		pr_err("infect_one_task failed\n");
-		goto err_out;
-	}
-
-	if (init_template_process(pid_idx)) {
-		pr_err("init_template_process failed\n");
-		goto err_out;
-	}
-
-	futex_set_and_wake(&ta->done, 1);
-	futex_wait_until(&ta->work, RESUME_TASK);
-
-	/* If resume failed, kill tmpl process */
-	if (resume_task(pid_idx)) {
-		pr_err("resume task failed\n");
-		goto err_out;
-	}
-
-	return NULL;
-err_out:
-	ta->rc = -1;
-	futex_set_and_wake(&ta->done, 1);
-	return ERR_PTR(-1);
-}
-
-static inline int __wait_tracers_ret(void)
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		futex_wait_while(&th_args[i].done, 0);
-		if (th_args[i].rc)
-			return -1;
-	}
-
-	return 0;
-}
-
-static int start_tracer_threads(int src_nspid)
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		th_args[i].tpid = p;
-		th_args[i].pid_idx = i;
-		th_args[i].src_nspid = src_nspid;
-		th_args[i].rc = 0;
-		futex_init(&th_args[i].work);
-		futex_init(&th_args[i].done);
-		if (pthread_create(&tracer_th[i], NULL, &tracer_thread, &th_args[i])) {
-			pr_err("create init_one_task thread failed");
-			return -1;
-		}
-	}
-
-	return __wait_tracers_ret();
-}
-
-/* The real logic is executed in tracer_thread() */
-static int init_template_tasks(void)
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		futex_set(&th_args[i].done, 0);
-		futex_set_and_wake(&th_args[i].work, INIT_TASK);
-	}
-
-	return __wait_tracers_ret();
-}
-
 /* The real logic is executed in tracer_thread() */
 static int resume_template_tasks(void)
 {
@@ -324,12 +224,14 @@ static int resume_template_tasks(void)
 	 * compel_stop_on_syscall() calls `wait4(-1, &status, __WALL, NULL)`
 	 * but only want to wait child tracee threads related to `ctl->rpid`.
 	 */
+
+	/* FIXME: resume task is broken by introducing thread pool */
 	for_each_pid_no_first(p, i) {
-		futex_set_and_wake(&th_args[i].work, RESUME_TASK);
-		if (pthread_join(tracer_th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute resume_task of tracer_thread for pid %d failed\n", p);
-			return -1;
-		}
+	//	futex_set_and_wake(&th_args[i].work, RESUME_TASK);
+	//	if (pthread_join(tracer_th[i], &status) || PTR_ERR(status)) {
+	//		pr_err("execute resume_task of tracer_thread for pid %d failed\n", p);
+	//		return -1;
+	//	}
 	}
 
 	return 0;
@@ -412,18 +314,6 @@ int init_memory(void)
 	if(!fs_array)
 		goto err_fs_array;
 
-	tracer_th = xmalloc(sizeof(*tracer_th) * nr_pids);
-	if (!tracer_th)
-		goto err_tracer_th;
-
-	per_task_th = xmalloc(sizeof(*per_task_th) * nr_pids);
-	if (!per_task_th)
-		goto err_per_task_th;
-
-	th_args = xmalloc(sizeof(*th_args) * nr_pids);
-	if (!th_args)
-		goto err_th_args;
-
 	tsock_ch = xmalloc(nr_pids * sizeof(struct tsock_channel));
 	if (!tsock_ch)
 		goto err_tsock_ch;
@@ -443,12 +333,6 @@ err_udat_nr_fds:
 err_child_vpids:
 	xfree(tsock_ch);
 err_tsock_ch:
-	xfree(th_args);
-err_th_args:
-	xfree(per_task_th);
-err_per_task_th:
-	xfree(tracer_th);
-err_tracer_th:
 	xfree(fs_array);
 err_fs_array:
 	xfree(ctl_arr);
@@ -457,11 +341,14 @@ err_ctl_arr:
 	return -1;
 }
 
-static int init_in_parallel(void)
+static int dump_in_parallel(void)
 {
-#define SK_COLLECTED	0
-#define FDTREE_READY	1
-#define DUMP_FD_DONE	2
+#define PSTREE_STOP	0
+#define SK_COLLECTED	1
+#define FDTREE_READY	2
+#define DUMP_FD_DONE	3
+#define DUMP_FINISH	4
+#define RESUME_TASK	5
 
 	struct thread_pool *pool;
 	int p, i;
@@ -476,15 +363,21 @@ static int init_in_parallel(void)
 	pthread_spin_init(&fd_tree_lock, 0);
 
 	/* init sync variables */
+	init_sync_arg(pool, PSTREE_STOP, tmpl_ctx.nr_pids - 1);
 	init_sync_arg(pool, SK_COLLECTED, 1);
 	init_sync_arg(pool, FDTREE_READY, tmpl_ctx.nr_pids - 1);
 	init_sync_arg(pool, DUMP_FD_DONE, FD_TYPES__MAX);
+	init_sync_arg(pool, DUMP_FINISH, tmpl_ctx.nr_pids);
+	init_sync_arg(pool, RESUME_TASK, tmpl_ctx.nr_pids - 1);
 
 	/* setup collect_sockets task */
 	for (i = 0; i < 1; i++) {
 		struct operate ops[] = {
 			{&collect_sockets, NULL},
 			{&op_wake, get_sync_arg(pool, SK_COLLECTED)},
+			{&op_wait, get_sync_arg(pool, DUMP_FD_DONE)},
+			{&flush_eventpoll_dinfo_queue, NULL},
+			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
 		};
 
 		submit_tasks(pool, i, ops, sizeof(ops));
@@ -493,6 +386,8 @@ static int init_in_parallel(void)
 	/* setup build fdtree tasks & dump misc tasks */
 	for_each_pid_no_first(p, i) {
 		struct operate ops[] = {
+			{&stop_one_task, (void *)(long)p},
+			{&op_wake, get_sync_arg(pool, PSTREE_STOP)},
 			{&build_fdtree, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, FDTREE_READY)},
 			{&collect_mappings, (void *)(long)i},
@@ -520,10 +415,34 @@ static int init_in_parallel(void)
 		submit_tasks(pool, i+1, ops, sizeof(ops));
 	}
 
+	/* infect & cmd_init */
+	for_each_pid_no_first(p, i) {
+		struct operate ops[] = {
+			{&op_wait, get_sync_arg(pool, DUMP_FD_DONE)},
+			{&infect_one_task, (void *)(long)i},
+			{&init_template_process, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
+			{&op_wait, get_sync_arg(pool, RESUME_TASK)},
+		};
+
+		submit_tasks(pool, i, ops, sizeof(ops));
+	}
+
 	show_task_queues(pool);
+
+	/* timeout to interrupt template tasks */
+	alarm(10);
 	run_all_threads(pool);
-	op_wait(get_sync_arg(pool, DUMP_FD_DONE));
-	flush_eventpoll_dinfo_queue();
+	op_wait(get_sync_arg(pool, PSTREE_STOP));
+	alarm(0);
+
+	if (pstree_changed(tpid)) {
+		pr_err("Template pstree changed during stopping\n");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	/* wait for all dump work to complete */
+	op_wait(get_sync_arg(pool, DUMP_FINISH));
         show_fdtree();
 
 	return 0;
@@ -565,27 +484,9 @@ static int dump_tasks(int tpid)
 		pr_err("setup_alarm_handler failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
-	alarm(10);
 
-	if (start_tracer_threads(tpid)) {
-		pr_err("start tracer threads failed.\n");
-		exit(-ERR_DUMP_TASKS);
-	}
-
-	alarm(0);
-
-	if (pstree_changed(tpid)) {
-		pr_err("Template pstree changed during stopping\n");
-		exit(-ERR_DUMP_TASKS);
-	}
-
-	if (init_in_parallel()) {
+	if (dump_in_parallel()) {
 		pr_err("init in parallel failed.\n");
-		exit(-ERR_DUMP_TASKS);
-	}
-
-	if (init_template_tasks()) {
-		pr_err("init template processes failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
 
