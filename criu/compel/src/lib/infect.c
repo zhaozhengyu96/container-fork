@@ -1441,7 +1441,7 @@ static int parasite_fini_seized(struct parasite_ctl *ctl)
 	if (ret < 0)
 		return ret;
 
-	if (compel_stop_on_syscall(1, __NR(rt_sigreturn, 0), __NR(rt_sigreturn, 1), flag))
+	if (compel_stop_on_syscall(pid, __NR(rt_sigreturn, 0), __NR(rt_sigreturn, 1), flag))
 		return -1;
 
 	if (ptrace_flush_breakpoints(pid))
@@ -1576,7 +1576,7 @@ int compel_unmap(struct parasite_ctl *ctl, unsigned long addr)
 	if (ret)
 		goto err;
 
-	ret = compel_stop_on_syscall(1, __NR(munmap, 0), __NR(munmap, 1), TRACE_ENTER);
+	ret = compel_stop_on_syscall(pid, __NR(munmap, 0), __NR(munmap, 1), TRACE_ENTER);
 
 	/*
 	 * Don't touch extended registers here: they were restored
@@ -1653,24 +1653,21 @@ static inline int is_required_syscall(user_regs_struct_t *regs, pid_t pid, const
 }
 
 /*
- * Trap tasks on the exit from the specified syscall
+ * Trap task on the exit from the specified syscall
  *
- * tasks - number of processes, which should be trapped
+ * pid - the process should be trapped
  * sys_nr - the required syscall number
  * sys_nr_compat - the required compatible syscall number
  */
-int compel_stop_on_syscall(int tasks, const int sys_nr, const int sys_nr_compat, enum trace_flags trace)
+int compel_stop_on_syscall(int pid, const int sys_nr, const int sys_nr_compat, enum trace_flags trace)
 {
 	user_regs_struct_t regs;
 	int status, ret;
-	pid_t pid;
+	int tasks = 1;
 
-	if (tasks > 1)
-		trace = TRACE_ALL;
-
-	/* Stop all threads on the enter point in sys_rt_sigreturn */
+	/* Stop task on the enter point in sys_rt_sigreturn */
 	while (tasks) {
-		pid = wait4(-1, &status, __WALL, NULL);
+		pid = wait4(pid, &status, __WALL, NULL);
 		if (pid == -1) {
 			pr_perror("wait4 failed");
 			return -1;
