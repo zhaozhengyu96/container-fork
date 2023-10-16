@@ -286,7 +286,7 @@ extern struct fd_desc *alloc_fd_desc(int type);
 extern int open_as_lfd(int pid, int fd);
 extern int open_proc(int fd, int flags);
 extern int copy_tmpfs(void);
-extern bool is_ghost_file(char *name);
+extern bool is_ghost_file(const char *name);
 extern bool strip_deleted(char* name, int len);
 extern int prepare_remaps(void);
 extern int try_clean_remaps(void);

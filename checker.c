@@ -3,6 +3,7 @@
 #include "pstree.h"
 #include "sockets.h"
 #include "fdtree.h"
+#include "memory.h"
 #include "files.h"
 #include "pr.h"
 
@@ -141,6 +142,11 @@ int sanity_check(int tpid)
 
 		if (fd_uid_checker(d))
 			nr_chk_err++;
+	}
+
+	for_each_pid_no_first(p, i) {
+		if (collect_mappings(i))
+			return -1;
 	}
 
 	for_each_pid_no_first(p, i) {

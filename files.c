@@ -1044,7 +1044,7 @@ err:
 }
 
 
-bool is_ghost_file(char *name)
+bool is_ghost_file(const char *name)
 {
 	const char *dstr = " (deleted)";
 	const size_t dstr_len = 10;

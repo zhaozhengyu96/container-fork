@@ -256,6 +256,11 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 		}
 		vma_area->e.status |= VMA_AREA_MEMFD;
 	} else {
+		if (is_ghost_file(file_path)) {
+			pr_err("Ghost file mapping is not supported, path: %s\n", file_path);
+			goto err;
+		}
+
 		if (vma_area->e.flags & MAP_PRIVATE) {
 			vma_area->e.status |= VMA_FILE_PRIVATE;
 		} else {
