@@ -25,9 +25,9 @@ struct thread_arg {
 	int src_nspid;
 	int dst_nspid;
 	capability_t *c;
-	futex_t work;
-	futex_t done;
 	int rc;
+	int *child_vpid;
+	futex_t *sync;
 };
 
 struct exit_info {

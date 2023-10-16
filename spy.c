@@ -31,6 +31,7 @@
 #include "file-lock.h"
 #include "util.h"
 #include "fault-injection.h"
+#include "thread-pool.h"
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (64 * PARASITE_ARG_SIZE_MIN)
@@ -366,22 +367,48 @@ void close_tsock_channel(void)
 	}
 }
 
+void *fork_child(void *arg)
+{
+	struct thread_arg *ta = arg;
+	int dst_nspid = ta->dst_nspid;
+	int i = ta->pid_idx;
+
+	prepare_tsock_channel(dst_nspid, i);
+	*(ta->child_vpid) = fork_one_process(dst_nspid, i);
+	op_wake(ta->sync);
+
+	return NULL;
+}
+
 int fork_children(int dst_nspid, int *child_vpids)
 {
 	int p, i;
-	struct timeval timestamp[2];
+	struct thread_arg *args;
+	futex_t sync;
 	int index = 0;
+	struct timeval timestamp[2];
 
 	logtime();
 
-	for_each_pid_no_first(p, i) {
-		if (prepare_tsock_channel(dst_nspid, i))
-			exit(-ERR_FORK_CHILD);
-
-		child_vpids[i] = fork_one_process(dst_nspid, i);
-		if (child_vpids[i] <= 0)
-			exit(-ERR_FORK_CHILD);
+	futex_set(&sync, tmpl_ctx.nr_pids - 1);
+	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
+	if (!args) {
+		pr_err("malloc args failed.\n");
+		return -1;
 	}
+
+	for_each_pid_no_first(p, i) {
+		pthread_t th;
+
+		args[i].dst_nspid = dst_nspid;
+		args[i].pid_idx = i;
+		args[i].child_vpid = &child_vpids[i];
+		args[i].sync = &sync;
+		pthread_create(&th, NULL, fork_child, &args[i]);
+	}
+
+	/* wait all thread finish */
+	op_wait(&sync);
 
 	if (fault_injected(FI_FORK_CHILD)) {
 		pr_err("fault: fork child failure!\n");
