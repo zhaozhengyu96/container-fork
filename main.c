@@ -41,6 +41,8 @@ struct exit_info exit_info;
 bool checker = false;
 int nr_chk_err = 0;
 int *child_vpids;
+futex_t resume_start;
+futex_t resume_done;
 
 void exit_handler(int status, void *arg)
 {
@@ -203,36 +205,11 @@ static void usage(char *cmd)
 		"  -c|--checker		sanity check to ensure pstree-fork successfully\n");
 }
 
-/* The real logic is executed in tracer_thread() */
+/* The real logic is executed in thread pool */
 static int resume_template_tasks(void)
 {
-	int p, i;
-	void *status;
-
-	/*
-	 * We cannot resume template tasks in parallel, like:
-	 *	for_each_pid_no_first(p, i) {
-	 *		futex_set_and_wake(&th_args[i].work, RESUME_TASK);
-	 *	}
-	 *	for_each_pid_no_first(p, i) {
-	 *		pthread_join(tracer_th[i], NULL);
-	 *	}
-	 *
-	 * Because we only have one spy process for all the template processes,
-	 * this task is the parent of all tracees. This will mess up logic of
-	 * resume_task() if the template has multiple processes. Because
-	 * compel_stop_on_syscall() calls `wait4(-1, &status, __WALL, NULL)`
-	 * but only want to wait child tracee threads related to `ctl->rpid`.
-	 */
-
-	/* FIXME: resume task is broken by introducing thread pool */
-	for_each_pid_no_first(p, i) {
-	//	futex_set_and_wake(&th_args[i].work, RESUME_TASK);
-	//	if (pthread_join(tracer_th[i], &status) || PTR_ERR(status)) {
-	//		pr_err("execute resume_task of tracer_thread for pid %d failed\n", p);
-	//		return -1;
-	//	}
-	}
+	futex_set_and_wake(&resume_start, 0);
+	op_wait(&resume_done);
 
 	return 0;
 }
@@ -348,7 +325,6 @@ static int dump_in_parallel(void)
 #define FDTREE_READY	2
 #define DUMP_FD_DONE	3
 #define DUMP_FINISH	4
-#define RESUME_TASK	5
 
 	struct thread_pool *pool;
 	int p, i;
@@ -368,7 +344,8 @@ static int dump_in_parallel(void)
 	init_sync_arg(pool, FDTREE_READY, tmpl_ctx.nr_pids - 1);
 	init_sync_arg(pool, DUMP_FD_DONE, FD_TYPES__MAX);
 	init_sync_arg(pool, DUMP_FINISH, tmpl_ctx.nr_pids);
-	init_sync_arg(pool, RESUME_TASK, tmpl_ctx.nr_pids - 1);
+	futex_set(&resume_start, tmpl_ctx.nr_pids - 1);
+	futex_set(&resume_done, tmpl_ctx.nr_pids - 1);
 
 	/* setup collect_sockets task */
 	for (i = 0; i < 1; i++) {
@@ -422,7 +399,9 @@ static int dump_in_parallel(void)
 			{&infect_one_task, (void *)(long)i},
 			{&init_template_process, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
-			{&op_wait, get_sync_arg(pool, RESUME_TASK)},
+			{&op_wait, &resume_start},
+			{&resume_task, (void *)(long)i},
+			{&op_wake, &resume_done},
 		};
 
 		submit_tasks(pool, i, ops, sizeof(ops));
