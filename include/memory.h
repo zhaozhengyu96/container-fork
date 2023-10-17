@@ -1,6 +1,9 @@
 #ifndef __CR_MEMORY_H__
 #define __CR_MEMORY_H__
 
+#include <unistd.h>
+#include <sys/syscall.h>
+
 #include "compel/cmd.h"
 
 /*
@@ -71,6 +74,21 @@
 #define VMA_NO_PROT_WRITE (1 << 29)
 #define VMA_PREMMAPED	  (1 << 30)
 #define VMA_UNSUPP	  (1 << 31)
+
+#ifndef F_LINUX_SPECIFIC_BASE
+#define F_LINUX_SPECIFIC_BASE 1024
+#endif
+
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS (F_LINUX_SPECIFIC_BASE + 9)
+#define F_GET_SEALS (F_LINUX_SPECIFIC_BASE + 10)
+#define MFD_ALLOW_SEALING 2U
+
+static inline int memfd_create(const char *name, unsigned int flags)
+{
+	return syscall(SYS_memfd_create, name, flags);
+}
+#endif
 
 struct vm_area_list {
 	struct list_head h;
