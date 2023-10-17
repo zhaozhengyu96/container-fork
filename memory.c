@@ -492,22 +492,19 @@ int collect_mappings(int pid_idx)
 static int __dump_shmem_fd(struct vma_area *vma_area, int pid, int pid_idx)
 {
 	struct fd_desc *d;
-	int id;
 
-	id = fd_tree_add(pid, vma_area->e.fd, pid_idx);
-	if (id < 0) {
-		pr_err("Add pid %d fd %d to fdtree failed\n");
+	/*
+	 * For injected fd, we open by /proc/self/map_files/va-va, the kid always is a new id.
+	 * Becuase open() different from dup(), the former create a new file, the later keep file same;
+	 * kcmp() compares file, thus the open() results in a new kid and no duplicate dump happens.
+	 */
+	d = fd_tree_join(pid, vma_area->e.fd, pid_idx);
+	if (!d) {
+		pr_err("fd_tree_join for inject fd failed, pid:%d, fd:%d\n", pid, vma_area->e.fd);
 		return -1;
 	}
 
 	udat.nr_fds[pid_idx] += 1;
-
-	d = lookup_fd_desc(id);
-	if (d == NULL) {
-		pr_err("Can't find fd_desc\n");
-		return -1;
-	}
-
 	return dump_fd_desc(d);
 }
 

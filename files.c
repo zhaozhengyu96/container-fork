@@ -570,55 +570,46 @@ int mkdirs_at(int fd, char *path)
 	return 0;
 }
 
-int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
-	       int pid_idx)
+/* this fill anything we know except fdtree infomation */
+struct fd_desc* create_fd_desc(int pid, int fd, int pid_idx)
 {
-	struct fd_desc *d;
+	char fd_path[128];
+	struct stat s;
 	struct statfs fsbuf;
+	struct fd_desc *d;
 	int fd_type;
+
+	sprintf(fd_path, "/proc/%d/fd/%d", pid, fd);
+	if (stat(fd_path, &s)) {
+		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
+		return NULL;
+	}
 
 	/* get fs_type first */
 	if (statfs(fd_path, &fsbuf)) {
 		pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
-		return -1;
+		return NULL;
 	}
 
-	fd_type = get_fd_type(s, fd_path, fsbuf.f_type, pid, fd);
-	/* allocate memory based on fd type */
+	fd_type = get_fd_type(&s, fd_path, fsbuf.f_type, pid, fd);
 	d = alloc_fd_desc(fd_type);
 	d->pid = pid;
 	d->pid_idx = pid_idx;
 	d->fd = fd;
-	d->id = id;
-	d->stat = *s;
+	d->stat = s;
 	d->fs_type = fsbuf.f_type;
 	d->fd_type = fd_type;
 	d->flags &= ~O_CLOEXEC;
 	d->peer = NULL;
 	d->rebuild_fd = -1;
-	hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
 
 	/* report error lazily allows sanity checker to go further */
 	if (fd_type < 0) {
 		pr_err("invalid fd type %d: %s\n", fd_type, fd_path);
-		return -1;
+		return NULL;
 	}
 
-	return 0;
-}
-
-/* add to shared list */
-int add_shared_fd(int pid, int fd, int id, int pid_idx)
-{
-	struct fd_info *f = xmalloc(sizeof(*f));
-	struct fd_desc *d = lookup_fd_desc(id);
-
-	f->pid = pid;
-	f->pid_idx = pid_idx;
-	f->fd = fd;
-	hlist_add_head(&f->node, &d->shared_list);
-
-	return 0;
+	return d;
 }
 
 int rebuild_one_fdtype(void *arg)

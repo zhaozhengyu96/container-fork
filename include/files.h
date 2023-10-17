@@ -276,9 +276,7 @@ extern int dump_one_fdtype(void *arg);
 extern int parse_capability(int pid, capability_t *c);
 extern int get_root_fd(int pid);
 extern int mkdirs_at(int fd, char *path);
-extern int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
-		      int pid_idx);
-extern int add_shared_fd(int pid, int fd, int id, int pid_idx);
+extern struct fd_desc* create_fd_desc(int pid, int fd, int pid_idx);
 extern int rebuild_one_fdtype(void *arg);
 extern int rebuild_fds(void);
 extern void close_rebuild_fds(void);

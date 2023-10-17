@@ -266,67 +266,61 @@ pthread_spinlock_t fd_tree_lock;
 /*
  * fd_tree_join() - join fd to global fd tree.
  *
- * Return: 0 if success.
- *	-ENOMEM if memory alloc failed
+ * Return: NULL if fail, else on success return following:
+ * 1. the new struct fd_desc *d if is a new id;
+ * 2. the existing struct fd_desc* d if it's dupped.
+ *
+ * In other words, it always return the master of dupped fds.
  */
-int fd_tree_join(pid_t pid, int fd, int pid_idx)
+struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 {
-	struct stat s;
+	struct fd_desc *d, *master;
+	struct fd_info *slave;
 	struct kid_elem e;
 	int is_new_id = 0;
 	uint32_t id;
-	char path[128];
-	int ret;
+	int ret = 0;
 
-	sprintf(path, "/proc/%d/fd/%d", pid, fd);
-	if (stat(path, &s)) {
-		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
-		return -1;
-	}
+        /* eager initialization to make code clean and reduce contention */
+	slave = xmalloc(sizeof(struct fd_info));
+	if (!slave)
+		return NULL;
+	slave->pid = pid;
+	slave->fd = fd;
+	slave->pid_idx = pid_idx;
+
+        d = create_fd_desc(pid, fd, pid_idx);
+	if (!d)
+                return NULL;
 
 	e.pid = pid;
 	e.idx = fd;
-	e.genid = make_gen_id((uint32_t)s.st_dev, (uint32_t)s.st_ino);
+	e.genid = make_gen_id((uint32_t)d->stat.st_dev, (uint32_t)d->stat.st_ino);
 
 	pthread_spin_lock(&fd_tree_lock);
 	id = kid_generate_gen(&fd_tree, &e, &is_new_id);
-	if (!id)
-		return -ENOMEM;
+	if (!id) {
+		pthread_spin_unlock(&fd_tree_lock);
+		return NULL;
+	}
 
 	if (is_new_id) {
-		ret = add_new_fd(pid, fd, id, &s, path, pid_idx);
+		d->id = id;
+                hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+		master = d;
 	} else {
-		ret = add_shared_fd(pid, fd, id, pid_idx);
+		master = lookup_fd_desc(id);
+		hlist_add_head(&slave->node, &master->shared_list);
 	}
 	pthread_spin_unlock(&fd_tree_lock);
 
-	return ret;
-}
-
-/*
- * fd_tree_add() - add fd to global fd tree.
- *
- * There is no kid element in fdtree, so we can not use fd_tree_remove()
- * for this fd.
- */
-int fd_tree_add(pid_t pid, int fd, int pid_idx)
-{
-	char path[128];
-	struct stat s;
-	uint32_t id;
-
-	sprintf(path, "/proc/%d/fd/%d", pid, fd);
-	if (stat(path, &s)) {
-		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
-		return -1;
+	if (is_new_id) {
+		xfree(slave);
+	} else {
+		xfree(d);
 	}
 
-	id = fd_tree.subid++;
-	BUG_ON(!id);
-	if (add_new_fd(pid, fd, id, &s, path, pid_idx))
-		return -1;
-
-	return id;
+	return master;
 }
 
 static inline int dir_dots(const struct dirent *de)
@@ -343,6 +337,7 @@ int build_fdtree(int pid_idx)
 	int fd, dfd;
 	int pid;
 	int ret;
+	struct fd_desc *d;
 
 	pid = get_pid_by_idx(pid_idx);
 	sprintf(buf, "/proc/%d/fd", pid);
@@ -359,15 +354,15 @@ int build_fdtree(int pid_idx)
 			continue;
 		nr_fd++;
 		fd = atoi(de->d_name);
-		ret = fd_tree_join(pid, fd, pid_idx);
-		if (ret) {
+		d = fd_tree_join(pid, fd, pid_idx);
+		if (!d) {
 			pr_err("fd_tree_join failed, pid:%d, fd:%d\n", pid, fd);
 			if (checker) {
 				nr_chk_err++;
 				continue;
 			}
 
-			return ret;
+			return -1;
 		}
 	}
 

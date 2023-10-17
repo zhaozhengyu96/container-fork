@@ -54,8 +54,7 @@ extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_e
 extern  int build_fdtree(int pid_idx);
 extern void show_fdtree(void);
 extern uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id);
-extern int fd_tree_join(pid_t pid, int fd, int pid_idx);
-extern int fd_tree_add(pid_t pid, int fd, int pid_idx);
+extern struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx);
 
 static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
 {
