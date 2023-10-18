@@ -454,6 +454,71 @@ int resume_task(int pid_idx)
 	return 0;
 }
 
+/* This function will modify ctl_arr, so its caller must be worker process!! */
+static int resume_one_child(int pid, int pid_idx)
+{
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	int state = COMPEL_TASK_ALIVE;
+
+	if (compel_take_over_task(ctl, pid)) {
+		pr_err("Can't take over child %d\n", pid);
+		return -1;
+	}
+
+	if (compel_cure_remote(ctl)) {
+		pr_err("Can't cure child %d\n", pid);
+		return -1;
+	}
+
+	if (compel_resume_task(pid, state, state)) {
+		pr_err("Can't unseize child task %d\n", pid);
+		return -1;
+	}
+
+	return 0;
+}
+
+extern int *child_vpids;
+static int resume_child_tasks(int dst_ppid)
+{
+	int pid, i;
+	struct pstree_ctx dst_ctx = {
+		.flags = DUMP_CRED,
+		.nr_pids = 0,
+	};
+
+	init_pid_hash(&dst_ctx);
+	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
+		pr_err("init_pstree for dst container failed.\n");
+		return -1;
+	}
+
+	if (dst_ctx.nr_pids != tmpl_ctx.nr_pids) {
+		pr_err("Number of processes mismatch!\n");
+		return -1;
+	}
+
+	/*
+	 * We cannot resume child tasks in muti-threads, see comments in
+	 * resume_template_tasks() for details.
+	 */
+	for (i = 1; i < dst_ctx.nr_pids; i++) {
+		pid = get_host_pid(child_vpids[i], &dst_ctx);
+
+		if (resume_one_child(pid, i)) {
+			pr_info("Can't resume child pid %d vpid=%d\n",
+				pid, child_vpids[i]);
+			return -1;
+		}
+	}
+
+	/*
+	 * Leave the job of cleaning up pstree_ctx to the exiting of worker
+	 * process.
+	 */
+	return 0;
+}
+
 static void *do_finish_thread(void *arg)
 {
 	struct thread_arg *ta = arg;
@@ -1005,46 +1070,19 @@ int isolate_tasks(int dst_ppid)
 	}
 
 	close_rebuild_fds();
+
+	if (finish_fork(dst_ppid)) {
+		pr_err("finish_fork error\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (resume_child_tasks(dst_ppid)) {
+		pr_err("resume_child_tasks error\n");
+		exit(-ERR_WORKER);
+	}
+
 	logtime();
 	show_time_traces("isolate_tasks", timestamp, index);
-
-	return 0;
-}
-
-int post_fork(int dst_ppid)
-{
-	struct timeval timestamp[2];
-	int index = 0;
-
-	logtime();
-	if (finish_fork(dst_ppid))
-		return -1;
-	logtime();
-	show_time_traces("post_fork", timestamp, index);
-
-	return 0;
-}
-
-/* This function will modify ctl_arr, so its caller must be worker process!! */
-int resume_one_child(int pid, int pid_idx)
-{
-	struct parasite_ctl *ctl = ctl_arr[pid_idx];
-	int state = COMPEL_TASK_ALIVE;
-
-	if (compel_take_over_task(ctl, pid)) {
-		pr_err("Can't take over child %d\n", pid);
-		return -1;
-	}
-
-	if (compel_cure_remote(ctl)) {
-		pr_err("Can't cure child %d\n", pid);
-		return -1;
-	}
-
-	if (compel_resume_task(pid, state, state)) {
-		pr_err("Can't unseize child task %d\n", pid);
-		return -1;
-	}
 
 	return 0;
 }

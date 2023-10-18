@@ -214,46 +214,6 @@ static int resume_template_tasks(void)
 	return 0;
 }
 
-static int resume_child_tasks(int dst_ppid)
-{
-	int pid, i;
-	struct pstree_ctx dst_ctx = {
-		.flags = DUMP_CRED,
-		.nr_pids = 0,
-	};
-
-	init_pid_hash(&dst_ctx);
-	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
-		pr_err("init_pstree for dst container failed.\n");
-		return -1;
-	}
-
-	if (dst_ctx.nr_pids != tmpl_ctx.nr_pids) {
-		pr_err("Number of processes mismatch!\n");
-		return -1;
-	}
-
-	/*
-	 * We cannot resume child tasks in muti-threads, see comments in
-	 * resume_template_tasks() for details.
-	 */
-	for (i = 1; i < dst_ctx.nr_pids; i++) {
-		pid = get_host_pid(child_vpids[i], &dst_ctx);
-
-		if (resume_one_child(pid, i)) {
-			pr_info("Can't resume child pid %d vpid=%d\n",
-				pid, child_vpids[i]);
-			return -1;
-		}
-	}
-
-	/*
-	 * Leave the job of cleaning up pstree_ctx to the exiting of worker
-	 * process.
-	 */
-	return 0;
-}
-
 int dump_one_fdtype(void *arg)
 {
 	enum fd_type type = (int)(unsigned long)arg;
@@ -697,16 +657,6 @@ int main (int argc, char **argv)
 
 			if (isolate_tasks(dst_ppid)) {
 				pr_err("isolate_tasks failed.\n");
-				exit(-ERR_WORKER);
-			}
-
-			if (post_fork(dst_ppid)) {
-				pr_err("post_fork failed.\n");
-				exit(-ERR_WORKER);
-			}
-
-			if (resume_child_tasks(dst_ppid)) {
-				pr_err("resume child tasks failed.\n");
 				exit(-ERR_WORKER);
 			}
 
