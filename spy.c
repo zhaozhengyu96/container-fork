@@ -499,7 +499,6 @@ static int finish_fork(int dst_ppid)
 	parse_capability(dst_ppid, &c);
 
 	for_each_pid_no_first(p, i) {
-		args[i].tpid = p;
 		args[i].pid_idx = i;
 		args[i].c = &c;
 		if (pthread_create(&th[i], NULL, &do_finish_thread, &args[i])) {
@@ -863,7 +862,6 @@ static void *isolate_thread(void *arg)
 	int root_count;
 	int p, i;
 
-	p = ta->tpid;
 	i = ta->pid_idx;
 
 	/* using new tsock to talk with the child of template process */
@@ -872,7 +870,7 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (prepare_task_fs(p, i, &cwd_count, &root_count)) {
+	if (prepare_task_fs(i, &cwd_count, &root_count)) {
 		pr_err("prepare task fs failed\n");
 		return ERR_PTR(-1);
 	}
@@ -882,7 +880,7 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	cleanup_task_fs(p, i, cwd_count, root_count);
+	cleanup_task_fs(i, cwd_count, root_count);
 
 	if (replace_fds(i)) {
 		pr_err("replace_fds failed\n");
@@ -899,12 +897,12 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (rebuild_pidfd(p, i)) {
+	if (rebuild_pidfd(i)) {
 		pr_err("rebuild_pidfd failed\n");
 		return ERR_PTR(-1);
 	}
 
-	if (rebuild_fown(p, i)) {
+	if (rebuild_fown(i)) {
 		pr_err("rebuild_fown failed\n");
 		return ERR_PTR(-1);
 	}
@@ -917,7 +915,7 @@ static void *isolate_thread(void *arg)
 	return NULL;
 }
 
-static int isolate_in_parallel(int src_nspid, int dst_nspid)
+static int isolate_in_parallel(int dst_nspid)
 {
 	int p, i;
 	pthread_t *th;
@@ -937,9 +935,7 @@ static int isolate_in_parallel(int src_nspid, int dst_nspid)
 	}
 
 	for_each_pid_no_first(p, i) {
-		args[i].tpid = p;
 		args[i].pid_idx = i;
-		args[i].src_nspid = src_nspid;
 		args[i].dst_nspid = dst_nspid;
 		if (pthread_create(&th[i], NULL, &isolate_thread, &args[i])) {
 			pr_err("create isolate_thread failed");
@@ -960,7 +956,7 @@ static int isolate_in_parallel(int src_nspid, int dst_nspid)
 	return 0;
 }
 
-int isolate_tasks(int tpid, int dst_ppid)
+int isolate_tasks(int dst_ppid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -998,7 +994,7 @@ int isolate_tasks(int tpid, int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
-	if (isolate_in_parallel(tpid, dst_ppid)) {
+	if (isolate_in_parallel(dst_ppid)) {
 		pr_err("isolate in parallel error\n");
 		exit(-ERR_WORKER);
 	}

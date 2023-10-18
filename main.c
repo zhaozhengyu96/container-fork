@@ -695,7 +695,7 @@ int main (int argc, char **argv)
 		if (!fork()) {
 			exit_info.is_main = false;
 
-			if (isolate_tasks(tpid, dst_ppid)) {
+			if (isolate_tasks(dst_ppid)) {
 				pr_err("isolate_tasks failed.\n");
 				exit(-ERR_WORKER);
 			}

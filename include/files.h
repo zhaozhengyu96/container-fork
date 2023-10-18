@@ -302,14 +302,15 @@ extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d
 extern int restore_pipe_data(int pfd, struct pipe_data *data);
 extern int dump_one_reg_file(int lfd, struct fd_desc *d);
 extern int dump_task_fs(int pid_idx);
-extern int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count);
-extern int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count);
+extern int prepare_task_fs(int pid_idx, int *cwd_count, int *root_count);
+extern int cleanup_task_fs(int pid_idx, int cwd_count, int root_count);
 extern int make_parent_dirs_if_need(int mntns_root, char *path);
 extern void rm_parent_dirs(int mntns_root, char *path, int count);
 extern int fd_has_data(int lfd);
 extern int get_pidns_fd(pid_t pid);
 extern int get_vpid(int pid_on_host);
-extern int rebuild_fown(int pid, int idx);
+extern int rebuild_pidfd(int idx);
+extern int rebuild_fown(int idx);
 extern int cr_fchperm(int fd, uid_t new_uid, gid_t new_gid, mode_t new_mode);
 
 static inline int is_anon_link_type(char *link, char *type)

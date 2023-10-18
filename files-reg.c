@@ -802,7 +802,7 @@ int dump_task_fs(int pid_idx)
 	return ret;
 }
 
-int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count)
+int prepare_task_fs(int pid_idx, int *cwd_count, int *root_count)
 {
 	struct task_fs *fs = &fs_array[pid_idx];
 
@@ -823,7 +823,7 @@ int prepare_task_fs(int pid, int pid_idx, int *cwd_count, int *root_count)
 	return 0;
 }
 
-int cleanup_task_fs(int pid, int pid_idx, int cwd_count, int root_count)
+int cleanup_task_fs(int pid_idx, int cwd_count, int root_count)
 {
 	struct task_fs *fs = &fs_array[pid_idx];
 

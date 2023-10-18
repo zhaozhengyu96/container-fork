@@ -71,7 +71,7 @@ static inline struct pidfd_item *pidfd_item(struct pidfd_item *pitm,
 	return pitm;
 }
 
-int rebuild_pidfd(int pid, int idx)
+int rebuild_pidfd(int idx)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
@@ -79,7 +79,9 @@ int rebuild_pidfd(int pid, int idx)
 	struct pidfd_info *tmp;
 	struct pidfd_item *pitm;
 	int nr_fds = 0;
+	int pid;
 
+	pid = get_pid_by_idx(idx);
 	args = compel_parasite_args(ctl_arr[idx], *args);
 
 	list_for_each_entry(tmp, &pidfd_list, list) {

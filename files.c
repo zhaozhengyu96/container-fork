@@ -697,14 +697,17 @@ static struct fown *fown_item(struct fown *pitem, struct fown *fown)
 	return pitem;
 }
 
-int rebuild_fown(int pid, int idx)
+int rebuild_fown(int idx)
 {
 	struct fd_desc *d;
 	struct fown_args *args;
 	struct fown *pown;
 	int nr_fds = 0;
+	int pid;
 
+	pid = get_pid_by_idx(idx);
 	args = compel_parasite_args(ctl_arr[idx], *args);
+
 	for_each_fd_desc(d) {
 		if (idx != d->pid_idx)
 			continue;

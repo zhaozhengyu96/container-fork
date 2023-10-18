@@ -37,8 +37,7 @@ extern int stop_one_task(int tpid);
 extern int infect_one_task(int pid_idx);
 extern int resume_task(int pid_idx);
 extern int resume_one_child(int pid, int pid_idx);
-extern int isolate_tasks(int tpid, int dst_ppid);
+extern int isolate_tasks(int dst_ppid);
 extern int post_fork(int dst_ppid);
-extern int rebuild_pidfd(int pid, int idx);
 
 #endif
