@@ -435,6 +435,21 @@ int dump_fd_desc(struct fd_desc *d)
 	return 0;
 }
 
+int dump_one_fdtype(void *arg)
+{
+	enum fd_type type = (int)(unsigned long)arg;
+	struct fd_desc *d;
+
+	for_each_fd_desc(d) {
+		if (d->fd_type == type) {
+			if (dump_fd_desc(d))
+				return -1;
+		}
+	}
+
+	return 0;
+}
+
 static int cap_parse(char *str, unsigned int *res)
 {
 	int i, ret;
@@ -602,6 +617,39 @@ int add_shared_fd(int pid, int fd, int id, int pid_idx)
 	f->pid_idx = pid_idx;
 	f->fd = fd;
 	hlist_add_head(&f->node, &d->shared_list);
+
+	return 0;
+}
+
+int rebuild_one_fdtype(void *arg)
+{
+	enum fd_type type = (int)(unsigned long)arg;
+	struct fd_desc *d;
+	int new_fd;
+	int ret;
+
+	for_each_fd_desc(d) {
+		if (d->fd_type != type)
+			continue;
+		/* fd may be rebuilt by peer */
+		if (d->rebuild_fd < 0 && d->ops && d->ops->open) {
+			ret = d->ops->open(d, &new_fd);
+			if (ret < 0) {
+				pr_err("rebuild fd %d open failed.\n", d->fd);
+				return -1;
+			}
+		}
+	}
+
+	if (type == FD_TYPES__INETSK && post_open_inet_sk()) {
+		pr_err("post open inet_sk failed.\n");
+		return -1;
+	}
+
+	if (type == FD_TYPES__MEMFD && apply_memfd_seals()) {
+		pr_err("apply_memfd_seals failed.\n");
+		return -1;
+	}
 
 	return 0;
 }

@@ -272,12 +272,14 @@ extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int dump_fdlink(struct fd_desc *d);
 extern int dump_fd_desc(struct fd_desc *d);
+extern int dump_one_fdtype(void *arg);
 extern int parse_capability(int pid, capability_t *c);
 extern int get_root_fd(int pid);
 extern int mkdirs_at(int fd, char *path);
 extern int add_new_fd(int pid, int fd, int id, struct stat *s, char *fd_path,
 		      int pid_idx);
 extern int add_shared_fd(int pid, int fd, int id, int pid_idx);
+extern int rebuild_one_fdtype(void *arg);
 extern int rebuild_fds(void);
 extern void close_rebuild_fds(void);
 extern int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd);

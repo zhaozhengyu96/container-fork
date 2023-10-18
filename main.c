@@ -212,21 +212,6 @@ static int resume_template_tasks(void)
 	return 0;
 }
 
-int dump_one_fdtype(void *arg)
-{
-	enum fd_type type = (int)(unsigned long)arg;
-	struct fd_desc *d;
-
-	for_each_fd_desc(d) {
-		if (d->fd_type == type) {
-			if (dump_fd_desc(d))
-				return -1;
-		}
-	}
-
-	return 0;
-}
-
 static void print_vmsg(unsigned int lvl, const char *fmt, va_list parms)
 {
 	__print_with_level(lvl, "\tLC%u: ", lvl);
