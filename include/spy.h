@@ -1,8 +1,11 @@
 #ifndef __SPY_H__
 #define __SPY_H__
 #include <sys/un.h>
+#include <compel/cmd.h>
 
 struct udata {
+	int src_nspid;		/* init pid of template container */
+	int dst_nspid;		/* init pid of target (dst) container */
 	int ns_root_fd;		/* root fd of dst ppid */
 	int netns_fd;		/* netns fd for dst ppid */
 	int addr_ip[4];		/* container IP for dst ppid */
@@ -11,7 +14,9 @@ struct udata {
 	int host_netns_fd;
 	int tpid_ns_root_fd;
 	int *nr_fds;
+	int *child_vpids;	/* array to store vpid of forked children */
 	int external_tcp;
+	capability_t dst_cap;	/* capability of target container */
 };
 
 struct tsock_channel {
@@ -31,7 +36,7 @@ extern struct parasite_ctl **ctl_arr;
 extern int init_tpid_data(int tpid);
 extern int init_template_process(int pid_idx);
 extern void close_tsock_channel(void);
-extern int fork_children(int dst_nspid, int *child_vpids);
+extern int fork_children(int dst_nspid);
 extern int setup_alarm_handler(void);
 extern int stop_one_task(int tpid);
 extern int infect_one_task(int pid_idx);

@@ -21,9 +21,6 @@
 
 struct thread_arg {
 	int pid_idx;
-	int dst_nspid;
-	capability_t *c;
-	int *child_vpid;
 	futex_t *sync;
 };
 

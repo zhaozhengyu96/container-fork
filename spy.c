@@ -120,7 +120,6 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-extern int tpid;
 int init_template_process(int pid_idx)
 {
 	int ret, tsock;
@@ -129,7 +128,6 @@ int init_template_process(int pid_idx)
 	struct vma_area *vma;
 	injectfd_t *ifd;
 	dontfork_vma_t *dvma;
-	int src_nspid = tpid;
 	int nr;
 
 	/* host root fd */
@@ -143,7 +141,7 @@ int init_template_process(int pid_idx)
 	 * Get mntns root fd fo template container. Don't use tpid,
 	 * for it may chroot!
 	 */
-	fds[1] = get_root_fd(src_nspid);
+	fds[1] = get_root_fd(udat.src_nspid);
 	if (fds[1] < 0) {
 		pr_err("get root fd of template process failed\n");
 		return -1;
@@ -370,17 +368,17 @@ void close_tsock_channel(void)
 void *fork_child(void *arg)
 {
 	struct thread_arg *ta = arg;
-	int dst_nspid = ta->dst_nspid;
+	int dst_nspid = udat.dst_nspid;
 	int i = ta->pid_idx;
 
 	prepare_tsock_channel(dst_nspid, i);
-	*(ta->child_vpid) = fork_one_process(dst_nspid, i);
+	udat.child_vpids[i] = fork_one_process(dst_nspid, i);
 	op_wake(ta->sync);
 
 	return NULL;
 }
 
-int fork_children(int dst_nspid, int *child_vpids)
+int fork_children(int dst_nspid)
 {
 	int p, i;
 	struct thread_arg *args;
@@ -400,9 +398,7 @@ int fork_children(int dst_nspid, int *child_vpids)
 	for_each_pid_no_first(p, i) {
 		pthread_t th;
 
-		args[i].dst_nspid = dst_nspid;
 		args[i].pid_idx = i;
-		args[i].child_vpid = &child_vpids[i];
 		args[i].sync = &sync;
 		pthread_create(&th, NULL, fork_child, &args[i]);
 	}
@@ -420,12 +416,13 @@ int fork_children(int dst_nspid, int *child_vpids)
 	return 0;
 }
 
-static int attach_container(struct parasite_ctl *ctl, int dst_nspid)
+static int attach_container(int pid_idx)
 {
 	struct attach_args *args;
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
 
 	args = compel_parasite_args(ctl, *args);
-	args->dst_nspid = dst_nspid;
+	args->dst_nspid = udat.dst_nspid;
 
 	if (compel_rpc_call_sync(PARASITE_CMD_ATTACH, ctl)) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_ATTACH);
@@ -478,7 +475,6 @@ static int resume_one_child(int pid, int pid_idx)
 	return 0;
 }
 
-extern int *child_vpids;
 static int resume_child_tasks(int dst_ppid)
 {
 	int pid, i;
@@ -503,11 +499,11 @@ static int resume_child_tasks(int dst_ppid)
 	 * resume_template_tasks() for details.
 	 */
 	for (i = 1; i < dst_ctx.nr_pids; i++) {
-		pid = get_host_pid(child_vpids[i], &dst_ctx);
+		pid = get_host_pid(udat.child_vpids[i], &dst_ctx);
 
 		if (resume_one_child(pid, i)) {
 			pr_info("Can't resume child pid %d vpid=%d\n",
-				pid, child_vpids[i]);
+				pid, udat.child_vpids[i]);
 			return -1;
 		}
 	}
@@ -525,7 +521,7 @@ static void *do_finish_thread(void *arg)
 	struct done_args *args;
 
 	args = compel_parasite_args(ctl_arr[ta->pid_idx], *args);
-	memcpy(&args->c, ta->c, sizeof(*ta->c));
+	memcpy(&args->c, &udat.dst_cap, sizeof(udat.dst_cap));
 
 	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[ta->pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
@@ -543,7 +539,6 @@ static int finish_fork(int dst_ppid)
 {
 	int p, i;
 	int ret = 0;
-	capability_t c;
 	pthread_t *th;
 	struct thread_arg *args;
 	void *status;
@@ -561,11 +556,10 @@ static int finish_fork(int dst_ppid)
 		goto err_args;
 	}
 
-	parse_capability(dst_ppid, &c);
+	parse_capability(dst_ppid, &udat.dst_cap);
 
 	for_each_pid_no_first(p, i) {
 		args[i].pid_idx = i;
-		args[i].c = &c;
 		if (pthread_create(&th[i], NULL, &do_finish_thread, &args[i])) {
 			pr_err("create do_finish_thread failed\n");
 			return -1;
@@ -790,7 +784,7 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
-static int fix_mappings(int pid_idx, int dst_nspid)
+static int fix_mappings(int pid_idx)
 {
 	struct vma_args *args;
 	struct vma_area *vma;
@@ -806,7 +800,7 @@ static int fix_mappings(int pid_idx, int dst_nspid)
 
 	args = compel_parasite_args(ctl_arr[i], struct vma_args);
 	args->nr_vmas = vml_array[i].nr;
-	args->dst_nspid = dst_nspid;
+	args->dst_nspid = udat.dst_nspid;
 	list_for_each_entry(vma, &vml_array[i].h, list)
 		args->e[j++] = vma->e;
 
@@ -940,7 +934,7 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (attach_container(ctl_arr[i], ta->dst_nspid)) {
+	if (attach_container(i)) {
 		pr_err("attach container failed\n");
 		return ERR_PTR(-1);
 	}
@@ -952,7 +946,7 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
-	if (fix_mappings(i, ta->dst_nspid)) {
+	if (fix_mappings(i)) {
 		pr_err("fix mappings failed\n");
 		return ERR_PTR(-1);
 	}
@@ -1001,7 +995,6 @@ static int isolate_in_parallel(int dst_nspid)
 
 	for_each_pid_no_first(p, i) {
 		args[i].pid_idx = i;
-		args[i].dst_nspid = dst_nspid;
 		if (pthread_create(&th[i], NULL, &isolate_thread, &args[i])) {
 			pr_err("create isolate_thread failed");
 			return -1;

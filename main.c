@@ -34,13 +34,11 @@ int vflag;
 int tflag;
 int iflag;
 
-int tpid;
 char *sk_path;
 int sk;
 struct exit_info exit_info;
 bool checker = false;
 int nr_chk_err = 0;
-int *child_vpids;
 futex_t resume_start;
 futex_t resume_done;
 
@@ -255,8 +253,8 @@ int init_memory(void)
 	if (!tsock_ch)
 		goto err_tsock_ch;
 
-	child_vpids = xmalloc(nr_pids * sizeof(int));
-	if (!child_vpids)
+	udat.child_vpids = xmalloc(nr_pids * sizeof(int));
+	if (!udat.child_vpids)
 		goto err_child_vpids;
 
 	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
@@ -266,7 +264,7 @@ int init_memory(void)
 	return 0;
 
 err_udat_nr_fds:
-	xfree(child_vpids);
+	xfree(udat.child_vpids);
 err_child_vpids:
 	xfree(tsock_ch);
 err_tsock_ch:
@@ -375,7 +373,7 @@ static int dump_in_parallel(void)
 	op_wait(get_sync_arg(pool, PSTREE_STOP));
 	alarm(0);
 
-	if (pstree_changed(tpid)) {
+	if (pstree_changed(udat.src_nspid)) {
 		pr_err("Template pstree changed during stopping\n");
 		exit(-ERR_DUMP_TASKS);
 	}
@@ -390,7 +388,7 @@ static int dump_in_parallel(void)
 /*
  * Do any common initialize work
  */
-static int dump_tasks(int tpid)
+static int dump_tasks(int src_nspid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -403,12 +401,12 @@ static int dump_tasks(int tpid)
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	if (init_tpid_data(tpid)) {
+	if (init_tpid_data(src_nspid)) {
 		pr_err("init_tpid_data failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	if (init_pstree(tpid)) {
+	if (init_pstree(src_nspid)) {
 		pr_err("init_pstree failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
@@ -496,7 +494,6 @@ int main (int argc, char **argv)
 {
 	int c, connfd;
 	int status, ret;
-	int dst_ppid = 0;
 	int one_shot = 0;
 	pthread_t child_reaper;
 	struct timeval timestamp[2];
@@ -557,15 +554,15 @@ int main (int argc, char **argv)
 				break;
 
 			case 't':
-				tpid = atoi(optarg);
-				if (tpid <= 0)
+				udat.src_nspid = atoi(optarg);
+				if (udat.src_nspid <= 0)
 					goto bad_arg;
 				break;
 
 			case 'd':
 				one_shot = 1;
-				dst_ppid = atoi(optarg);
-				if (dst_ppid <= 0)
+				udat.dst_nspid = atoi(optarg);
+				if (udat.dst_nspid <= 0)
 					goto bad_arg;
 				break;
 
@@ -599,17 +596,17 @@ int main (int argc, char **argv)
 		}
 	}
 
-	if (tpid == 0 || (!sk_path && !dst_ppid && !checker)) {
+	if (udat.src_nspid == 0 || (!sk_path && !udat.dst_nspid && !checker)) {
 		pr_err("Both -t and -d/-s/-c arguments must be supplied!\n");
 		return -1;
 	} else {
 		exit_info.is_main = true;
-		exit_info.tmpl_cntr = tpid;
-		exit_info.target_cntr = dst_ppid;
+		exit_info.tmpl_cntr = udat.src_nspid;
+		exit_info.target_cntr = udat.dst_nspid;
 	}
 
 	if (checker) {
-		if (sanity_check(tpid)) {
+		if (sanity_check(udat.src_nspid)) {
 			pr_err("checker: sanity check failed\n");
 			return -1;
 		}
@@ -625,7 +622,7 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
-	if (dump_tasks(tpid)) {
+	if (dump_tasks(udat.src_nspid)) {
 		pr_err("dump_tasks failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
@@ -641,21 +638,21 @@ int main (int argc, char **argv)
 
 	for (;;) {
 		if (!one_shot) {
-			dst_ppid = parse_request(&connfd);
-			exit_info.target_cntr = dst_ppid;
+			udat.dst_nspid = parse_request(&connfd);
+			exit_info.target_cntr = udat.dst_nspid;
 		}
 
 		/*
 		 * Parasite args area is still shared yet, execute CMD_FORK
 		 * in serial
 		 */
-		fork_children(dst_ppid, child_vpids);
+		fork_children(udat.dst_nspid);
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
 			exit_info.is_main = false;
 
-			if (isolate_tasks(dst_ppid)) {
+			if (isolate_tasks(udat.dst_nspid)) {
 				pr_err("isolate_tasks failed.\n");
 				exit(-ERR_WORKER);
 			}
