@@ -135,7 +135,7 @@ int flush_eventpoll_dinfo_queue(int pid_idx)
 			struct tfd_entry *e = &(info->e[i]);
 			struct kid_elem ke = {
 				.pid = d->pid,
-				.genid = make_gen_id((uint32_t)e->dev, (uint32_t)e->inode),
+				.genid = make_gen_id((uint32_t)new_encode_dev(e->dev), (uint32_t)e->inode),
 				.idx = e->tfd,
 			};
 			kcmp_epoll_slot_t slot = {

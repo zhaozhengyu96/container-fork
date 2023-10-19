@@ -402,4 +402,26 @@ static inline bool is_socket_type(enum fd_type type)
 	return (type == FD_TYPES__INETSK) || (type == FD_TYPES__UNIXSK);
 }
 
+/* copy code from linux/include/linux/kdev_t.h */
+#define KMINORBITS       20
+#define KMINORMASK       ((1U << KMINORBITS) - 1)
+
+#define KMAJOR(dev)      ((unsigned int) ((dev) >> KMINORBITS))
+#define KMINOR(dev)      ((unsigned int) ((dev) & KMINORMASK))
+#define KMKDEV(ma,mi)    (((ma) << KMINORBITS) | (mi))
+
+static __always_inline u32 new_encode_dev(dev_t dev)
+{
+	unsigned major = KMAJOR(dev);
+	unsigned minor = KMINOR(dev);
+	return (minor & 0xff) | (major << 8) | ((minor & ~0xff) << 12);
+}
+
+static __always_inline dev_t new_decode_dev(u32 dev)
+{
+	unsigned major = KMAJOR(dev);
+	unsigned minor = KMINOR(dev);
+	return KMKDEV(major, minor);
+}
+
 #endif /* __CR_FILES_H__ */
