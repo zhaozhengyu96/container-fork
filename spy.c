@@ -515,69 +515,19 @@ static int resume_child_tasks(int dst_ppid)
 	return 0;
 }
 
-static void *do_finish_thread(void *arg)
+static int finish_fork(int pid_idx)
 {
-	struct thread_arg *ta = arg;
 	struct done_args *args;
 
-	args = compel_parasite_args(ctl_arr[ta->pid_idx], *args);
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
 	memcpy(&args->c, &udat.dst_cap, sizeof(udat.dst_cap));
 
-	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[ta->pid_idx])) {
+	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
-		return ERR_PTR(-1);
-	}
-
-	return NULL;
-}
-
-/*
- * Noitfy template process that child process has finished post_fork
- * stage.
- */
-static int finish_fork(int dst_ppid)
-{
-	int p, i;
-	int ret = 0;
-	pthread_t *th;
-	struct thread_arg *args;
-	void *status;
-
-	th = xmalloc(sizeof(*th) * tmpl_ctx.nr_pids);
-	if (!th) {
-		pr_err("malloc th failed.\n");
 		return -1;
 	}
 
-	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
-	if (!args) {
-		pr_err("malloc args failed.\n");
-		ret = -1;
-		goto err_args;
-	}
-
-	parse_capability(dst_ppid, &udat.dst_cap);
-
-	for_each_pid_no_first(p, i) {
-		args[i].pid_idx = i;
-		if (pthread_create(&th[i], NULL, &do_finish_thread, &args[i])) {
-			pr_err("create do_finish_thread failed\n");
-			return -1;
-		}
-	}
-
-	for_each_pid_no_first(p, i) {
-		if (pthread_join(th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute do_finish_thread failed\n");
-			return -1;
-		}
-		pr_debug("finish_fork thread %d finished\n", i);
-	}
-
-	xfree(args);
-err_args:
-	xfree(th);
-	return ret;
+	return 0;
 }
 
 static void alarm_handler(int signo)
@@ -975,6 +925,11 @@ static void *isolate_thread(void *arg)
 		return ERR_PTR(-1);
 	}
 
+	if (finish_fork(i)) {
+		pr_err("finish_fork failed\n");
+		return ERR_PTR(-1);
+	}
+
 	return NULL;
 }
 
@@ -1034,6 +989,11 @@ int isolate_tasks(int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
+	if (parse_capability(dst_ppid, &udat.dst_cap)) {
+		pr_err("parse dst ppid capability error\n");
+		exit(-ERR_WORKER);
+	}
+
 	/* setup log for libsoccr */
 	libsoccr_set_log(get_log_level(), print_soccr_vmsg);
 	if (copy_tmpfs()) {
@@ -1062,11 +1022,6 @@ int isolate_tasks(int dst_ppid)
 	}
 
 	close_rebuild_fds();
-
-	if (finish_fork(dst_ppid)) {
-		pr_err("finish_fork error\n");
-		exit(-ERR_WORKER);
-	}
 
 	if (resume_child_tasks(dst_ppid)) {
 		pr_err("resume_child_tasks error\n");
