@@ -128,8 +128,8 @@ int sanity_check(int tpid)
 		return -1;
 	}
 
-	/* init fd_tree_lock*/
-	pthread_spin_init(&fd_tree_lock, 0);
+
+	fd_tree_init();
 	for_each_pid_no_first(p, i) {
 		if (build_fdtree(i))
 			nr_chk_err++;

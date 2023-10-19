@@ -245,12 +245,14 @@ struct pipe_data {
 };
 
 #define FD_HASH_SIZE 512
-extern struct hlist_head fd_desc_hash[FD_HASH_SIZE];
+extern struct hlist_head fd_desc_hash[FD_TYPES__MAX][FD_HASH_SIZE];
 
 #define for_each_fd_desc(d)					\
-	int __i;						\
-	for (__i = 0; __i < FD_HASH_SIZE; __i++)		\
-		hlist_for_each_entry(d, &fd_desc_hash[__i], hash)
+	int __i;                                                \
+        int __j;						\
+        for (__i = 0; __i < FD_TYPES__MAX; __i++)		\
+	        for (__j = 0; __j < FD_HASH_SIZE; __j++)	\
+		        hlist_for_each_entry(d, &fd_desc_hash[__i][__j], hash)
 
 extern struct task_fs *fs_array;
 extern struct hlist_head epoll_list;
@@ -290,7 +292,7 @@ extern bool is_ghost_file(const char *name);
 extern bool strip_deleted(char* name, int len);
 extern int prepare_remaps(void);
 extern int try_clean_remaps(void);
-extern struct fd_desc *lookup_fd_desc(int id);
+extern struct fd_desc *lookup_fd_desc(int fd_type, int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);

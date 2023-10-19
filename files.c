@@ -33,14 +33,14 @@
 #include "compel/cmd.h"
 #include "file-lock.h"
 
-struct hlist_head fd_desc_hash[FD_HASH_SIZE];
+struct hlist_head fd_desc_hash[FD_TYPES__MAX][FD_HASH_SIZE];
 struct list_head file_lock_list = LIST_HEAD_INIT(file_lock_list);
 
-struct fd_desc *lookup_fd_desc(int id)
+struct fd_desc *lookup_fd_desc(int fd_type, int id)
 {
 	struct fd_desc *d;
 
-	hlist_for_each_entry(d, &fd_desc_hash[id % FD_HASH_SIZE], hash) {
+	hlist_for_each_entry(d, &fd_desc_hash[fd_type][id % FD_HASH_SIZE], hash) {
 		if (d->id == id)
 			return d;
 	}

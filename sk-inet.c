@@ -101,8 +101,6 @@ int inet_collect_one(struct nlmsghdr *h, int family, int type, struct ns_id *ns)
 	return ret;
 }
 
-extern struct hlist_head fd_desc_hash[];
-
 #define IPV4_2_V6_PREFIX "::ffff:"
 #define IPV4_2_V6_PREFIX_LEN 7
 
@@ -148,9 +146,7 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 
 	/* this codes are inspired by lsof get_tcpudp() */
 	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->fd_type != FD_TYPES__INETSK)
-				continue;
+		hlist_for_each_entry(d, &fd_desc_hash[FD_TYPES__INETSK][i], hash) {
 			p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 			if (!p)
 				continue;

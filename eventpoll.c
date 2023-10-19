@@ -103,6 +103,20 @@ err_close:
 	return -1;
 }
 
+static struct kid_elem *find_tfd(struct kid_elem *ke, kcmp_epoll_slot_t *slot)
+{
+	int i;
+	struct kid_elem *t;
+
+	for (i = 0; i < FD_TYPES__MAX; i++) {
+		t = kid_lookup_epoll_tfd(&fd_trees[i], ke, slot);
+		if (t)
+			return t;
+	}
+
+	return NULL;
+}
+
 int flush_eventpoll_dinfo_queue(void)
 {
 	struct fd_desc *d;
@@ -124,7 +138,7 @@ int flush_eventpoll_dinfo_queue(void)
 				.tfd = e->tfd,
 				.toff = e->off,
 			};
-			struct kid_elem *t = kid_lookup_epoll_tfd(&fd_tree, &ke, &slot);
+			struct kid_elem *t = find_tfd(&ke, &slot);
 
 			if (!t) {
 				pr_debug("kid_lookup_epoll: no match pid %d efd %d tfd %d toff "

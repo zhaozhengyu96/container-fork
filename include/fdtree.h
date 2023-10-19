@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include "rbtree.h"
+#include "files.h"
 
 enum kcmp_type {
 	KCMP_FILE,
@@ -47,18 +48,27 @@ struct kid_elem {
 
 extern bool checker;
 extern int nr_chk_err;
-extern struct kid_tree fd_tree;
-extern pthread_spinlock_t fd_tree_lock;
+extern struct kid_tree fd_trees[FD_TYPES__MAX];
+/* this proctect both fd_trees and fd_desc_hash & d->shared_list, they are shared and under condition */
+extern pthread_spinlock_t fd_tree_locks[FD_TYPES__MAX];
 
 extern struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *elem, kcmp_epoll_slot_t *slot);
 extern  int build_fdtree(int pid_idx);
 extern void show_fdtree(void);
 extern uint32_t kid_generate_gen(struct kid_tree *tree, struct kid_elem *elem, int *new_id);
 extern struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx);
+extern int fd_tree_init(void);
 
 static inline uint32_t make_gen_id(uint32_t st_dev, uint32_t st_ino)
 {
 	return st_dev ^ st_ino;
+}
+
+static inline void kcmp_tree_init(struct kid_tree *tree, int type)
+{
+	tree->root = RB_ROOT;
+	tree->kcmp_type = type;
+	tree->subid = 1;
 }
 
 #endif

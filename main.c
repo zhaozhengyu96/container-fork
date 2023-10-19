@@ -278,8 +278,7 @@ static int dump_in_parallel(void)
 		return -1;
 	}
 
-	/* init fd_tree_lock*/
-	pthread_spin_init(&fd_tree_lock, 0);
+	fd_tree_init();
 
 	/* init sync variables */
 	init_sync_arg(pool, PSTREE_STOP, tmpl_ctx.nr_pids - 1);

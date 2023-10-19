@@ -260,11 +260,11 @@ struct kid_elem *kid_lookup_epoll_tfd(struct kid_tree *tree, struct kid_elem *el
  * This is the beginning of fd_tree.
  * This module has a similar effect to file-ids.c.
  */
-DECLARE_KCMP_TREE(fd_tree, KCMP_FILE);
-pthread_spinlock_t fd_tree_lock;
+struct kid_tree fd_trees[FD_TYPES__MAX];
+pthread_spinlock_t fd_tree_locks[FD_TYPES__MAX];
 
 /*
- * fd_tree_join() - join fd to global fd tree.
+ * fd_tree_join() - join fd to one fd tree.
  *
  * Return: NULL if fail, else on success return following:
  * 1. the new struct fd_desc *d if is a new id;
@@ -280,6 +280,7 @@ struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 	int is_new_id = 0;
 	uint32_t id;
 	int ret = 0;
+	int fd_type;
 
         /* eager initialization to make code clean and reduce contention */
 	slave = xmalloc(sizeof(struct fd_info));
@@ -293,26 +294,27 @@ struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 	if (!d)
                 return NULL;
 
+	fd_type = d->fd_type;
 	e.pid = pid;
 	e.idx = fd;
 	e.genid = make_gen_id((uint32_t)d->stat.st_dev, (uint32_t)d->stat.st_ino);
 
-	pthread_spin_lock(&fd_tree_lock);
-	id = kid_generate_gen(&fd_tree, &e, &is_new_id);
+	pthread_spin_lock(&fd_tree_locks[fd_type]);
+	id = kid_generate_gen(&fd_trees[fd_type], &e, &is_new_id);
 	if (!id) {
-		pthread_spin_unlock(&fd_tree_lock);
+		pthread_spin_unlock(&fd_tree_locks[fd_type]);
 		return NULL;
 	}
 
 	if (is_new_id) {
 		d->id = id;
-                hlist_add_head(&d->hash, &fd_desc_hash[id % FD_HASH_SIZE]);
+                hlist_add_head(&d->hash, &fd_desc_hash[fd_type][id % FD_HASH_SIZE]);
 		master = d;
 	} else {
-		master = lookup_fd_desc(id);
+		master = lookup_fd_desc(fd_type, id);
 		hlist_add_head(&slave->node, &master->shared_list);
 	}
-	pthread_spin_unlock(&fd_tree_lock);
+	pthread_spin_unlock(&fd_tree_locks[fd_type]);
 
 	if (is_new_id) {
 		xfree(slave);
@@ -368,6 +370,18 @@ int build_fdtree(int pid_idx)
 
 	closedir(fd_dir);
 	udat.nr_fds[pid_idx] = nr_fd;
+
+	return 0;
+}
+
+int fd_tree_init()
+{
+	int i;
+
+	for (i = 0; i < FD_TYPES__MAX; i++) {
+		pthread_spin_init(&fd_tree_locks[i], 0);
+		kcmp_tree_init(&fd_trees[i], KCMP_FILE);
+	}
 
 	return 0;
 }

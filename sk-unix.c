@@ -805,9 +805,8 @@ struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 		return NULL;
 
 	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[i], hash) {
-			if (d->fd_type == FD_TYPES__UNIXSK &&
-			    d->stat.st_ino == sk->peer_ino)
+		hlist_for_each_entry(d, &fd_desc_hash[FD_TYPES__UNIXSK][i], hash) {
+			if (d->stat.st_ino == sk->peer_ino)
 				return d;
 		}
 	}
