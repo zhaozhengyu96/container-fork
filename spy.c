@@ -890,25 +890,23 @@ static int fix_file_lock(int pid_idx)
 	return 0;
 }
 
-static int reparent(void)
+static int reparent(int pid_idx)
 {
-	int p, i;
 	struct reparent_args *args;
 	struct pid_info *ppid_info;
+	int p = get_pid_by_idx(pid_idx);
 
-	for_each_pid_no_first(p, i) {
-		args = compel_parasite_args(ctl_arr[i], *args);
-		/*
-		 * The newly forked process keeps the same pid value with parent,
-		 * so we can find parent vpid from pstree.
-		 */
-		ppid_info = get_pid_info(get_ppid(p));
-		args->dst_ppid = ppid_info->vpid;
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	/*
+	 * The newly forked process keeps the same vpid value with parent,
+	 * so we can find parent vpid from pstree.
+	 */
+	ppid_info = get_pid_info(get_ppid(p));
+	args->dst_ppid = ppid_info->vpid;
 
-		if (compel_rpc_call_sync(PARASITE_CMD_REPARENT, ctl_arr[i])) {
-			pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPARENT);
-			return -1;
-		}
+	if (compel_rpc_call_sync(PARASITE_CMD_REPARENT, ctl_arr[pid_idx])) {
+		pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPARENT);
+		return -1;
 	}
 
 	return 0;
@@ -968,6 +966,12 @@ static void *isolate_thread(void *arg)
 
 	if (epoll_restore_tfd(i)) {
 		pr_err("epoll restore tfd failed\n");
+		return ERR_PTR(-1);
+	}
+
+	/* FIXME: all sid should be rebuilt before than pgid */
+	if (reparent(i)) {
+		pr_err("reparent failed\n");
 		return ERR_PTR(-1);
 	}
 
@@ -1054,11 +1058,6 @@ int isolate_tasks(int dst_ppid)
 
 	if (isolate_in_parallel(dst_ppid)) {
 		pr_err("isolate in parallel error\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (reparent()) {
-		pr_err("reparent error\n");
 		exit(-ERR_WORKER);
 	}
 
