@@ -762,6 +762,15 @@ static int fix_mappings(int pid_idx)
 	return 0;
 }
 
+static void fill_flock(struct flock *lock, struct file_lock *fl)
+{
+	lock->l_whence = SEEK_SET;
+	lock->l_start = fl->start;
+	lock->l_len = fl->len;
+	lock->l_pid = fl->pid;
+	lock->l_type = fl->type;
+}
+
 static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 {
 	struct file_lock *fl;
@@ -772,8 +781,6 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 	int j;
 
 	list_for_each_entry(fl, &file_lock_list, list) {
-		if (!(fl->flag & (FL_FLOCK | FL_POSIX | FL_LEASE)))
-			continue;
 		if (fl->d->pid_idx != pid_idx)
 			continue;
 
@@ -791,14 +798,10 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 		} else if (fl->flag & FL_POSIX) {
 			pr_debug("(posix)flag: %d, type: %d, pid: %d, fd: %d, "
 				 "start: %8llx, len: %8x \n",
-				 fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len, getpid());
+				 fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
 
 			flt->lock_type = POSIX_LOCK;
-			flt->pl.l_whence = SEEK_SET;
-			flt->pl.l_start = fl->start;
-			flt->pl.l_len = fl->len;
-			flt->pl.l_pid = fl->pid;
-			flt->pl.l_type = fl->type;
+			fill_flock(&flt->lock, fl);
 		} else if (fl->flag & FL_LEASE) {
 			pr_debug("(lease)flag: %d, type: %d, pid: %d, fd: %d, "
 				 "start: %8llx, len: %8x \n",
@@ -814,6 +817,18 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 			flt->lock_type = LEASE_LOCK;
 			flt->lease.type = fl->type;
 			flt->lease.uid = st.st_uid;
+		} else if (fl->flag & FL_OFD) {
+			pr_debug("(ofd)flag: %d, type: %d, pid: %d, fd: %d, "
+				 "start: %8llx, len: %8x \n",
+				 fl->flag, fl->type, fl->pid, fl->fd, fl->start, fl->len);
+
+			flt->lock_type = OFD_LOCK;
+			fill_flock(&flt->lock, fl);
+			/*
+			 * must be zero for OFD, otherwise EINVAL
+			 * see https://man7.org/linux/man-pages/man2/fcntl.2.html
+			 */
+			flt->lock.l_pid = 0;
 		}
 
 		args->nr_flocks++;

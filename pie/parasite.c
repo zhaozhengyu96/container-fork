@@ -445,8 +445,7 @@ static int fix_posix_lock(file_lock_t *flt)
 
 	/* prepare argument flk for sys_fcntl */
 	memset(&flk, 0, sizeof(flk));
-	flk = flt->pl;
-	flk.l_whence = SEEK_SET;
+	flk = flt->lock;
 
 	if (sys_fcntl(flt->fd, F_SETLKW, (unsigned long)&flk)) {
 		pr_err("set posix file lock failed\n");
@@ -552,6 +551,23 @@ static int fix_lease(file_lock_t *flt)
 	return 0;
 }
 
+static int fix_ofd_lock(file_lock_t *flt)
+{
+	struct flock flk;
+	int ret;
+
+	/* prepare argument flk for sys_fcntl */
+	memset(&flk, 0, sizeof(flk));
+	flk = flt->lock;
+	ret = sys_fcntl(flt->fd, F_OFD_SETLK, (unsigned long)&flk);
+	if (ret) {
+		pr_err("set ofd file lock failed ret value %d\n", ret);
+		return -1;
+	}
+
+	return 0;
+}
+
 static int file_lock_handle(struct file_lock_args *args)
 {
 	file_lock_t *flt;
@@ -561,14 +577,25 @@ static int file_lock_handle(struct file_lock_args *args)
 		flt = &args->f[i];
 
 		if (flt->lock_type == POSIX_LOCK) {
-			if (fix_posix_lock(flt))
+			if (fix_posix_lock(flt)) {
+				pr_err("fix_posix_lock failed\n");
 				return -1;
+			}
 		} else if (flt->lock_type == FLOCK_LOCK) {
-			if (fix_flock(flt))
+			if (fix_flock(flt)) {
+				pr_err("fix_flock failed\n");
 				return -1;
+			}
 		} else if (flt->lock_type == LEASE_LOCK) {
-			if (fix_lease(flt))
+			if (fix_lease(flt)) {
+				pr_err("fix_lease failed\n");
 				return -1;
+			}
+		} else if (flt->lock_type == OFD_LOCK) {
+			if (fix_ofd_lock(flt)) {
+				pr_err("fix_ofd_lock failed\n");
+				return -1;
+			}
 		}
 	}
 

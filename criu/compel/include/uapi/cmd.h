@@ -166,6 +166,7 @@ typedef enum {
 	FLOCK_LOCK = 1,
 	POSIX_LOCK,
 	LEASE_LOCK,
+	OFD_LOCK,
 	LOCK_TYPE_MAX
 } LOCK_TYPE;
 
@@ -179,7 +180,7 @@ typedef struct {
 	LOCK_TYPE lock_type;
 	int fd;
 	union {
-		struct flock pl;
+		struct flock lock;
 		int flock_cmd;
 		struct file_lease lease;
 	};

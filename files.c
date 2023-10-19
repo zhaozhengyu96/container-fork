@@ -670,10 +670,6 @@ int rebuild_fds(void)
 		pr_err("apply_memfd_seals failed.\n");
 		return -1;
 	}
-	if (restore_file_locks()) {
-		pr_err("restore_file_locks failed.\n");
-		return -1;
-	}
 
 	return 0;
 }
