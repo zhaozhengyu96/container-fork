@@ -294,8 +294,6 @@ static int dump_in_parallel(void)
 		struct operate ops[] = {
 			{&collect_sockets, NULL},
 			{&op_wake, get_sync_arg(pool, SK_COLLECTED)},
-			{&op_wait, get_sync_arg(pool, DUMP_FD_DONE)},
-			{&flush_eventpoll_dinfo_queue, NULL},
 			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
 		};
 
@@ -338,6 +336,7 @@ static int dump_in_parallel(void)
 	for_each_pid_no_first(p, i) {
 		struct operate ops[] = {
 			{&op_wait, get_sync_arg(pool, DUMP_FD_DONE)},
+			{&flush_eventpoll_dinfo_queue, (void *)(long)i},
 			{&infect_one_task, (void *)(long)i},
 			{&init_template_process, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},

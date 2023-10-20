@@ -296,7 +296,7 @@ extern struct fd_desc *lookup_fd_desc(int fd_type, int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
 extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
-extern int flush_eventpoll_dinfo_queue(void);
+extern int flush_eventpoll_dinfo_queue(int pid_idx);
 extern int post_open_inet_sk(void);
 extern int apply_memfd_seals(void);
 extern struct fd_desc *find_memfd(int pid, int dev, int ino);

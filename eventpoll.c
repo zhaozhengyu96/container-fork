@@ -5,6 +5,7 @@
 #include "pr.h"
 #include "files.h"
 #include "fdtree.h"
+#include "pstree.h"
 
 #undef LOG_PREFIX
 #define LOG_PREFIX "epoll: "
@@ -117,15 +118,19 @@ static struct kid_elem *find_tfd(struct kid_elem *ke, kcmp_epoll_slot_t *slot)
 	return NULL;
 }
 
-int flush_eventpoll_dinfo_queue(void)
+int flush_eventpoll_dinfo_queue(int pid_idx)
 {
 	struct fd_desc *d;
 	struct eventpoll_info *info;
 	ssize_t i;
+	int pid;
 
+	pid = get_pid_by_idx(pid_idx);
 	hlist_for_each_entry(d, &epoll_list, node) {
-		info = container_of(d, struct eventpoll_info, d);
+		if (d->pid != pid)
+			continue;
 
+		info = container_of(d, struct eventpoll_info, d);
 		for (i = 0; i < info->nr_tfd; i++) {
 			struct tfd_entry *e = &(info->e[i]);
 			struct kid_elem ke = {
