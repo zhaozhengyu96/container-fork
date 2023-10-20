@@ -13,7 +13,7 @@
 #include <compel/plugins/plugin-fds.h>
 #include <compel/cmd.h>
 
-#define pr_err(fmt, ...)   print_on_level(1, fmt, ##__VA_ARGS__)
+#define pr_err(fmt, ...)   print_on_level(1, "ERR (%s:%d): " fmt, __FILE__, __LINE__, ##__VA_ARGS__)
 #define pr_info(fmt, ...)  print_on_level(3, fmt, ##__VA_ARGS__)
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
