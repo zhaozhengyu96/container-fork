@@ -424,4 +424,17 @@ static __always_inline dev_t new_decode_dev(u32 dev)
 	return KMKDEV(major, minor);
 }
 
+/*
+ * When storing pipe data and rebuilding fds for the target container, we
+ * opens a large number of fds. This makes the kernel spend a lot of time
+ * expanding the file descriptor table.
+ *
+ * Preallocate a large fd table to improve performance.
+ */
+static inline void expand_fdtable(void)
+{
+	dup2(0, 2048);
+	close(2048);
+}
+
 #endif /* __CR_FILES_H__ */

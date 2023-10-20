@@ -994,7 +994,9 @@ int isolate_tasks(int dst_ppid)
 	};
 
 	logtime();
+	expand_fdtable();
 	init_pid_hash(&dst_ctx);
+
 	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
 		pr_err("init_pstree for dst container failed.\n");
 		return -1;
