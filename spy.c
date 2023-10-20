@@ -460,11 +460,10 @@ int resume_task(int pid_idx)
 }
 
 /* This function will modify ctl_arr, so its caller must be worker process!! */
-int resume_one_child(struct thread_arg *ta)
+int resume_child_top_half(struct thread_arg *ta)
 {
 	int pid = ta->child_pid;
 	struct parasite_ctl *ctl = ctl_arr[ta->pid_idx];
-	int state = COMPEL_TASK_ALIVE;
 
 	if (compel_take_over_task(ctl, pid)) {
 		pr_err("Can't take over child %d\n", pid);
@@ -475,6 +474,14 @@ int resume_one_child(struct thread_arg *ta)
 		pr_err("Can't cure child %d\n", pid);
 		return -1;
 	}
+
+	return 0;
+}
+
+int resume_child_bottom_half(struct thread_arg *ta)
+{
+	int pid = ta->child_pid;
+	int state = COMPEL_TASK_ALIVE;
 
 	if (compel_resume_task(pid, state, state)) {
 		pr_err("Can't unseize child task %d\n", pid);
@@ -903,8 +910,9 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 			{&reparent, (void *)(long)i},
 			{&finish_fork, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, ISOLATE_DONE)},
+			{&resume_child_top_half, &args[i]},
 			{&op_wait, get_sync_arg(pool, ISOLATE_DONE)},
-			{&resume_one_child, &args[i]},
+			{&resume_child_bottom_half, &args[i]},
 			{&op_wake, get_sync_arg(pool, RESUME_DONE)},
 		};
 
