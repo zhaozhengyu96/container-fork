@@ -20,6 +20,7 @@
 #define ERR_PARASITE		(KILL_WORKER | KILL_TARGET_CNTR)
 
 struct thread_arg {
+	int child_pid;
 	int pid_idx;
 	futex_t *sync;
 };

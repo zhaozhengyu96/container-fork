@@ -452,9 +452,10 @@ int resume_task(int pid_idx)
 }
 
 /* This function will modify ctl_arr, so its caller must be worker process!! */
-static int resume_one_child(int pid, int pid_idx)
+int resume_one_child(struct thread_arg *ta)
 {
-	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	int pid = ta->child_pid;
+	struct parasite_ctl *ctl = ctl_arr[ta->pid_idx];
 	int state = COMPEL_TASK_ALIVE;
 
 	if (compel_take_over_task(ctl, pid)) {
@@ -472,46 +473,6 @@ static int resume_one_child(int pid, int pid_idx)
 		return -1;
 	}
 
-	return 0;
-}
-
-static int resume_child_tasks(int dst_ppid)
-{
-	int pid, i;
-	struct pstree_ctx dst_ctx = {
-		.flags = DUMP_CRED,
-		.nr_pids = 0,
-	};
-
-	init_pid_hash(&dst_ctx);
-	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
-		pr_err("init_pstree for dst container failed.\n");
-		return -1;
-	}
-
-	if (dst_ctx.nr_pids != tmpl_ctx.nr_pids) {
-		pr_err("Number of processes mismatch!\n");
-		return -1;
-	}
-
-	/*
-	 * We cannot resume child tasks in muti-threads, see comments in
-	 * resume_template_tasks() for details.
-	 */
-	for (i = 1; i < dst_ctx.nr_pids; i++) {
-		pid = get_host_pid(udat.child_vpids[i], &dst_ctx);
-
-		if (resume_one_child(pid, i)) {
-			pr_info("Can't resume child pid %d vpid=%d\n",
-				pid, udat.child_vpids[i]);
-			return -1;
-		}
-	}
-
-	/*
-	 * Leave the job of cleaning up pstree_ctx to the exiting of worker
-	 * process.
-	 */
 	return 0;
 }
 
@@ -877,114 +838,149 @@ static int reparent(int pid_idx)
 	return 0;
 }
 
-static void *isolate_thread(void *arg)
+int isolate_one_task(int pid_idx)
 {
-	struct thread_arg *ta = arg;
 	int cwd_count;
 	int root_count;
-	int p, i;
-
-	i = ta->pid_idx;
+	int i = pid_idx;
 
 	/* using new tsock to talk with the child of template process */
 	if (isolate_tsock_channel(i)) {
 		pr_err("isolate tsock channel failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (prepare_task_fs(i, &cwd_count, &root_count)) {
 		pr_err("prepare task fs failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (attach_container(i)) {
 		pr_err("attach container failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	cleanup_task_fs(i, cwd_count, root_count);
 
 	if (replace_fds(i)) {
 		pr_err("replace_fds failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (fix_mappings(i)) {
 		pr_err("fix mappings failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (fix_file_lock(i)) {
 		pr_err("fix file lock failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (rebuild_pidfd(i)) {
 		pr_err("rebuild_pidfd failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (rebuild_fown(i)) {
 		pr_err("rebuild_fown failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (epoll_restore_tfd(i)) {
 		pr_err("epoll restore tfd failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	/* FIXME: all sid should be rebuilt before than pgid */
 	if (reparent(i)) {
 		pr_err("reparent failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
 	if (finish_fork(i)) {
 		pr_err("finish_fork failed\n");
-		return ERR_PTR(-1);
+		return -1;
 	}
 
-	return NULL;
+	return 0;
 }
 
-static int isolate_in_parallel(int dst_nspid)
+int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 {
-	int p, i;
-	pthread_t *th;
-	struct thread_arg *args;
-	void *status;
+#define REBUILD_DONE	0
+#define ISOLATE_DONE	1
+#define RESUME_DONE 	2
 
-	th = xmalloc(sizeof(*th) * tmpl_ctx.nr_pids);
-	if (!th) {
-		pr_err("malloc th failed.\n");
+	struct thread_pool *pool;
+	struct thread_arg *args;
+	int p, i;
+
+	pool = create_thread_pool(max(tmpl_ctx.nr_pids, FD_TYPES__MAX));
+	if (!pool) {
+		pr_err("create thread pool failed\n");
 		return -1;
 	}
 
+	init_sync_arg(pool, REBUILD_DONE, FD_TYPES__MAX - 2);
+	init_sync_arg(pool, ISOLATE_DONE, tmpl_ctx.nr_pids - 1);
+	init_sync_arg(pool, RESUME_DONE, tmpl_ctx.nr_pids - 1);
 	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
 	if (!args) {
-		pr_err("malloc args failed.\n");
+		pr_err("malloc args failed\n");
 		return -1;
 	}
 
+	/* setup rebuild_fd tasks */
+	for (i = 0; i < FD_TYPES__MAX; i++) {
+		if (i == FD_TYPES__UNIXSK || i == FD_TYPES__INOTIFY)
+			continue;
+
+		struct operate ops[] = {
+			{&rebuild_one_fdtype, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, REBUILD_DONE)},
+		};
+
+		submit_tasks(pool, i, ops, sizeof(ops));
+	};
+
+	/* setup isolate & resume tasks */
 	for_each_pid_no_first(p, i) {
+		struct operate ops[] = {
+			{&op_wait, get_sync_arg(pool, REBUILD_DONE)},
+			{&isolate_one_task, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, ISOLATE_DONE)},
+			{&op_wait, get_sync_arg(pool, ISOLATE_DONE)},
+			{&resume_one_child, &args[i]},
+			{&op_wake, get_sync_arg(pool, RESUME_DONE)},
+		};
+
+		/* setup resume argument */
+		args[i].child_pid = get_host_pid(udat.child_vpids[i], dst_ctx);
 		args[i].pid_idx = i;
-		if (pthread_create(&th[i], NULL, &isolate_thread, &args[i])) {
-			pr_err("create isolate_thread failed");
-			return -1;
-		}
+		submit_tasks(pool, i-1, ops, sizeof(ops));
 	}
 
-	for_each_pid_no_first(p, i) {
-		if (pthread_join(th[i], &status) || PTR_ERR(status)) {
-			pr_err("execute isolate_thread %i failed\n", i);
-			return -1;
-		}
-		pr_debug("isolate thread %d finished\n", i);
+	show_task_queues(pool);
+
+	/*
+	 * For sk-unix & inotify fd type, their rebuild functions change process's
+	 * root and pwd (which are shared by all threads). So they can't be executed
+	 * in parallel with others fd type rebuilding.
+	 */
+	if (rebuild_one_fdtype(FD_TYPES__UNIXSK)) {
+		pr_err("rebuild fd type %d failed\n", FD_TYPES__UNIXSK);
+		return -1;
 	}
 
-	xfree(args);
-	xfree(th);
+	if (rebuild_one_fdtype(FD_TYPES__INOTIFY)) {
+		pr_err("rebuild fd type %d failed\n", FD_TYPES__INOTIFY);
+		return -1;
+	}
+
+	run_all_threads(pool);
+	op_wait(get_sync_arg(pool, RESUME_DONE));
+
 	return 0;
 }
 
@@ -992,8 +988,23 @@ int isolate_tasks(int dst_ppid)
 {
 	struct timeval timestamp[2];
 	int index = 0;
+	struct pstree_ctx dst_ctx = {
+		.flags = DUMP_CRED,
+		.nr_pids = 0,
+	};
 
 	logtime();
+	init_pid_hash(&dst_ctx);
+	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
+		pr_err("init_pstree for dst container failed.\n");
+		return -1;
+	}
+
+	if (dst_ctx.nr_pids != tmpl_ctx.nr_pids) {
+		pr_err("Number of processes mismatch!\n");
+		return -1;
+	}
+
 	if (init_dst_ppid_data(dst_ppid)) {
 		pr_err("init dst ppid data error\n");
 		exit(-ERR_WORKER);
@@ -1016,30 +1027,8 @@ int isolate_tasks(int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
-	if (prepare_remaps()) {
-		pr_err("prepare_remaps error\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (rebuild_fds()) {
-		pr_err("rebuild fds error\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (try_clean_remaps()) {
-		pr_err("try_clean_remaps error\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (isolate_in_parallel(dst_ppid)) {
+	if (isolate_in_parallel(dst_ppid, &dst_ctx)) {
 		pr_err("isolate in parallel error\n");
-		exit(-ERR_WORKER);
-	}
-
-	close_rebuild_fds();
-
-	if (resume_child_tasks(dst_ppid)) {
-		pr_err("resume_child_tasks error\n");
 		exit(-ERR_WORKER);
 	}
 

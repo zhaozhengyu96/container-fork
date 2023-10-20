@@ -435,9 +435,8 @@ int dump_fd_desc(struct fd_desc *d)
 	return 0;
 }
 
-int dump_one_fdtype(void *arg)
+int dump_one_fdtype(int type)
 {
-	enum fd_type type = (int)(unsigned long)arg;
 	struct fd_desc *d;
 
 	for_each_fd_desc(d) {
@@ -612,12 +611,16 @@ struct fd_desc* create_fd_desc(int pid, int fd, int pid_idx)
 	return d;
 }
 
-int rebuild_one_fdtype(void *arg)
+int rebuild_one_fdtype(int type)
 {
-	enum fd_type type = (int)(unsigned long)arg;
 	struct fd_desc *d;
 	int new_fd;
 	int ret;
+
+	if (type == FD_TYPES__REG && prepare_remaps()) {
+		pr_err("prepare_remaps failed\n");
+		return -1;
+	}
 
 	for_each_fd_desc(d) {
 		if (d->fd_type != type)
@@ -635,10 +638,11 @@ int rebuild_one_fdtype(void *arg)
 	if (type == FD_TYPES__INETSK && post_open_inet_sk()) {
 		pr_err("post open inet_sk failed.\n");
 		return -1;
-	}
-
-	if (type == FD_TYPES__MEMFD && apply_memfd_seals()) {
+	} else if (type == FD_TYPES__MEMFD && apply_memfd_seals()) {
 		pr_err("apply_memfd_seals failed.\n");
+		return -1;
+	} else if (type == FD_TYPES__REG && try_clean_remaps()) {
+		pr_err("try_clean_remaps failed\n");
 		return -1;
 	}
 
