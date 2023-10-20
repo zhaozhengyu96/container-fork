@@ -323,7 +323,7 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx)
 /*
  * call by worker process
  */
-static int isolate_tsock_channel(int pid_idx)
+int isolate_tsock_channel(int pid_idx)
 {
 	int old_tsock, new_tsock;
 	int memfd;
@@ -416,10 +416,17 @@ int fork_children(int dst_nspid)
 	return 0;
 }
 
-static int attach_container(int pid_idx)
+int attach_container(int pid_idx)
 {
 	struct attach_args *args;
 	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	int cwd_count;
+	int root_count;
+
+	if (prepare_task_fs(pid_idx, &cwd_count, &root_count)) {
+		pr_err("prepare task fs failed\n");
+		return -1;
+	}
 
 	args = compel_parasite_args(ctl, *args);
 	args->dst_nspid = udat.dst_nspid;
@@ -429,6 +436,7 @@ static int attach_container(int pid_idx)
 		return -1;
 	}
 
+	cleanup_task_fs(pid_idx, cwd_count, root_count);
 	return 0;
 }
 
@@ -476,7 +484,7 @@ int resume_one_child(struct thread_arg *ta)
 	return 0;
 }
 
-static int finish_fork(int pid_idx)
+int finish_fork(int pid_idx)
 {
 	struct done_args *args;
 
@@ -587,7 +595,7 @@ static void inline prepare_fds(struct replace_args *args, struct fd_array *fds,
 	fds->nr_fds++;
 }
 
-static int replace_fds(int pid_idx)
+int replace_fds(int pid_idx)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
@@ -645,7 +653,7 @@ static int replace_fds(int pid_idx)
 	return ret;
 }
 
-static int epoll_restore_tfd(int pid_idx)
+int epoll_restore_tfd(int pid_idx)
 {
 	struct fd_desc *d;
 	struct eventpoll_info *info;
@@ -695,7 +703,7 @@ static void print_soccr_vmsg(unsigned int lvl, const char *fmt, ...)
 	va_end(args);
 }
 
-static int fix_mappings(int pid_idx)
+int fix_mappings(int pid_idx)
 {
 	struct vma_args *args;
 	struct vma_area *vma;
@@ -796,7 +804,7 @@ static void fill_file_lock(struct file_lock_args *args, int pid_idx)
 	}
 }
 
-static int fix_file_lock(int pid_idx)
+int fix_file_lock(int pid_idx)
 {
 	struct file_lock_args *args;
 	int size;
@@ -816,7 +824,7 @@ static int fix_file_lock(int pid_idx)
 	return 0;
 }
 
-static int reparent(int pid_idx)
+int reparent(int pid_idx)
 {
 	struct reparent_args *args;
 	struct pid_info *ppid_info;
@@ -838,79 +846,12 @@ static int reparent(int pid_idx)
 	return 0;
 }
 
-int isolate_one_task(int pid_idx)
-{
-	int cwd_count;
-	int root_count;
-	int i = pid_idx;
-
-	/* using new tsock to talk with the child of template process */
-	if (isolate_tsock_channel(i)) {
-		pr_err("isolate tsock channel failed\n");
-		return -1;
-	}
-
-	if (prepare_task_fs(i, &cwd_count, &root_count)) {
-		pr_err("prepare task fs failed\n");
-		return -1;
-	}
-
-	if (attach_container(i)) {
-		pr_err("attach container failed\n");
-		return -1;
-	}
-
-	cleanup_task_fs(i, cwd_count, root_count);
-
-	if (replace_fds(i)) {
-		pr_err("replace_fds failed\n");
-		return -1;
-	}
-
-	if (fix_mappings(i)) {
-		pr_err("fix mappings failed\n");
-		return -1;
-	}
-
-	if (fix_file_lock(i)) {
-		pr_err("fix file lock failed\n");
-		return -1;
-	}
-
-	if (rebuild_pidfd(i)) {
-		pr_err("rebuild_pidfd failed\n");
-		return -1;
-	}
-
-	if (rebuild_fown(i)) {
-		pr_err("rebuild_fown failed\n");
-		return -1;
-	}
-
-	if (epoll_restore_tfd(i)) {
-		pr_err("epoll restore tfd failed\n");
-		return -1;
-	}
-
-	/* FIXME: all sid should be rebuilt before than pgid */
-	if (reparent(i)) {
-		pr_err("reparent failed\n");
-		return -1;
-	}
-
-	if (finish_fork(i)) {
-		pr_err("finish_fork failed\n");
-		return -1;
-	}
-
-	return 0;
-}
-
 int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 {
 #define REBUILD_DONE	0
-#define ISOLATE_DONE	1
-#define RESUME_DONE 	2
+#define SETSID_DONE	1
+#define ISOLATE_DONE	2
+#define RESUME_DONE 	3
 
 	struct thread_pool *pool;
 	struct thread_arg *args;
@@ -923,6 +864,7 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 	}
 
 	init_sync_arg(pool, REBUILD_DONE, FD_TYPES__MAX - 2);
+	init_sync_arg(pool, SETSID_DONE, tmpl_ctx.nr_pids - 1);
 	init_sync_arg(pool, ISOLATE_DONE, tmpl_ctx.nr_pids - 1);
 	init_sync_arg(pool, RESUME_DONE, tmpl_ctx.nr_pids - 1);
 	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
@@ -948,7 +890,18 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 	for_each_pid_no_first(p, i) {
 		struct operate ops[] = {
 			{&op_wait, get_sync_arg(pool, REBUILD_DONE)},
-			{&isolate_one_task, (void *)(long)i},
+			{&isolate_tsock_channel, (void *)(long)i},
+			{&attach_container, (void *)(long)i},
+			{&op_wake, get_sync_arg(pool, SETSID_DONE)},
+			{&replace_fds, (void *)(long)i},
+			{&fix_mappings, (void *)(long)i},
+			{&fix_file_lock, (void *)(long)i},
+			{&rebuild_pidfd, (void *)(long)i},
+			{&rebuild_fown, (void *)(long)i},
+			{&epoll_restore_tfd, (void *)(long)i},
+			{&op_wait, get_sync_arg(pool, SETSID_DONE)},
+			{&reparent, (void *)(long)i},
+			{&finish_fork, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, ISOLATE_DONE)},
 			{&op_wait, get_sync_arg(pool, ISOLATE_DONE)},
 			{&resume_one_child, &args[i]},
