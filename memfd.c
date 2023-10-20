@@ -1,6 +1,7 @@
 #include <sys/types.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <linux/fs.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
@@ -19,10 +20,10 @@
 
 struct memfd_info {
 	struct fd_desc d;
-	struct list_head list; /* global list of memfd */
-	struct list_head memfd_list; /* memfd with the same inode */
+	struct list_head list;		/* global list of memfd */
+	struct list_head memfd_list;	/* memfd with the same inode */
 	uint32_t seals;
-	void *addr; /* shmem content */
+	int lfd;
 	char *name;
 };
 
@@ -51,30 +52,11 @@ struct fd_desc *find_memfd(int pid, int dev, int ino)
 	return NULL;
 }
 
-int dump_one_memfd_shmem(struct memfd_info *info, int fd, unsigned long shmid,
-			 unsigned long size)
-{
-	void *addr;
-
-	if (!size)
-		return 0;
-
-	addr = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-	if (addr == MAP_FAILED) {
-		pr_perror("Can't mmap shmem 0x%lx", shmid);
-		return -1;
-	}
-
-	info->addr = addr;
-
-	return 0;
-}
-
 static int dump_memfd_inode(struct memfd_info *info)
 {
 	struct fd_desc *d = &info->d;
-	int fd, ret = -1;
 	struct stat st;
+	int fd;
 
 	fd = open_as_lfd(d->pid, d->fd);
 	if (fd < 0) {
@@ -82,27 +64,24 @@ static int dump_memfd_inode(struct memfd_info *info)
 		return -1;
 	}
 
-	if (dump_one_memfd_shmem(info, fd, d->stat.st_ino, d->stat.st_size) < 0)
-		goto err;
-
 	if (fstat(fd, &st)) {
 		pr_perror("Can't get file stat (%i)", fd);
 		goto err;
 	}
+
 	d->stat.st_mode = st.st_mode;
-
 	info->seals = fcntl(fd, F_GET_SEALS);
-
 	if (info->seals == -1) {
 		pr_perror("failed to get seals for memfd=%s",
 			  d->link->name + 1);
 		goto err;
 	}
-	ret = 0;
 
+	info->lfd = fd;
+	return 0;
 err:
 	close(fd);
-	return ret;
+	return -1;
 }
 
 static int dump_one_memfd(int lfd, struct fd_desc *d)
@@ -145,8 +124,6 @@ static int dump_one_memfd(int lfd, struct fd_desc *d)
 int restore_memfd_shmem_content(struct memfd_info *info, int fd,
 				unsigned long shmid, unsigned long size)
 {
-	void *addr;
-
 	if (!size)
 		return 0;
 
@@ -155,19 +132,10 @@ int restore_memfd_shmem_content(struct memfd_info *info, int fd,
 		return -1;
 	}
 
-	addr = mmap(NULL, size, PROT_WRITE | PROT_READ, MAP_SHARED, fd, 0);
-	if (addr == MAP_FAILED) {
-		pr_perror("Can't mmap shmem 0x%lx size=%ld", shmid, size);
+	if (ioctl(fd, FICLONE, info->lfd) == -1) {
+		pr_perror("Can't build shmem reflink %d->%d\n", info->lfd, fd);
 		return -1;
 	}
-
-	/*
-	 * TODO: We should track file data and holes, then we can only copy
-	 * useful pages for forked process. See criu do_dump_one_shmem().
-	 */
-	memcpy(addr, info->addr, size);
-
-	munmap(addr, size);
 
 	return 0;
 }
