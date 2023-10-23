@@ -39,11 +39,8 @@
 #define LEASE_BREAKING			4
 
 #define MAX_NAMESPACES			10
-#define MAX_NUM_THREADS 		1024
 #define BUF_SIZE			1024
-#define MAX_NUM_SIGNALS 		200
-#define MAX_INJECTED_FDS		256
-#define MAX_DONTFORK_VMAS		32
+#define MAX_MALLOC_SIZE			(1 << 21)
 
 struct cgroup_v1_subsys {
 	const char *subsys;
@@ -104,10 +101,10 @@ static int restore_fds_fown(struct fown *fown);
  */
 int host_root_fd = -1;
 int tmpl_mntns_root = -1;
-int threads[MAX_NUM_THREADS] = { 0 };
+int *threads = NULL;
 int nr_thread = 0;
-char tmpl_cwd[PATH_MAX] = { 0 };
-char tmpl_root[PATH_MAX] = { 0 };
+char *tmpl_cwd = NULL;
+char *tmpl_root = NULL;
 
 /* tempalte pid */
 int tpid = -1;
@@ -120,12 +117,12 @@ unsigned int child_subreaper = 0;
 /* pending signals */
 int nr_private = 0;
 int nr_shared = 0;
-siginfo_t pnd_sigs[MAX_NUM_SIGNALS] = { 0 };
+siginfo_t *pnd_sigs = NULL;
 /* injected fds */
-int injected_fd[MAX_INJECTED_FDS] = { 0 };
+int *injected_fd = NULL;
 int injected_fd_nr = 0;
 /* MADV_DONTFORK VMAS */
-dontfork_vma_t dvmas[MAX_DONTFORK_VMAS] = { 0 };
+dontfork_vma_t *dvmas = NULL;
 int nr_dontfork_vmas = 0;
 
 /* original sid & pgid */
@@ -145,11 +142,14 @@ static int inject_fds(struct init_args *args)
 	int fd;
 	int i;
 
-	if (args->nr_fds > MAX_INJECTED_FDS) {
-		pr_err("Number of injected fd exceeds limit\n");
+	injected_fd_nr = args->nr_fds;
+	if (!injected_fd_nr)
+		return 0;
+
+	if (!(injected_fd = std_malloc(sizeof(int) * injected_fd_nr))) {
+		pr_err("Can't alloc memory for injected_fd\n");
 		return -1;
 	}
-	injected_fd_nr = args->nr_fds;
 
 	ifd = ADDR_ADD(args, args->injectfd_off);
 	for (i = 0; i < args->nr_fds; i++) {
@@ -173,8 +173,11 @@ static int inherit_dontfork_vmas(struct init_args *args)
 	int i;
 
 	nr_dontfork_vmas = args->nr_dontfork_vmas;
-	if (nr_dontfork_vmas > MAX_DONTFORK_VMAS) {
-		pr_info("Number of MADV_DOFORK vmas exceeds limit\n");
+	if (!nr_dontfork_vmas)
+		return 0;
+
+	if (!(dvmas = std_malloc(sizeof(dontfork_vma_t) * nr_dontfork_vmas))) {
+		pr_err("Can't alloc memory for dvmas\n");
 		return -1;
 	}
 
@@ -185,6 +188,7 @@ static int inherit_dontfork_vmas(struct init_args *args)
 			return -1;
 		}
 	}
+
 	memcpy(dvmas, e, sizeof(dontfork_vma_t) * nr_dontfork_vmas);
 
 	return 0;
@@ -199,6 +203,11 @@ static int init_handle(struct init_args *args)
 	/* init fault injection */
 	fi_strategy = args->fi_strategy;
 
+	if (std_malloc_init(MAX_MALLOC_SIZE)) {
+		pr_err("Can't init memory allocator\n");
+		return -1;
+	}
+
 	/* recv host root fd from spy */
 	ret = recv_fds(parasite_get_rpc_sock(), fds, 2, NULL, 0);
 	if (ret < 0) {
@@ -210,17 +219,28 @@ static int init_handle(struct init_args *args)
 	tmpl_mntns_root = fds[1];
 
 	/* init common args area */
-	memcpy(tmpl_cwd, args->cwd, PATH_MAX);
-	memcpy(tmpl_root, args->root, PATH_MAX);
-	nr_private = args->nr_private;
-	nr_shared = args->nr_shared;
-
-	if (nr_private + nr_shared > MAX_NUM_SIGNALS) {
-		pr_err("Number of pending signals exceeds limit\n");
+	if (!(tmpl_cwd = std_malloc(PATH_MAX))) {
+		pr_err("Can't alloc memory for tmpl_cwd\n");
 		return -1;
 	}
-	memcpy(pnd_sigs, ADDR_ADD(args, args->pnd_sigs_off),
-	       (nr_private + nr_shared) * sizeof(siginfo_t));
+	if (!(tmpl_root = std_malloc(PATH_MAX))) {
+		pr_err("Can't alloc memory for tmpl_root\n");
+		return -1;
+	}
+	memcpy(tmpl_cwd, args->cwd, PATH_MAX);
+	memcpy(tmpl_root, args->root, PATH_MAX);
+
+	nr_private = args->nr_private;
+	nr_shared = args->nr_shared;
+	if (nr_shared + nr_private > 0) {
+		pnd_sigs = std_malloc((nr_private + nr_shared) * sizeof(siginfo_t));
+		if (!pnd_sigs) {
+			pr_err("Can't alloc memory for pnd_sigs\n");
+			return -1;
+		}
+		memcpy(pnd_sigs, ADDR_ADD(args, args->pnd_sigs_off),
+		       (nr_private + nr_shared) * sizeof(siginfo_t));
+	}
 
 	/* Exclude main thread */
 	nr_thread = args->nr_thread - 1;
@@ -354,6 +374,8 @@ void parasite_cleanup(void)
 
 	for (i = 0; i < nr_dontfork_vmas; i++)
 		sys_madvise(dvmas[i].start, dvmas[i].len, MADV_DONTFORK);
+
+	std_malloc_destroy();
 }
 
 /* replace dst_fd with src_fd */
@@ -927,6 +949,11 @@ static int get_threads(int pid)
 
 	if (!nr_thread)
 		return 0;
+
+	if (!(threads = std_malloc(nr_thread * sizeof(int)))) {
+		pr_err("Can't alloc memory for threads\n");
+		return -1;
+	}
 
 	curr_tid = sys_gettid();
 
