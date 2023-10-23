@@ -10,6 +10,8 @@
 #include <linux/ptrace.h>
 #include <signal.h>
 #include <pthread.h>
+#include <sys/capability.h>
+#include <sys/prctl.h>
 
 #include <compel/log.h>
 #include <compel/infect-rpc.h>
@@ -35,6 +37,10 @@
 
 #define PAIR_PID_HASH_SIZE 127
 #define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
+
+#ifndef PR_SET_CAPS
+#define PR_SET_CAPS			1008
+#endif
 
 struct udata udat;
 struct tsock_channel *tsock_ch;
@@ -445,6 +451,82 @@ int attach_container(int pid_idx)
 	return 0;
 }
 
+static int save_cap(int pid, capability_t *c)
+{
+	return parse_capability(pid, c);
+}
+
+/*
+ * No need to modify the capability configuration,
+ * any container can be used as a seed container.
+ */
+int raise_task_cap(int pid_idx)
+{
+	struct __user_cap_header_struct cap_header;
+	struct __user_cap_data_struct cap_data[PROC_CAP_SIZE];
+	__u32 cap_mask;
+	int ret, i, pid;
+
+	pid = get_pid_by_idx(pid_idx);
+	ret = save_cap(pid, &udat.tmpl_cap[pid_idx]);
+	if (ret) {
+		pr_err("Fail to save_cap\n");
+		return -1;
+	}
+	cap_header.version = _LINUX_CAPABILITY_VERSION_3;
+	/* Give all permissions directly */
+	cap_mask = 0xffffffff;
+	for (i = 0; i < PROC_CAP_SIZE; i++) {
+		cap_data[i].effective = cap_mask;
+		cap_data[i].permitted = cap_mask;
+		cap_data[i].inheritable = cap_mask;
+	}
+
+	/*
+	 * capset() requires that the new cap must be a subset of the original,
+	 * so add PR_SET_CAPS to support it.
+	 */
+	ret = prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0);
+	if (ret) {
+		pr_err("sys_prctl PR_SET_CAPS pid:%d failed, ret = %d, errno = %d\n",
+		       pid, ret, errno);
+		return -1;
+	}
+
+	return 0;
+}
+
+int restore_task_cap(int pid_idx)
+{
+	struct __user_cap_header_struct cap_header;
+	struct __user_cap_data_struct cap_data[PROC_CAP_SIZE];
+	capability_t *c;
+	__u32 cap_mask;
+	int ret, i, pid;
+
+	pid = get_pid_by_idx(pid_idx);
+	c = &udat.tmpl_cap[pid_idx];
+	cap_header.version = _LINUX_CAPABILITY_VERSION_3;
+	for (i = 0; i < PROC_CAP_SIZE; i++) {
+		cap_data[i].permitted = c->cap_prm[i];
+		cap_data[i].effective = c->cap_eff[i];
+		cap_data[i].inheritable = c->cap_inh[i];
+	}
+
+	/*
+	 * capset() requires that the new cap must be a subset of the original,
+	 * so add PR_SET_CAPS to support it.
+	 */
+	ret = prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0);
+	if (ret) {
+		pr_err("sys_prctl PR_SET_CAPS pid:%d failed, ret = %d, errno = %d\n",
+		       pid, ret, errno);
+		return -1;
+	}
+
+	return 0;
+}
+
 int resume_task(int pid_idx)
 {
 	int state = COMPEL_TASK_ALIVE;
@@ -453,6 +535,11 @@ int resume_task(int pid_idx)
 
 	if (compel_cure(ctl)) {
 		pr_err("Can't cure victim %d\n", pid);
+		return -1;
+	}
+
+	if (restore_task_cap(pid_idx)) {
+		pr_err("Fail to restore_task_cap pid: %d\n", pid);
 		return -1;
 	}
 
@@ -501,7 +588,7 @@ int finish_fork(int pid_idx)
 	struct done_args *args;
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
-	memcpy(&args->c, &udat.dst_cap, sizeof(udat.dst_cap));
+	memcpy(&args->c, &udat.tmpl_cap[pid_idx], sizeof(capability_t));
 
 	if (compel_rpc_call_sync(PARASITE_CMD_DONE, ctl_arr[pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_DONE);
@@ -980,11 +1067,6 @@ int isolate_tasks(int dst_ppid)
 
 	if (find_container_ip()) {
 		pr_err("find container ip error\n");
-		exit(-ERR_WORKER);
-	}
-
-	if (parse_capability(dst_ppid, &udat.dst_cap)) {
-		pr_err("parse dst ppid capability error\n");
 		exit(-ERR_WORKER);
 	}
 

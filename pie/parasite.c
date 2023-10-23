@@ -998,28 +998,9 @@ static int get_threads(int pid)
 
 static int drop_capability(capability_t *c)
 {
-	int b, i, ret;
-	struct cap_header hdr;
-	struct cap_data data[PROC_CAP_SIZE];
-
-	/*
-	 * Fourth -- trim bset. This can only be done while
-	 * having the CAP_SETPCAP capability.
-	 */
-	for (b = 0; b < PROC_CAP_SIZE; b++) {
-		for (i = 0; i < 32; i++) {
-			if (b * 32 + i > CAP_LAST_CAP)
-				break;
-			if (c->cap_bnd[b] & (1 << i))
-				/* already set */
-				continue;
-			ret = sys_prctl(PR_CAPBSET_DROP, i + b * 32, 0, 0, 0);
-			if (ret) {
-				pr_err("Unable to drop capability %d: %d\n", i + b * 32, ret);
-				return ret;
-			}
-		}
-	}
+	int i, ret;
+	struct __user_cap_header_struct hdr;
+	struct __user_cap_data_struct data[PROC_CAP_SIZE];
 
 	/*
 	 * Fifth -- restore caps. Nothing but cap bits are changed
@@ -1030,9 +1011,9 @@ static int drop_capability(capability_t *c)
 	hdr.pid = 0;
 
 	for (i = 0; i < PROC_CAP_SIZE; i++) {
-		data[i].eff = c->cap_eff[i];
-		data[i].prm = c->cap_prm[i];
-		data[i].inh = c->cap_inh[i];
+		data[i].effective = c->cap_eff[i];
+		data[i].permitted = c->cap_prm[i];
+		data[i].inheritable = c->cap_inh[i];
 	}
 
 	ret = sys_capset(&hdr, data);

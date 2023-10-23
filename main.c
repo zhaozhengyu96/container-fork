@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <getopt.h>
 #include <sys/wait.h>
+#include <sys/capability.h>
 
 #include <compel/log.h>
 #include "criu/include/common/err.h"
@@ -233,8 +234,14 @@ int init_memory(void)
 	if (!udat.nr_fds)
 		goto err_udat_nr_fds;
 
+	udat.tmpl_cap = xmalloc(tmpl_ctx.nr_pids * sizeof(capability_t));
+	if (!udat.tmpl_cap)
+		goto err_tmpl_cap;
+
 	return 0;
 
+err_tmpl_cap:
+	xfree(udat.nr_fds);
 err_udat_nr_fds:
 	xfree(udat.child_vpids);
 err_child_vpids:
@@ -322,6 +329,7 @@ static int dump_in_parallel(void)
 	/* infect & cmd_init */
 	for_each_pid_no_first(p, i) {
 		struct operate ops[] = {
+			{&raise_task_cap, (void *)(long)i},
 			{&op_wait, get_sync_arg(pool, DUMP_FD_DONE)},
 			{&flush_eventpoll_dinfo_queue, (void *)(long)i},
 			{&infect_one_task, (void *)(long)i},

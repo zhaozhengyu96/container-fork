@@ -16,7 +16,7 @@ struct udata {
 	int *nr_fds;
 	int *child_vpids;	/* array to store vpid of forked children */
 	int external_tcp;
-	capability_t dst_cap;	/* capability of target container */
+	capability_t *tmpl_cap;
 };
 
 struct tsock_channel {
@@ -38,6 +38,7 @@ extern int init_template_process(int pid_idx);
 extern void close_tsock_channel(void);
 extern int fork_children(int dst_nspid);
 extern int setup_alarm_handler(void);
+extern int raise_task_cap(int pid_idx);
 extern int stop_one_task(int tpid);
 extern int infect_one_task(int pid_idx);
 extern int resume_task(int pid_idx);

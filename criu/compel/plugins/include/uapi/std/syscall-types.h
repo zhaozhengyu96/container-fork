@@ -14,19 +14,9 @@
 #include <sched.h>
 #include <fcntl.h>
 #include <time.h>
+#include <sys/capability.h>
 
 #include "common/bitsperlong.h"
-
-struct cap_header {
-	uint32_t version;
-	int pid;
-};
-
-struct cap_data {
-	uint32_t eff;
-	uint32_t prm;
-	uint32_t inh;
-};
 
 struct robust_list_head;
 struct file_handle;
