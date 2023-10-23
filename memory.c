@@ -508,17 +508,16 @@ static int __dump_shmem_fd(struct vma_area *vma_area, int pid, int pid_idx)
 	return dump_fd_desc(d);
 }
 
-int dump_shmem_fds(void)
+int dump_shmem_fd(int pid_idx)
 {
 	struct vma_area *vma;
 	int ret = 0;
-	int p, i;
+	int pid;
 
-	for_each_pid_no_first(p, i) {
-		list_for_each_entry(vma, &vml_array[i].h, list) {
-			if (vma->e.status & VMA_AREA_MEMFD)
-				ret |= __dump_shmem_fd(vma, p, i);
-		}
+	pid = get_pid_by_idx(pid_idx);
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (vma->e.status & VMA_AREA_MEMFD)
+			ret |= __dump_shmem_fd(vma, pid, pid_idx);
 	}
 
 	return ret;

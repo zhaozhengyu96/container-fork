@@ -273,6 +273,7 @@ static int dump_in_parallel(void)
 	}
 
 	fd_tree_init();
+	pthread_spin_init(&memfds_lock, 0);
 
 	/* init sync variables */
 	init_sync_arg(pool, PSTREE_STOP, tmpl_ctx.nr_pids - 1);
@@ -334,6 +335,7 @@ static int dump_in_parallel(void)
 			{&flush_eventpoll_dinfo_queue, (void *)(long)i},
 			{&infect_one_task, (void *)(long)i},
 			{&init_template_process, (void *)(long)i},
+			{&dump_shmem_fd, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
 			{&op_wait, &resume_start},
 			{&resume_task, (void *)(long)i},
@@ -407,11 +409,6 @@ static int dump_tasks(int src_nspid)
 
 	if (fault_injected(FI_DUMP_TASKS)) {
 		pr_err("fault: pre fork failure!\n");
-		exit(-ERR_DUMP_TASKS);
-	}
-
-	if (dump_shmem_fds()) {
-		pr_err("dump_shmem_fds failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
 

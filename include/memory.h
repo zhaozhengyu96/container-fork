@@ -3,6 +3,7 @@
 
 #include <unistd.h>
 #include <sys/syscall.h>
+#include <pthread.h>
 
 #include "compel/cmd.h"
 
@@ -112,7 +113,8 @@ struct vma_area {
 extern struct vm_area_list *vml_array;
 
 extern int collect_mappings(int pid_idx);
-extern int dump_shmem_fds(void);
+extern int dump_shmem_fd(int pid_idx);
 extern void show_mappings(void);
+extern pthread_spinlock_t memfds_lock;
 
 #endif /* __CR_SHMEM_H__ */

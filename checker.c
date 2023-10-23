@@ -130,6 +130,7 @@ int sanity_check(int tpid)
 
 
 	fd_tree_init();
+	pthread_spin_init(&memfds_lock, 0);
 	for_each_pid_no_first(p, i) {
 		if (build_fdtree(i))
 			nr_chk_err++;

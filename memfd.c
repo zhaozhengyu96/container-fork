@@ -28,6 +28,7 @@ struct memfd_info {
 };
 
 static LIST_HEAD(memfds);
+pthread_spinlock_t memfds_lock;
 
 struct fd_desc *find_memfd(int pid, int dev, int ino)
 {
@@ -104,6 +105,7 @@ static int dump_one_memfd(int lfd, struct fd_desc *d)
 	strip_deleted(d->link->name, d->link->len);
 
 	INIT_LIST_HEAD(&info->memfd_list);
+	pthread_spin_lock(&memfds_lock);
 	list_for_each_entry(tmp, &memfds, list) {
 		if (tmp->d.stat.st_dev == info->d.stat.st_dev &&
 		    tmp->d.stat.st_ino == info->d.stat.st_ino) {
@@ -113,10 +115,13 @@ static int dump_one_memfd(int lfd, struct fd_desc *d)
 	}
 
 	if (list_empty(&info->memfd_list)) {
-		if (dump_memfd_inode(info))
+		if (dump_memfd_inode(info)) {
+			pthread_spin_unlock(&memfds_lock);
 			return -1;
+		}
 		list_add_tail(&info->list, &memfds);
 	}
+	pthread_spin_unlock(&memfds_lock);
 
 	return 0;
 }
