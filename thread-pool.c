@@ -34,8 +34,14 @@ static void *task_thread(void *arg)
 			}
 
 			ret = func(queue->tasks[i].op_arg);
-			if (ret)
-				return ERR_PTR(-1);
+			if (ret) {
+				Dl_info info;
+
+				memset(&info, 0, sizeof(Dl_info));
+				dladdr(func, &info);
+				pr_err("function %s (%p) failed\n", info.dli_sname, func);
+				BUG();
+			}
 		}
 
 		queue->nr_tasks = 0;
