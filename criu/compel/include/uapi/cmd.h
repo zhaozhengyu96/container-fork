@@ -67,6 +67,7 @@ typedef struct {
 struct init_args {
 	common_t common;
 	int fi_strategy;
+	int nr_thread;
 	char cwd[PATH_MAX];
 	char root[PATH_MAX];
 

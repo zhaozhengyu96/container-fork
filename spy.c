@@ -148,6 +148,7 @@ int init_template_process(int pid_idx)
 	}
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	args->nr_thread = get_thread_nr(get_pid_by_idx(pid_idx));
 	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
 	strncpy(args->root, fs_array[pid_idx].root + 1, PATH_MAX - 1);
 

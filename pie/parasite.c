@@ -105,7 +105,7 @@ static int restore_fds_fown(struct fown *fown);
 int host_root_fd = -1;
 int tmpl_mntns_root = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
-int nr = 0;
+int nr_thread = 0;
 char tmpl_cwd[PATH_MAX] = { 0 };
 char tmpl_root[PATH_MAX] = { 0 };
 
@@ -222,6 +222,8 @@ static int init_handle(struct init_args *args)
 	memcpy(pnd_sigs, ADDR_ADD(args, args->pnd_sigs_off),
 	       (nr_private + nr_shared) * sizeof(siginfo_t));
 
+	/* Exclude main thread */
+	nr_thread = args->nr_thread - 1;
 	tpid = sys_getpid();
 	if ((ret = get_threads(tpid))) {
 		pr_err("get threads failed\n");
@@ -921,6 +923,10 @@ static int get_threads(int pid)
 	struct linux_dirent *d;
 	int bpos;
 	int curr_tid;
+	int nr = 0;
+
+	if (!nr_thread)
+		return 0;
 
 	curr_tid = sys_gettid();
 
@@ -1040,7 +1046,7 @@ static int clone_threads(capability_t *c)
 	}
 
 	/* pidfd is inherited from parent, can across different pidns */
-	for (i = 0; i < nr; i++) {
+	for (i = 0; i < nr_thread; i++) {
 		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpid_ns, 0);
 		if (err) {
 			pr_err("personalized clone failed: tid = %d, err = %ld\n", threads[i], err);

@@ -44,6 +44,11 @@ struct pid_info *get_pid_info(int pid)
 	return NULL;
 }
 
+int get_thread_nr(int pid)
+{
+	return get_pid_info(pid)->nr_thread;
+}
+
 void show_pids(void)
 {
 	int i;

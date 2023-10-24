@@ -25,7 +25,7 @@ struct pid_info {
 	int nr_child;
 	int *children;
 
-	/* child thread (excluding main thread) */
+	/* child thread (including main thread) */
 	int nr_thread;
 	int *threads;
 };
@@ -70,6 +70,7 @@ static inline int get_pid_by_idx(int pid_idx)
 
 extern int get_ppid(int pid);
 extern struct pid_info *get_pid_info(int pid);
+extern int get_thread_nr(int pid);
 extern void show_pids(void);
 extern int init_pstree(int pid);
 extern int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx);
