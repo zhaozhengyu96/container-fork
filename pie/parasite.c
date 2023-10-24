@@ -106,8 +106,8 @@ int host_root_fd = -1;
 int tmpl_mntns_root = -1;
 int threads[MAX_NUM_THREADS] = { 0 };
 int nr = 0;
-char tmpl_cwd[FS_MAX_LEN] = { 0 };
-char tmpl_root[FS_MAX_LEN] = { 0 };
+char tmpl_cwd[PATH_MAX] = { 0 };
+char tmpl_root[PATH_MAX] = { 0 };
 
 /* tempalte pid */
 int tpid = -1;
@@ -210,8 +210,8 @@ static int init_handle(struct init_args *args)
 	tmpl_mntns_root = fds[1];
 
 	/* init common args area */
-	memcpy(tmpl_cwd, args->cwd, FS_MAX_LEN);
-	memcpy(tmpl_root, args->root, FS_MAX_LEN);
+	memcpy(tmpl_cwd, args->cwd, PATH_MAX);
+	memcpy(tmpl_root, args->root, PATH_MAX);
 	nr_private = args->nr_private;
 	nr_shared = args->nr_shared;
 

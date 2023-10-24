@@ -234,8 +234,8 @@ struct inotify_info {
 struct task_fs {
 	bool cwd_deleted;
 	bool root_deleted;
-	char cwd[FS_MAX_LEN];
-	char root[FS_MAX_LEN];
+	char cwd[PATH_MAX];
+	char root[PATH_MAX];
 };
 
 struct pipe_data {

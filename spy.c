@@ -34,7 +34,7 @@
 #include "thread-pool.h"
 
 #define PAIR_PID_HASH_SIZE 127
-#define PARASITE_ARG_SIZE  (64 * PARASITE_ARG_SIZE_MIN)
+#define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
 
 struct udata udat;
 struct tsock_channel *tsock_ch;
@@ -148,8 +148,8 @@ int init_template_process(int pid_idx)
 	}
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
-	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, FS_MAX_LEN - 1);
-	strncpy(args->root, fs_array[pid_idx].root + 1, FS_MAX_LEN - 1);
+	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
+	strncpy(args->root, fs_array[pid_idx].root + 1, PATH_MAX - 1);
 
 	/* fill pending signals */
 	args->pnd_sigs_off = sizeof(struct init_args);
