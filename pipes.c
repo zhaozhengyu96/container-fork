@@ -68,6 +68,10 @@ static int open_pipe(struct fd_desc *d, int *new_fd)
 	}
 
 	pi = container_of(d, struct pipe_info, d);
+	if (!pi->data) {
+		pr_debug("pipe %d %d will be restored by peer later\n", d->pid, d->fd);
+		return 0;
+	}
 
 	if (pipe(pfd) < 0) {
 		pr_perror("Can't create pipe");

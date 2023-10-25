@@ -180,6 +180,10 @@ static int open_memfd(struct fd_desc *d, int *new_fd)
 	}
 
 	info = container_of(d, struct memfd_info, d);
+	if (!info->lfd) {
+		pr_debug("memfd %d %d will be restored by peer later\n", d->pid, d->fd);
+		return 0;
+	}
 
 	fd = memfd_open_inode(info);
 	if (fd < 0)

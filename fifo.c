@@ -81,6 +81,10 @@ static int do_open_fifo(int ns_root_fd, struct fd_desc *d)
 
 	info = container_of(d, struct fifo_info, d);
 	path = info->rfi.path;
+	if (!info->data) {
+		pr_debug("fifo %d %d will be restored by peer later\n", d->pid, d->fd);
+		return 0;
+	}
 
 	if (info->rfi.deleted) {
 		if (mkfifoat(ns_root_fd, path, d->stat.st_mode & ~S_IFMT)) {
