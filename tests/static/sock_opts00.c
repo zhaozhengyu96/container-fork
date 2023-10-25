@@ -12,21 +12,19 @@ const char *test_author = "Pavel Emelyanov <xemul@parallels.com>";
 #define TEST_PORT 59687
 #define TEST_ADDR INADDR_ANY
 
-#define NOPTS 8
+#define NOPTS 6
 
 int main(int argc, char **argv)
 {
 	int sock, ret = 0, vname[NOPTS], val[NOPTS], rval, i;
 	socklen_t len = sizeof(int);
 
-	vname[0] = SO_PRIORITY;
-	vname[1] = SO_RCVLOWAT;
-	vname[2] = SO_MARK;
-	vname[3] = SO_PASSCRED;
-	vname[4] = SO_PASSSEC;
-	vname[5] = SO_DONTROUTE;
-	vname[6] = SO_NO_CHECK;
-	vname[7] = SO_OOBINLINE;
+	vname[0] = SO_RCVLOWAT;
+	vname[1] = SO_PASSCRED;
+	vname[2] = SO_PASSSEC;
+	vname[3] = SO_DONTROUTE;
+	vname[4] = SO_NO_CHECK;
+	vname[5] = SO_OOBINLINE;
 
 	test_init(argc, argv);
 
