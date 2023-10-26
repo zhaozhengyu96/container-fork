@@ -71,6 +71,17 @@ prepare_lowdir() {
 	docker export $debian_id | tar -C $lowdir -xvf - >/dev/null 2>&1
 }
 
+raise_cap() {
+	for i in $RAISE_CAP_TESTCASES
+	do
+		[ "$i" == "$TEST_CASE" ] &&
+		sed -i '/'\"bounding\":'/a\\t\t\t\t"CAP_SYS_ADMIN",' $1 &&
+		sed -i '/'\"effective\":'/a\\t\t\t\t"CAP_SYS_ADMIN",' $1 &&
+		sed -i '/'\"permitted\":'/a\\t\t\t\t"CAP_SYS_ADMIN",' $1 &&
+		sed -i '/'\"ambient\":'/a\\t\t\t\t"CAP_SYS_ADMIN",' $1
+	done
+}
+
 create_target_containers() {
 	lowdir=$LOWDIR
 	testdir=$TEST_DIR
@@ -125,6 +136,7 @@ create_container() {
 	cp $TEST_SRC/configs/template_config.json config.json
 	sed -i -e "s/template/${TMPL}/g" config.json
 	sed -i -e "s@debuglog@${DEBUG_LOG}@g" config.json
+	raise_cap config.json
 	cp $TEST_BIN rootfs/usr/bin/victim
 	runc run -d $TMPL
 	cd $oldpath
@@ -262,6 +274,7 @@ TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
 UDS_PATH="/var/run/pstree-fork.sock"
 DEBUG_LOG=${TEST_SRC}/output/${TEST_CASE}.log
+RAISE_CAP_TESTCASES="shmemfd-priv shmemfd"
 
 if [ -z $skip ]; then
 	build
