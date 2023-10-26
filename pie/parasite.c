@@ -1107,6 +1107,7 @@ static int fork_handle(struct fork_args *args)
 		char path[32];
 		int memfd;
 		int size;
+		int fd;
 
 		/* join target netns before creating new tsock */
 		if (join_namespaces(args->dst_nspid)) {
@@ -1165,6 +1166,26 @@ static int fork_handle(struct fork_args *args)
 		sys_dup2(new_tsock, old_tsock);
 		sys_close(new_tsock);
 
+		/* isolate parasite text and data area */
+		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->local_mapfd);
+		fd = sys_openat(host_root_fd, path, O_RDWR, 0);
+		if (fd < 0) {
+			pr_err("open mapfd %s  fail, ret = %d\n", path, fd);
+			sys_exit(-1);
+		}
+
+		if (sys_mmap(args->map_addr, args->text_size, PROT_READ | PROT_EXEC,
+				MAP_FILE | MAP_PRIVATE | MAP_FIXED, fd, 0) < 0) {
+			pr_err("fail to remap parasite text area\n");
+			sys_exit(-1);
+		}
+
+		if (sys_mmap(args->map_addr + args->text_size, args->data_size, PROT_READ | PROT_WRITE,
+				MAP_FILE | MAP_PRIVATE | MAP_FIXED, fd, args->text_size) < 0) {
+			pr_err("fail to remap parasite data area\n");
+			sys_exit(-1);
+		}
+
 		/* isolate parasite args area */
 		size = args->args_size;
 		/* Use MAP_FIXED to replace previous mappings */
@@ -1176,6 +1197,7 @@ static int fork_handle(struct fork_args *args)
 
 		sys_close(dst_pidns);
 		sys_close(memfd);
+		sys_close(fd);
 		return RETURN_FROM_CHILD;
 
 error:

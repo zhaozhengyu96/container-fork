@@ -238,6 +238,10 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	/* parasite rely on /proc/<main-pid>/fd/<memfd> */
 	args->spy_pid = getpid();
 	args->args_size = compel_get_args_size(ctl);
+	args->map_addr = compel_get_remote_map(ctl);
+	args->text_size = compel_get_text_size(ctl);
+	args->data_size = compel_get_data_size(ctl);
+	args->local_mapfd = compel_get_local_mapfd(ctl);
 	if (compel_rpc_call_sync(PARASITE_CMD_FORK, ctl)) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
 		exit(-ERR_FORK_CHILD);

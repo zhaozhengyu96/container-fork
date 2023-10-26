@@ -93,6 +93,10 @@ struct fork_args {
 	int args_size;
 	int child_error;
 	int child_pid;
+	void *map_addr;
+	int text_size;
+	int data_size;
+	int local_mapfd;
 };
 
 struct attach_args {
