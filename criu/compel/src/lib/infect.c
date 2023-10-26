@@ -1437,7 +1437,7 @@ static int parasite_fini_seized(struct parasite_ctl *ctl)
 		return -1;
 
 	/* Go to sigreturn as closer as we can */
-	ret = compel_stop_pie(pid, ctl->sigreturn_addr, &flag, ctl->ictx.flags & INFECT_NO_BREAKPOINTS);
+	ret = compel_stop_pie(pid, &flag);
 	if (ret < 0)
 		return ret;
 
@@ -1588,31 +1588,27 @@ err:
 	return ret;
 }
 
-int compel_stop_pie(pid_t pid, void *addr, enum trace_flags *tf, bool no_bp)
+static bool task_is_trapped(int status, pid_t pid);
+int compel_stop_pie(pid_t pid, enum trace_flags *tf)
 {
+	int status;
 	int ret;
 
-	if (no_bp) {
-		pr_debug("Force no-breakpoints restore\n");
-		ret = 0;
-	} else
-		ret = ptrace_set_breakpoint(pid, addr);
-	if (ret < 0)
-		return ret;
-
-	if (ret > 0) {
-		/*
-		 * PIE will stop on a breakpoint, next
-		 * stop after that will be syscall enter.
-		 */
-		*tf = TRACE_EXIT;
-		return 0;
+	if (ptrace(PTRACE_CONT, pid, NULL, NULL)) {
+		pr_perror("Unable to start process");
+		return -1;
 	}
 
-	/*
-	 * No breakpoints available -- start tracing it
-	 * in a per-syscall manner.
-	 */
+	/* handle built-in int3 in ARCH_RT_SIGRETURN_NATIVE */
+	if (wait4(pid, &status, __WALL, NULL) != pid) {
+		pr_perror("Waited pid mismatch (pid: %d)", pid);
+		return -1;
+	}
+
+	if (!task_is_trapped(status, pid))
+		return -1;
+
+	/* start tracing it in a per-syscall manner. */
 	ret = ptrace(PTRACE_SYSCALL, pid, NULL, NULL);
 	if (ret) {
 		pr_perror("Unable to restart the %d process", pid);

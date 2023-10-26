@@ -179,6 +179,7 @@ static inline void rt_sigframe_erase_sigset(struct rt_sigframe *sigframe)
 /* clang-format off */
 #define ARCH_RT_SIGRETURN_NATIVE(new_sp)				\
 	asm volatile(							\
+		     "int3					    \n" \
 		     "movq %0, %%rax				    \n"	\
 		     "movq %%rax, %%rsp				    \n"	\
 		     "movl $"__stringify(__NR_rt_sigreturn)", %%eax \n" \
@@ -188,6 +189,7 @@ static inline void rt_sigframe_erase_sigset(struct rt_sigframe *sigframe)
 		     : "rax","memory")
 #define ARCH_RT_SIGRETURN_COMPAT(new_sp)				\
 	asm volatile(							\
+		"int3						\n"	\
 		"pushq $"__stringify(USER32_CS)"		\n"	\
 		"xor %%rax, %%rax				\n"	\
 		"movl $1f, %%eax				\n"	\
