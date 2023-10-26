@@ -171,5 +171,9 @@ extern void compel_copy_sigpnd(struct parasite_ctl *ctl, siginfo_t *to, int *pri
 int compel_get_remote_tsock(struct parasite_ctl *ctl);
 int compel_get_remote_logfd(struct parasite_ctl *ctl);
 int compel_get_args_size(struct parasite_ctl *ctl);
+void *compel_get_remote_map(struct parasite_ctl *ctl);
+int compel_get_text_size(struct parasite_ctl *ctl);
+int compel_get_data_size(struct parasite_ctl *ctl);
+int compel_get_local_mapfd(struct parasite_ctl *ctl);
 
 #endif

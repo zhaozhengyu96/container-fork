@@ -744,7 +744,7 @@ static int parasite_mmap_exchange(struct parasite_ctl *ctl, unsigned long size, 
 		return -1;
 
 	ctl->local_map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FILE, fd, 0);
-	close(fd);
+	ctl->local_mapfd = fd;
 
 	if (ctl->local_map == MAP_FAILED) {
 		ctl->local_map = NULL;
@@ -1004,8 +1004,11 @@ int compel_infect(struct parasite_ctl *ctl, unsigned long nr_threads, unsigned l
 	 * corresponds to a given offset.
 	 * +------------------------------------------------------+ <--- 0
 	 * |   Parasite blob (sizeof(parasite_blob))              |
+	 * |                       text				  |
+	 * |                                                      | <--- hdr.data_off
+	 * |                       data                           |
 	 * +------------------------------------------------------+ <--- hdr.bsize
-	 *                         align 8
+	 *                         align page_size
 	 * +------------------------------------------------------+ <--- hdr.got_off
 	 * |   GOT Table (nr_gotpcrel * sizeof(long))             |
 	 * +------------------------------------------------------+
@@ -1796,4 +1799,24 @@ int compel_get_remote_logfd(struct parasite_ctl *ctl)
 int compel_get_args_size(struct parasite_ctl *ctl)
 {
 	return ctl->args_size;
+}
+
+void *compel_get_remote_map(struct parasite_ctl *ctl)
+{
+	return ctl->remote_map;
+}
+
+int compel_get_text_size(struct parasite_ctl *ctl)
+{
+	return ctl->pblob.hdr.data_off;
+}
+
+int compel_get_data_size(struct parasite_ctl *ctl)
+{
+	return ctl->pblob.hdr.got_off - ctl->pblob.hdr.data_off;
+}
+
+int compel_get_local_mapfd(struct parasite_ctl *ctl)
+{
+	return ctl->local_mapfd;
 }

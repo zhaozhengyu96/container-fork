@@ -48,6 +48,9 @@ struct parasite_ctl {
 	int nr_shared;
 	siginfo_t pnd_sigs[256];
 
+	/* local fd */
+	int local_mapfd;
+
 	/* remote fd */
 	int remote_tsock;
 	int remote_logfd;
