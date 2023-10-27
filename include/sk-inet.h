@@ -95,6 +95,12 @@ static inline void tcp_repair_off(int fd)
 		pr_err("Failed to turn off repair mode on socket: %m\n");
 }
 
+static inline int tcp_connection(struct inet_sk_desc *sk)
+{
+	return (sk->proto == IPPROTO_TCP && sk->dst_port);
+}
+
+extern struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk);
 extern int dump_one_tcp(int sk, struct inet_sk_desc *sd, struct sk_opts_entry *soe);
 extern int restore_one_tcp(int sk, struct inet_sk_info *si);
 

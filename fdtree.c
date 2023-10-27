@@ -270,12 +270,12 @@ pthread_spinlock_t fd_tree_locks[FD_TYPES__MAX];
  * 1. the new struct fd_desc *d if is a new id;
  * 2. the existing struct fd_desc* d if it's dupped.
  *
- * In other words, it always return the master of dupped fds.
+ * In other words, it always return the underlying one of dupped fds.
  */
 struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 {
-	struct fd_desc *d, *master;
-	struct fd_info *slave;
+	struct fd_desc *d, *target;
+	struct fd_info *shared;
 	struct kid_elem e;
 	int is_new_id = 0;
 	uint32_t id;
@@ -283,12 +283,12 @@ struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 	int fd_type;
 
         /* eager initialization to make code clean and reduce contention */
-	slave = xmalloc(sizeof(struct fd_info));
-	if (!slave)
+	shared = xmalloc(sizeof(struct fd_info));
+	if (!shared)
 		return NULL;
-	slave->pid = pid;
-	slave->fd = fd;
-	slave->pid_idx = pid_idx;
+	shared->pid = pid;
+	shared->fd = fd;
+	shared->pid_idx = pid_idx;
 
         d = create_fd_desc(pid, fd, pid_idx);
 	if (!d)
@@ -309,20 +309,20 @@ struct fd_desc *fd_tree_join(pid_t pid, int fd, int pid_idx)
 	if (is_new_id) {
 		d->id = id;
                 hlist_add_head(&d->hash, &fd_desc_hash[fd_type][id % FD_HASH_SIZE]);
-		master = d;
+		target = d;
 	} else {
-		master = lookup_fd_desc(fd_type, id);
-		hlist_add_head(&slave->node, &master->shared_list);
+		target = lookup_fd_desc(fd_type, id);
+		hlist_add_head(&shared->node, &target->shared_list);
 	}
 	pthread_spin_unlock(&fd_tree_locks[fd_type]);
 
 	if (is_new_id) {
-		xfree(slave);
+		xfree(shared);
 	} else {
 		xfree(d);
 	}
 
-	return master;
+	return target;
 }
 
 static inline int dir_dots(const struct dirent *de)
@@ -386,31 +386,18 @@ int fd_tree_init()
 	return 0;
 }
 
-void show_fdtree(void)
+void show_shared_fd(void)
 {
 	struct fd_desc *d;
 	struct fd_info *f;
 
-	if (!show_debug_info())
-		return;
-
 	for_each_fd_desc(d) {
-		if (d->peer != NULL && is_pipe_file(d) && !(d->flags & O_WRONLY))
-			pr_debug("pipe peer: %d,%d,r %d,%d,w\n", d->pid,
-				 d->fd, d->peer->pid, d->peer->fd);
-		if (d->peer != NULL &&  d->fd_type == FD_TYPES__UNIXSK)
-			pr_debug("unix peer: %d,%d %d,%d\n", d->pid,
-				 d->fd, d->peer->pid, d->peer->fd);
-		if (d->peer != NULL &&  d->fd_type == FD_TYPES__INETSK)
-			pr_debug("inet peer: %d,%d %d,%d\n", d->pid,
-				 d->fd, d->peer->pid, d->peer->fd);
-
 		if (hlist_empty(&d->shared_list))
 			continue;
 
-		pr_debug("shared fd list: %d,%d ", d->pid, d->fd);
+		pr_debug("shared fd list head: pid %d, fd %d;\n", d->pid, d->fd);
 		hlist_for_each_entry(f, &d->shared_list, node) {
-			pr_debug("%d,%d ", f->pid, f->fd);
+			pr_debug("others: pid %d, fd %d\n", f->pid, f->fd);
 		}
 		pr_debug("\n");
 	}

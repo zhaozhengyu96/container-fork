@@ -176,3 +176,18 @@ int restore_one_tcp(int fd, struct inet_sk_info *ii)
 	ii->isk->priv = sk;
 	return 0;
 }
+
+void show_tcp_peer(void)
+{
+	struct inet_sk_info *ii;
+	struct fd_desc *d, *peer;
+
+	for_each_fd_desc_of_type(d, FD_TYPES__INETSK) {
+		ii = container_of(d, struct inet_sk_info, d);
+		if (tcp_connection(ii->isk)) {
+			peer = find_tcp_peer(ii->isk);
+			pr_debug("peer of tcp connection: self %d %d; other end %d %d\n", d->pid,
+				 d->fd, peer->pid, peer->fd);
+		}
+	}
+}

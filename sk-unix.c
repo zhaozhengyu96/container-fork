@@ -804,3 +804,13 @@ struct fd_desc *find_unix_peer(struct fd_desc *fd_desc)
 
 	return NULL;
 }
+
+void show_unix_peer(void)
+{
+	struct fd_desc *d, *peer;
+	for_each_fd_desc_of_type(d, FD_TYPES__UNIXSK) {
+		if (d->peer)
+			pr_debug("peer of sk-unix: self %d %d; other end %d %d\n", d->pid,
+				 d->fd, d->peer->pid, d->peer->fd);
+	}
+}

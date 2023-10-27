@@ -8,6 +8,9 @@
 
 static LIST_HEAD(pipes);
 
+/*
+ * for fifo/pipe/memfd, peer means has same inode but isn't dupped.
+ */
 struct pipe_info {
 	struct fd_desc d;
 	struct list_head pipe_list;	/* All pipe_info with the same pipe_id
@@ -16,6 +19,20 @@ struct pipe_info {
 	struct list_head list; /* global list of pipes */
 	struct pipe_data *data;
 };
+
+void show_pipe_peer(void)
+{
+	struct pipe_info *info;
+	struct pipe_info *tmp;
+
+	list_for_each_entry(info, &pipes, list) {
+		pr_debug("pipe peer head: pid %d, fd %d;\n", info->d.pid, info->d.fd);
+		list_for_each_entry(tmp, &info->pipe_list, pipe_list) {
+			pr_debug("others: pid %d, fd %d;\n", tmp->d.pid, tmp->d.fd);
+		}
+		pr_debug("\n");
+	}
+}
 
 static inline u32 pipe_id(const struct fd_desc *d)
 {

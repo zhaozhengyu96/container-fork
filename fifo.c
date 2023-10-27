@@ -11,6 +11,9 @@
 
 static LIST_HEAD(fifos);
 
+/*
+ * for fifo/pipe/memfd, peer means has same inode but isn't dupped.
+ */
 struct fifo_info {
 	union {
 		struct fd_desc d;
@@ -20,6 +23,20 @@ struct fifo_info {
 	struct list_head list; /* global list of fifo */
 	struct pipe_data *data;
 };
+
+void show_fifo_peer(void)
+{
+	struct fifo_info *info;
+	struct fifo_info *tmp;
+
+	list_for_each_entry(info, &fifos, list) {
+		pr_debug("fifo peer head: pid %d, fd %d;\n", info->d.pid, info->d.fd);
+		list_for_each_entry(tmp, &info->fifo_list, fifo_list) {
+			pr_debug("others: pid %d, fd %d;\n", tmp->d.pid, tmp->d.fd);
+		}
+		pr_debug("\n");
+	}
+}
 
 static int dump_one_fifo(int lfd, struct fd_desc *d)
 {

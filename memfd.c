@@ -18,6 +18,9 @@
 #define MFD_NAME_PREFIX "/memfd:"
 #define MFD_NAME_PREFIX_LEN (sizeof(MFD_NAME_PREFIX) - 1)
 
+/*
+ * for fifo/pipe/memfd, peer means has same inode but isn't dupped.
+ */
 struct memfd_info {
 	struct fd_desc d;
 	struct list_head list;		/* global list of memfd */
@@ -30,27 +33,18 @@ struct memfd_info {
 static LIST_HEAD(memfds);
 pthread_spinlock_t memfds_lock;
 
-struct fd_desc *find_memfd(int pid, int dev, int ino)
+void show_memfd_peer(void)
 {
 	struct memfd_info *info;
 	struct memfd_info *tmp;
-	struct fd_desc *d;
 
 	list_for_each_entry(info, &memfds, list) {
-		d = &info->d;
-
-		if (d->stat.st_dev == dev && d->stat.st_ino == ino) {
-			if (d->pid == pid)
-				return d;
-			list_for_each_entry(tmp, &info->memfd_list, memfd_list) {
-				if (tmp->d.pid == pid)
-					return &tmp->d;
-			}
-			break;
+		pr_debug("memfd peer head: pid %d, fd %d, lfd %d;\n", info->d.pid, info->d.fd, info->lfd);
+		list_for_each_entry(tmp, &info->memfd_list, memfd_list) {
+			pr_debug("others: pid %d, fd %d, lfd %d;\n", tmp->d.pid, tmp->d.fd, tmp->lfd);
 		}
+		pr_debug("\n");
 	}
-
-	return NULL;
 }
 
 static int dump_memfd_inode(struct memfd_info *info)

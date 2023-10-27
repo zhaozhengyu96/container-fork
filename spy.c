@@ -819,8 +819,9 @@ int fix_mappings(int pid_idx)
 	args = compel_parasite_args(ctl_arr[i], struct vma_args);
 	args->nr_vmas = vml_array[i].nr;
 	args->dst_nspid = udat.dst_nspid;
-	list_for_each_entry(vma, &vml_array[i].h, list)
+	list_for_each_entry(vma, &vml_array[i].h, list) {
 		args->e[j++] = vma->e;
+	}
 
 	if (compel_rpc_call_sync(PARASITE_CMD_REPLACE_VMAS, ctl_arr[i])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_REPLACE_VMAS);

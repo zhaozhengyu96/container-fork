@@ -1221,3 +1221,24 @@ int cr_fchperm(int fd, uid_t new_uid, gid_t new_gid, mode_t new_mode)
 {
 	return cr_fchpermat(fd, "", new_uid, new_gid, new_mode, AT_EMPTY_PATH);
 }
+
+/*
+ * This shows useful optimization information for C/R:
+ * 1. dup fds, which shows by shared_list, referred as shared fd;
+ * 2. same inode fds but not dupped(memfd/fifo/pipe), referred as peer;
+ * 3. connection pair fds(inet/unix), referred as peer too;
+ *
+ * The two cases referred by peer is easy to judge with context.
+ */
+void show_special_fds(void)
+{
+	if (!show_debug_info())
+		return;
+
+	show_shared_fd();
+	show_memfd_peer();
+	show_pipe_peer();
+	show_fifo_peer();
+	show_tcp_peer();
+	show_unix_peer();
+}

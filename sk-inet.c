@@ -142,7 +142,7 @@ static bool is_same_inet_addr(unsigned int family1, unsigned int *addr1,
  * Some inet sockets are collected by gen_other_sk() in dump_one_inet_fd(),
  * so it can't be called in dump stage since the peer is absent.
  */
-static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
+struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 {
 	struct inet_sk_desc *p;
 	struct fd_desc *d;
@@ -508,11 +508,6 @@ err:
 	return ret;
 }
 
-static inline int tcp_connection(struct inet_sk_desc *sk)
-{
-	return (sk->proto == IPPROTO_TCP && sk->dst_port);
-}
-
 /*
  * Kernel disables sk_reuse when exiting tcp repair mode. So,
  * restore the original val forcely.
@@ -625,7 +620,7 @@ static int open_inet_sk(struct fd_desc *d, int *new_fd)
 		}
 
 		/* if both client & server fd are restored, resume them */
-		if (d->peer && d->peer->rebuild_fd >= 0) {
+		if (d->peer->rebuild_fd >= 0) {
 			struct inet_sk_info *peer;
 
 			peer = container_of(d->peer, struct inet_sk_info, d);

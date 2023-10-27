@@ -360,7 +360,7 @@ static int dump_in_parallel(void)
 
 	/* wait for all dump work to complete */
 	op_wait(get_sync_arg(pool, DUMP_FINISH));
-        show_fdtree();
+        show_special_fds();
 
 	return 0;
 }

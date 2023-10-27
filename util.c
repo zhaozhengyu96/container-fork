@@ -72,7 +72,7 @@ void __print_with_level(enum log_level level, const char *fmt, ...)
 	va_end(args);
 }
 
-void print_backtrace()
+void print_backtrace(void)
 {
 	void *buffer[64];
 	char **symbols;

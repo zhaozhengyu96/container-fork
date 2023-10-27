@@ -125,8 +125,8 @@ struct fd_desc {
 	int fd_type;			/* FD_TYPES__XXX */
 	struct hlist_node hash;		/* fd hash node */
 	struct hlist_node node;		/* link fd node with the same type */
-	struct hlist_head shared_list;  /* shared fds */
-	struct fd_desc *peer;		/* fd peer, e.g. pipe(), socketpair() */
+	struct hlist_head shared_list;  /* shared fds, the dupped fd */
+	struct fd_desc *peer;		/* connection peer, the other end of connection, e.g. sk-tcp/sk-unix */
 	int rebuild_fd;			/* new local fd */
 	struct fd_ops const *ops;	/* struct size and fd operations */
 };
@@ -275,6 +275,14 @@ extern const struct fd_ops inotify_fd_ops;
 extern const struct fd_ops signal_fd_ops;
 extern const struct fd_ops pid_fd_ops;
 
+extern void show_special_fds(void);
+extern void show_shared_fd(void);
+extern void show_memfd_peer(void);
+extern void show_pipe_peer(void);
+extern void show_fifo_peer(void);
+extern void show_tcp_peer(void);
+extern void show_unix_peer(void);
+
 extern int read_fd_link(char *fd_path, char *buf, size_t size);
 extern int fill_fdlink(const struct fd_desc *d, struct fd_link *link);
 extern int dump_fdlink(struct fd_desc *d);
@@ -300,11 +308,9 @@ extern int try_clean_remaps(void);
 extern struct fd_desc *lookup_fd_desc(int fd_type, int id);
 
 extern struct fd_desc *find_unix_peer(struct fd_desc *fd_desc);
-extern struct fd_desc *find_inet_peer(struct fd_desc *fd_desc);
 extern int flush_eventpoll_dinfo_queue(int pid_idx);
 extern int post_open_inet_sk(void);
 extern int apply_memfd_seals(void);
-extern struct fd_desc *find_memfd(int pid, int dev, int ino);
 extern int dump_one_pipe_data(int lfd, struct pipe_data *data, struct fd_desc *d);
 extern int restore_pipe_data(int pfd, struct pipe_data *data);
 extern int dump_one_reg_file(int lfd, struct fd_desc *d);
