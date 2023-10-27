@@ -108,6 +108,7 @@ create_target_containers() {
 		cp $TEST_SRC/configs/forked_config.json config.json
 		sed -i -e "s/forked/${cname}/g" config.json
 		sed -i -e "s@debuglog@${DEBUG_LOG}@g" config.json
+		raise_cap config.json
 		runc run -d $cname
 		cd $oldpath
 	done
