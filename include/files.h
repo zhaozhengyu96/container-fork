@@ -244,7 +244,7 @@ struct pipe_data {
 	int pipe;
 };
 
-#define FD_HASH_SIZE 512
+#define FD_HASH_SIZE 128
 extern struct hlist_head fd_desc_hash[FD_TYPES__MAX][FD_HASH_SIZE];
 
 #define for_each_fd_desc(d)					\
@@ -253,6 +253,11 @@ extern struct hlist_head fd_desc_hash[FD_TYPES__MAX][FD_HASH_SIZE];
         for (__i = 0; __i < FD_TYPES__MAX; __i++)		\
 	        for (__j = 0; __j < FD_HASH_SIZE; __j++)	\
 		        hlist_for_each_entry(d, &fd_desc_hash[__i][__j], hash)
+
+#define for_each_fd_desc_of_type(d, fd_type)			\
+	int __i;                                                \
+        for (__i = 0; __i < FD_HASH_SIZE; __i++)		\
+		hlist_for_each_entry(d, &fd_desc_hash[fd_type][__i], hash)
 
 extern struct task_fs *fs_array;
 extern struct hlist_head epoll_list;

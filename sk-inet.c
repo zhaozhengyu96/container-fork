@@ -145,15 +145,13 @@ static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 	int i;
 
 	/* this codes are inspired by lsof get_tcpudp() */
-	for (i = 0; i < FD_HASH_SIZE; i++) {
-		hlist_for_each_entry(d, &fd_desc_hash[FD_TYPES__INETSK][i], hash) {
-			p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
-			if (!p)
-				continue;
-			if (p->src_port == sk->dst_port && is_same_inet_addr(p->sd.family,
-					p->src_addr, sk->sd.family, sk->dst_addr))
-				return d;
-		}
+	for_each_fd_desc_of_type(d, FD_TYPES__INETSK) {
+		p = (struct inet_sk_desc *)lookup_socket_ino(d->stat.st_ino);
+		if (!p)
+			continue;
+		if (p->src_port == sk->dst_port &&
+		    is_same_inet_addr(p->sd.family, p->src_addr, sk->sd.family, sk->dst_addr))
+			return d;
 	}
 
 	return NULL;

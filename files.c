@@ -439,11 +439,9 @@ int dump_one_fdtype(int type)
 {
 	struct fd_desc *d;
 
-	for_each_fd_desc(d) {
-		if (d->fd_type == type) {
-			if (dump_fd_desc(d))
-				return -1;
-		}
+	for_each_fd_desc_of_type(d, type) {
+		if (dump_fd_desc(d))
+			return -1;
 	}
 
 	return 0;
@@ -622,14 +620,12 @@ int rebuild_one_fdtype(int type)
 		return -1;
 	}
 
-	for_each_fd_desc(d) {
-		if (d->fd_type != type)
-			continue;
+	for_each_fd_desc_of_type(d, type) {
 		/* fd may be rebuilt by peer */
 		if (d->rebuild_fd < 0 && d->ops && d->ops->open) {
 			ret = d->ops->open(d, &new_fd);
 			if (ret < 0) {
-				pr_err("rebuild fd %d open failed.\n", d->fd);
+				pr_err("rebuild pid %d, fd %d open failed.\n", d->pid, d->fd);
 				return -1;
 			}
 		}
@@ -649,34 +645,6 @@ int rebuild_one_fdtype(int type)
 	return 0;
 }
 
-int rebuild_fds(void)
-{
-	struct fd_desc *d;
-	int new_fd;
-	int ret;
-
-	for_each_fd_desc(d) {
-		/* fd may be rebuilt by peer */
-		if (d->rebuild_fd < 0 && d->ops && d->ops->open) {
-			ret = d->ops->open(d, &new_fd);
-			if (ret < 0) {
-				pr_err("rebuild fd %d open failed.\n", d->fd);
-				return -1;
-			}
-		}
-	}
-
-	if (post_open_inet_sk()) {
-		pr_err("post open inet_sk failed.\n");
-		return -1;
-	}
-	if (apply_memfd_seals()) {
-		pr_err("apply_memfd_seals failed.\n");
-		return -1;
-	}
-
-	return 0;
-}
 
 void close_rebuild_fds(void)
 {
