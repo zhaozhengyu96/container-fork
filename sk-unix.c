@@ -91,35 +91,41 @@ static int can_dump_unix_sk(const struct unix_sk_desc *sk)
 	return 1;
 }
 
-static int dump_one_unix_fd(int lfd, struct fd_desc *p)
+static int dump_one_unix_fd(int lfd, struct fd_desc *d)
 {
 	struct unix_sk_info *ui;
 	struct unix_sk_desc *sk, *peer;
 	struct sk_opts_entry *skopts;
 
-	ui = container_of(p, struct unix_sk_info, d);
+	ui = container_of(d, struct unix_sk_info, d);
 
-	sk = (struct unix_sk_desc *)lookup_socket_ino(p->stat.st_ino);
+	sk = (struct unix_sk_desc *)lookup_socket_ino(d->stat.st_ino);
 	if (IS_ERR_OR_NULL(sk)) {
-		pr_err("Unix socket %d not found\n", (int)p->stat.st_ino);
+		pr_err("Unix socket %d not found\n", (int)d->stat.st_ino);
 		return -1;
 	}
 
 	if (!can_dump_unix_sk(sk))
 		return -1;
 
+	/*
+	 * For SOCK_DGRAM type uds, only the one calling connect() has peer.
+	 * If uds_a connects to uds_b(uds_a->uds_b), uds_a's peer is uds_b, but
+	 * uds_b don't see uds_a as its peer. In other words, it's asymmetrical.
+	 */
+	d->peer = find_unix_peer(d);
 	ui->usk = sk;
 	skopts = &sk->opts;
 
 	sk->backlog = sk->wqlen;
 
-	lfd = open_as_lfd(p->pid, p->fd);
+	lfd = open_as_lfd(d->pid, d->fd);
 	if (lfd < 0) {
 		pr_perror("can't create local fd for socket");
 		goto err;
 	}
 
-	if (unix_resolve_name(lfd, p->id, sk, ui, p))
+	if (unix_resolve_name(lfd, d->id, sk, ui, d))
 		goto err;
 
 	if (sk->peer_ino) {
@@ -144,7 +150,7 @@ static int dump_one_unix_fd(int lfd, struct fd_desc *p)
 dump:
 	if (dump_socket_opts(lfd, skopts))
 		goto err;
-	pr_info("Dumping unix socket at %d\n", p->fd);
+	pr_info("Dumping unix socket at %d\n", d->fd);
 	show_one_unix("Dumping", sk);
 
 	close(lfd);
@@ -760,18 +766,6 @@ static int open_unix_sk(struct fd_desc *d, int *new_fd)
 {
 	int ret;
 	struct unix_sk_info *ui;
-
-	/* FXIME: It’s better to find unix peer at pre-fork stage. */
-	d->peer = find_unix_peer(d);
-	if (d->peer) {
-		ui = container_of(d->peer, struct unix_sk_info, d);
-		/*
-		 * For SOCK_DGRAM type uds, only the one calling connect() has peer,
-		 * in other words, it's asymmetrical.
-		 */
-		if (ui->usk->peer_ino == d->stat.st_ino)
-			d->peer->peer = d;
-	}
 
 	if (switch_netns(udat.netns_fd))
 		return -1;

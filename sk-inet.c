@@ -138,6 +138,10 @@ static bool is_same_inet_addr(unsigned int family1, unsigned int *addr1,
 	return !strcmp(ipv6 + IPV4_2_V6_PREFIX_LEN, ipv4);
 }
 
+/*
+ * Some inet sockets are collected by gen_other_sk() in dump_one_inet_fd(),
+ * so it can't be called in dump stage since the peer is absent.
+ */
 static struct fd_desc *find_tcp_peer(struct inet_sk_desc *sk)
 {
 	struct inet_sk_desc *p;
