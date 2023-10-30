@@ -14,7 +14,6 @@ struct udata {
 	int host_netns_fd;
 	int tpid_ns_root_fd;
 	int *nr_fds;
-	int *child_vpids;	/* array to store vpid of forked children */
 	int external_tcp;
 	capability_t *tmpl_cap;
 };

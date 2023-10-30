@@ -226,10 +226,6 @@ int init_memory(void)
 	if (!tsock_ch)
 		goto err_tsock_ch;
 
-	udat.child_vpids = xmalloc(nr_pids * sizeof(int));
-	if (!udat.child_vpids)
-		goto err_child_vpids;
-
 	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
 	if (!udat.nr_fds)
 		goto err_udat_nr_fds;
@@ -243,8 +239,6 @@ int init_memory(void)
 err_tmpl_cap:
 	xfree(udat.nr_fds);
 err_udat_nr_fds:
-	xfree(udat.child_vpids);
-err_child_vpids:
 	xfree(tsock_ch);
 err_tsock_ch:
 	xfree(fs_array);

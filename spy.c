@@ -261,8 +261,7 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	}
 
 	tc->tsock = new_tsock;
-
-	return args->child_pid;
+	return 0;
 }
 
 /*
@@ -383,7 +382,7 @@ void *fork_child(void *arg)
 	int i = ta->pid_idx;
 
 	prepare_tsock_channel(dst_nspid, i);
-	udat.child_vpids[i] = fork_one_process(dst_nspid, i);
+	fork_one_process(dst_nspid, i);
 	op_wake(ta->sync);
 
 	return NULL;
@@ -1010,7 +1009,7 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 		};
 
 		/* setup resume argument */
-		args[i].child_pid = get_host_pid(udat.child_vpids[i], dst_ctx);
+		args[i].child_pid = get_host_pid(get_pid_info(p)->vpid, dst_ctx);
 		args[i].pid_idx = i;
 		submit_tasks(pool, i-1, ops, sizeof(ops));
 	}
