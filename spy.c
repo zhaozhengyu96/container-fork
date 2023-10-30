@@ -43,7 +43,6 @@
 #endif
 
 struct udata udat;
-struct tsock_channel *tsock_ch;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];
 
 static int init_dst_ppid_data(int dst_ppid)
@@ -229,12 +228,129 @@ int init_template_process(int pid_idx)
 /*
  * call by main process
  */
-static int fork_one_process(int dst_nspid, int pid_idx)
+static int prepare_tsock_channel(int dst_nspid, int pid_idx, tsock_channel_t *tc)
 {
-	int new_tsock;
-	struct fork_args *args;
+	int netns;
+	int sk, sk_len;
+	int memfd;
+	struct sockaddr_un *saddr;
 	struct parasite_ctl *ctl = ctl_arr[pid_idx];
-	struct tsock_channel *tc = &tsock_ch[pid_idx];
+
+	netns = get_netns_fd(dst_nspid);
+	if (switch_netns(netns)) {
+		pr_err("Fail to switch to netns of target container\n");
+		return -1;
+	}
+
+	/* create new socket in netns of target container */
+	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
+	if (sk < 0) {
+		pr_err("Fail to create socket in child netns\n");
+		return -1;
+	}
+
+	if (switch_netns(udat.host_netns_fd)) {
+		pr_err("Fail to switch to host netns\n");
+		return -1;
+	}
+
+	saddr = &tc->saddr;
+	saddr->sun_family = AF_UNIX;
+	snprintf(saddr->sun_path, UNIX_PATH_MAX, "X/child-tsock-%d", pid_idx);
+	sk_len = SUN_LEN(saddr) + 1;
+	/* using abstract unix socket to bypass mntns */
+	*saddr->sun_path = '\0';
+
+	if (bind(sk, (struct sockaddr *)saddr, sk_len) < 0) {
+		pr_err("Can't bind child transport socket\n");
+		return -1;
+	}
+
+	if (listen(sk, 1)) {
+		pr_err("Can't listen on child transport socket\n");
+		return -1;
+	}
+
+	/* prepare for memfd to isolate parasite args area */
+	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
+	if (memfd < 0) {
+		pr_err("Fail to create memfd to isolate parasite args area\n");
+		return -1;
+	}
+
+	if (ftruncate(memfd, compel_get_args_size(ctl)) < 0) {
+		pr_err("Fail to resize memfd, ret = %d\n", errno);
+		return -1;
+	}
+
+	tc->sk = sk;
+	tc->sk_len = sk_len;
+	tc->memfd = memfd;
+
+	return 0;
+}
+
+/*
+ * call by worker process
+ */
+int isolate_tsock_channel(struct thread_arg *ta)
+{
+	int pid_idx = ta->pid_idx;
+	tsock_channel_t *tc = ta->tc;
+	int old_tsock, new_tsock;
+	int memfd;
+	int size;
+	void *args;
+
+	new_tsock = tc->tsock;
+	memfd = tc->memfd;
+
+	/* isolate tsock */
+	old_tsock = compel_rpc_sock(ctl_arr[pid_idx]);
+	close(old_tsock);
+	dup2(new_tsock, old_tsock);
+
+	/* isolate args area of parasite */
+	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	size = compel_get_args_size(ctl_arr[pid_idx]);
+	munmap(args, size);
+	args = mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
+	if (args == MAP_FAILED) {
+		pr_err("Remapping new parasite args area fail\n");
+		return -1;
+	}
+
+	close(new_tsock);
+	close(memfd);
+
+	return 0;
+}
+
+void close_tsock_channel(tsock_channel_t tsock_ch[])
+{
+	int p, i;
+
+	for_each_pid_no_first(p, i) {
+		close(tsock_ch[i].sk);
+		close(tsock_ch[i].tsock);
+		close(tsock_ch[i].memfd);
+	}
+
+	xfree(tsock_ch);
+}
+
+static void *fork_child(void *arg)
+{
+	struct thread_arg *ta = arg;
+	int dst_nspid = udat.dst_nspid;
+	int pid_idx = ta->pid_idx;
+	struct parasite_ctl *ctl = ctl_arr[pid_idx];
+	tsock_channel_t *tc = ta->tc;
+	struct fork_args *args;
+	int new_tsock;
+
+	if (prepare_tsock_channel(dst_nspid, pid_idx, tc))
+		exit(-ERR_FORK_CHILD);
 
 	args = compel_parasite_args(ctl, *args);
 	args->dst_nspid = dst_nspid;
@@ -261,134 +377,15 @@ static int fork_one_process(int dst_nspid, int pid_idx)
 	}
 
 	tc->tsock = new_tsock;
-	return 0;
-}
-
-/*
- * call by main process
- */
-static int prepare_tsock_channel(int dst_nspid, int pid_idx)
-{
-	int netns;
-	int sk, sk_len;
-	int memfd;
-	struct sockaddr_un *saddr;
-	struct parasite_ctl *ctl = ctl_arr[pid_idx];
-	struct tsock_channel *tc = &tsock_ch[pid_idx];
-
-	netns = get_netns_fd(dst_nspid);
-	if (switch_netns(netns)) {
-		pr_err("Fail to switch to netns of target container\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	/* create new socket in netns of target container */
-	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
-	if (sk < 0) {
-		pr_err("Fail to create socket in child netns\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	if (switch_netns(udat.host_netns_fd)) {
-		pr_err("Fail to switch to host netns\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	saddr = &tc->saddr;
-	saddr->sun_family = AF_UNIX;
-	snprintf(saddr->sun_path, UNIX_PATH_MAX, "X/child-tsock-%d", pid_idx);
-	sk_len = SUN_LEN(saddr) + 1;
-	/* using abstract unix socket to bypass mntns */
-	*saddr->sun_path = '\0';
-
-	if (bind(sk, (struct sockaddr *)saddr, sk_len) < 0) {
-		pr_err("Can't bind child transport socket\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	if (listen(sk, 1)) {
-		pr_err("Can't listen on child transport socket\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	/* prepare for memfd to isolate parasite args area */
-	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
-	if (memfd < 0) {
-		pr_err("Fail to create memfd to isolate parasite args area\n");
-		exit(-ERR_FORK_CHILD);
-	}
-
-	if (ftruncate(memfd, compel_get_args_size(ctl)) < 0) {
-		pr_err("Fail to resize memfd, ret = %d\n", errno);
-		exit(-ERR_FORK_CHILD);
-	}
-
-	tc->sk = sk;
-	tc->sk_len = sk_len;
-	tc->memfd = memfd;
-
-	return 0;
-}
-
-/*
- * call by worker process
- */
-int isolate_tsock_channel(int pid_idx)
-{
-	int old_tsock, new_tsock;
-	int memfd;
-	int size;
-	void *args;
-
-	new_tsock = tsock_ch[pid_idx].tsock;
-	memfd = tsock_ch[pid_idx].memfd;
-
-	/* isolate tsock */
-	old_tsock = compel_rpc_sock(ctl_arr[pid_idx]);
-	close(old_tsock);
-	dup2(new_tsock, old_tsock);
-
-	/* isolate args area of parasite */
-	args = compel_parasite_args(ctl_arr[pid_idx], *args);
-	size = compel_get_args_size(ctl_arr[pid_idx]);
-	munmap(args, size);
-	args = mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
-	if (args == MAP_FAILED) {
-		pr_err("Remapping new parasite args area fail\n");
-		return -1;
-	}
-
-	close(new_tsock);
-	close(memfd);
-
-	return 0;
-}
-
-void close_tsock_channel(void)
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		close(tsock_ch[i].sk);
-		close(tsock_ch[i].tsock);
-		close(tsock_ch[i].memfd);
-	}
-}
-
-void *fork_child(void *arg)
-{
-	struct thread_arg *ta = arg;
-	int dst_nspid = udat.dst_nspid;
-	int i = ta->pid_idx;
-
-	prepare_tsock_channel(dst_nspid, i);
-	fork_one_process(dst_nspid, i);
 	op_wake(ta->sync);
 
 	return NULL;
 }
 
-int fork_children(int dst_nspid)
+/*
+ * call by main process
+ */
+int fork_children(int dst_nspid, tsock_channel_t tsock_ch[])
 {
 	int p, i;
 	struct thread_arg *args;
@@ -402,7 +399,7 @@ int fork_children(int dst_nspid)
 	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
 	if (!args) {
 		pr_err("malloc args failed.\n");
-		return -1;
+		exit(-ERR_FORK_CHILD);
 	}
 
 	for_each_pid_no_first(p, i) {
@@ -410,6 +407,7 @@ int fork_children(int dst_nspid)
 
 		args[i].pid_idx = i;
 		args[i].sync = &sync;
+		args[i].tc = &tsock_ch[i];
 		pthread_create(&th, NULL, fork_child, &args[i]);
 	}
 
@@ -945,7 +943,7 @@ int reparent(int pid_idx)
 	return 0;
 }
 
-int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
+int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx, tsock_channel_t tsock_ch[])
 {
 #define REBUILD_DONE	0
 #define SETSID_DONE	1
@@ -989,7 +987,7 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 	for_each_pid_no_first(p, i) {
 		struct operate ops[] = {
 			{&op_wait, get_sync_arg(pool, REBUILD_DONE)},
-			{&isolate_tsock_channel, (void *)(long)i},
+			{&isolate_tsock_channel, &args[i]},
 			{&attach_container, (void *)(long)i},
 			{&op_wake, get_sync_arg(pool, SETSID_DONE)},
 			{&replace_fds, (void *)(long)i},
@@ -1008,7 +1006,8 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 			{&op_wake, get_sync_arg(pool, RESUME_DONE)},
 		};
 
-		/* setup resume argument */
+		/* setup thread argument */
+		args[i].tc = &tsock_ch[i];
 		args[i].child_pid = get_host_pid(get_pid_info(p)->vpid, dst_ctx);
 		args[i].pid_idx = i;
 		submit_tasks(pool, i-1, ops, sizeof(ops));
@@ -1037,7 +1036,7 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx)
 	return 0;
 }
 
-int isolate_tasks(int dst_ppid)
+int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[])
 {
 	struct timeval timestamp[2];
 	int index = 0;
@@ -1077,7 +1076,7 @@ int isolate_tasks(int dst_ppid)
 		exit(-ERR_WORKER);
 	}
 
-	if (isolate_in_parallel(dst_ppid, &dst_ctx)) {
+	if (isolate_in_parallel(dst_ppid, &dst_ctx, tsock_ch)) {
 		pr_err("isolate in parallel error\n");
 		exit(-ERR_WORKER);
 	}

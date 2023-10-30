@@ -18,29 +18,28 @@ struct udata {
 	capability_t *tmpl_cap;
 };
 
-struct tsock_channel {
+typedef struct {
 	int sk;			/* temp socket in netns of dst ppid */
 	int tsock;		/* new tsock used by worker and child template process */
 	int memfd;		/* temp memfd helps to isolate parasite args area */
 	struct sockaddr_un saddr;
 	int sk_len;		/* len of unix socket addr */
-};
+} tsock_channel_t;
 
 struct parasite_ctl;
 
 extern struct udata udat;
-extern struct tsock_channel *tsock_ch;
 extern struct parasite_ctl **ctl_arr;
 
 extern int init_tpid_data(int tpid);
 extern int init_template_process(int pid_idx);
-extern void close_tsock_channel(void);
-extern int fork_children(int dst_nspid);
+extern void close_tsock_channel(tsock_channel_t tsock_ch[]);
+extern int fork_children(int dst_nspid, tsock_channel_t tsock_ch[]);
 extern int setup_alarm_handler(void);
 extern int raise_task_cap(int pid_idx);
 extern int stop_one_task(int tpid);
 extern int infect_one_task(int pid_idx);
 extern int resume_task(int pid_idx);
-extern int isolate_tasks(int dst_ppid);
+extern int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[]);
 
 #endif

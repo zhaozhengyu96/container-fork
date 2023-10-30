@@ -3,6 +3,7 @@
 
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "spy.h"
 #include "cmd.h"
 #include "common/lock.h"
 
@@ -23,6 +24,7 @@ struct thread_arg {
 	int child_pid;
 	int pid_idx;
 	futex_t *sync;
+	tsock_channel_t *tc;
 };
 
 struct exit_info {

@@ -210,43 +210,22 @@ int init_memory(void)
 {
 	int nr_pids = tmpl_ctx.nr_pids;
 
-	vml_array = xmalloc(sizeof(struct vm_area_list) * nr_pids);
-	if (!vml_array)
+	if (!(vml_array = xmalloc(sizeof(struct vm_area_list) * nr_pids)))
 		return -1;
 
-	ctl_arr = xzalloc(sizeof(void *) * nr_pids);
-	if(!ctl_arr)
-		goto err_ctl_arr;
+	if (!(ctl_arr = xzalloc(sizeof(void *) * nr_pids)))
+		return -1;
 
-	fs_array = xmalloc(nr_pids * sizeof(struct task_fs));
-	if(!fs_array)
-		goto err_fs_array;
+	if (!(fs_array = xmalloc(nr_pids * sizeof(struct task_fs))))
+		return -1;
 
-	tsock_ch = xmalloc(nr_pids * sizeof(struct tsock_channel));
-	if (!tsock_ch)
-		goto err_tsock_ch;
+	if (!(udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int))))
+		return -1;
 
-	udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int));
-	if (!udat.nr_fds)
-		goto err_udat_nr_fds;
-
-	udat.tmpl_cap = xmalloc(tmpl_ctx.nr_pids * sizeof(capability_t));
-	if (!udat.tmpl_cap)
-		goto err_tmpl_cap;
+	if (!(udat.tmpl_cap = xmalloc(tmpl_ctx.nr_pids * sizeof(capability_t))))
+		return -1;
 
 	return 0;
-
-err_tmpl_cap:
-	xfree(udat.nr_fds);
-err_udat_nr_fds:
-	xfree(tsock_ch);
-err_tsock_ch:
-	xfree(fs_array);
-err_fs_array:
-	xfree(ctl_arr);
-err_ctl_arr:
-	xfree(vml_array);
-	return -1;
 }
 
 static int dump_in_parallel(void)
@@ -606,6 +585,8 @@ int main (int argc, char **argv)
 	}
 
 	for (;;) {
+		tsock_channel_t *tsock_ch;
+
 		if (!one_shot) {
 			udat.dst_nspid = parse_request(&connfd);
 			exit_info.target_cntr = udat.dst_nspid;
@@ -615,13 +596,19 @@ int main (int argc, char **argv)
 		 * Parasite args area is still shared yet, execute CMD_FORK
 		 * in serial
 		 */
-		fork_children(udat.dst_nspid);
+		tsock_ch = xmalloc(tmpl_ctx.nr_pids * sizeof(tsock_channel_t));
+		if (!tsock_ch) {
+			pr_err("malloc tsock channel failed\n");
+			exit(-ERR_FORK_CHILD);
+		}
+
+		fork_children(udat.dst_nspid, tsock_ch);
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
 			exit_info.is_main = false;
 
-			if (isolate_tasks(udat.dst_nspid)) {
+			if (isolate_tasks(udat.dst_nspid, tsock_ch)) {
 				pr_err("isolate_tasks failed.\n");
 				exit(-ERR_WORKER);
 			}
@@ -636,7 +623,7 @@ int main (int argc, char **argv)
 			exit(0);
 		}
 
-		close_tsock_channel();
+		close_tsock_channel(tsock_ch);
 
 		if (!one_shot) {
 			close(connfd);
