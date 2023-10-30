@@ -219,10 +219,13 @@ int init_memory(void)
 	if (!(fs_array = xmalloc(nr_pids * sizeof(struct task_fs))))
 		return -1;
 
-	if (!(udat.nr_fds = xmalloc(tmpl_ctx.nr_pids * sizeof(int))))
+	if (!(udat.nr_fds = xmalloc(nr_pids * sizeof(int))))
 		return -1;
 
-	if (!(udat.tmpl_cap = xmalloc(tmpl_ctx.nr_pids * sizeof(capability_t))))
+	if (!(udat.tmpl_cap = xmalloc(nr_pids * sizeof(capability_t))))
+		return -1;
+
+	if (!(udat.m = xzalloc(nr_pids * sizeof(mutex_t))))
 		return -1;
 
 	return 0;

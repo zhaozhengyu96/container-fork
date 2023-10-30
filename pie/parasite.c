@@ -1114,18 +1114,6 @@ static int fork_handle(struct fork_args *args)
 			goto error;
 		}
 
-		/* create new tsock */
-		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
-		if (new_tsock < 0) {
-			pr_err("create new tsock fail\n");
-			goto error;
-		}
-
-		if (sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len)) {
-			pr_err("connect new tsock fail\n");
-			goto error;
-		}
-
 		/*
 		 * Open memfd to create new shmem. For it relies on memfd path of main
 		 * process, so use it before return to main process.
@@ -1140,6 +1128,18 @@ static int fork_handle(struct fork_args *args)
 		/* set child pid and kick parent */
 		args->child_pid = sys_getpid();
 		futex_set_and_wake(&args->notify, 1);
+
+		/* create new tsock */
+		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
+		if (new_tsock < 0) {
+			pr_err("create new tsock fail\n");
+			goto error;
+		}
+
+		if (sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len)) {
+			pr_err("connect new tsock fail\n");
+			goto error;
+		}
 
 		/* replace old tsock */
 		old_tsock = parasite_get_rpc_sock();

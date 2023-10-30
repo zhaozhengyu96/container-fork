@@ -352,6 +352,11 @@ static void *fork_child(void *arg)
 	if (prepare_tsock_channel(dst_nspid, pid_idx, tc))
 		exit(-ERR_FORK_CHILD);
 
+	/*
+	 * The parasite args area is still shared, hold lock to serialize
+	 * PARASITE_CMD_FORK.
+	 */
+	mutex_lock(&udat.m[pid_idx]);
 	args = compel_parasite_args(ctl, *args);
 	args->dst_nspid = dst_nspid;
 	args->saddr = tc->saddr;
@@ -368,6 +373,8 @@ static void *fork_child(void *arg)
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FORK);
 		exit(-ERR_FORK_CHILD);
 	}
+
+	mutex_unlock(&udat.m[pid_idx]);
 
 	/* build new tsock */
 	new_tsock = accept(tc->sk, NULL, 0);

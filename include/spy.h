@@ -16,6 +16,7 @@ struct udata {
 	int *nr_fds;
 	int external_tcp;
 	capability_t *tmpl_cap;
+	mutex_t *m;		/* mutex to sync fork_children threads */
 };
 
 typedef struct {
