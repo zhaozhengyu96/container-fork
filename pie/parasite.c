@@ -124,8 +124,8 @@ siginfo_t *pnd_sigs = NULL;
 int *injected_fd = NULL;
 int injected_fd_nr = 0;
 /* MADV_DONTFORK VMAS */
-dontfork_vma_t *dvmas = NULL;
-int nr_dontfork_vmas = 0;
+range_t *dvmas = NULL;
+int nr_dvmas = 0;
 
 /* original sid & pgid */
 int pgid = -1;
@@ -138,9 +138,8 @@ bool fault_injected(enum faults f)
 	return __fault_injected(f, fi_strategy);
 }
 
-static int inject_fds(struct init_args *args)
+static int inject_fds(struct init_args *args, injectfd_t *ifd)
 {
-	injectfd_t *ifd;
 	int fd;
 	int i;
 
@@ -153,7 +152,6 @@ static int inject_fds(struct init_args *args)
 		return -1;
 	}
 
-	ifd = ADDR_ADD(args, args->injectfd_off);
 	for (i = 0; i < args->nr_fds; i++) {
 		fd = sys_open(ifd[i].path, ifd[i].flags, 0);
 		if (fd < 0) {
@@ -169,30 +167,64 @@ static int inject_fds(struct init_args *args)
 	return 0;
 }
 
-static int inherit_dontfork_vmas(struct init_args *args)
+static int inherit_dontfork_vmas(struct init_args *args, range_t ranges[])
 {
-	dontfork_vma_t *e;
 	int i;
 
-	nr_dontfork_vmas = args->nr_dontfork_vmas;
-	if (!nr_dontfork_vmas)
+	nr_dvmas = args->nr_dvmas;
+	if (!nr_dvmas)
 		return 0;
 
-	if (!(dvmas = std_malloc(sizeof(dontfork_vma_t) * nr_dontfork_vmas))) {
+	if (!(dvmas = std_malloc(sizeof(range_t) * nr_dvmas))) {
 		pr_err("Can't alloc memory for dvmas\n");
 		return -1;
 	}
 
-	e = ADDR_ADD(args, args->dontfork_vmas_off);
-	for (i = 0; i < nr_dontfork_vmas; i++) {
-		if (sys_madvise(e[i].start, e[i].len, MADV_DOFORK)) {
-			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", e[i].start);
+	for (i = 0; i < nr_dvmas; i++) {
+		if (sys_madvise(ranges[i].start, ranges[i].len, MADV_DOFORK)) {
+			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", ranges[i].start);
 			return -1;
 		}
 	}
 
-	memcpy(dvmas, e, sizeof(dontfork_vma_t) * nr_dontfork_vmas);
+	memcpy(dvmas, ranges, sizeof(range_t) * nr_dvmas);
+	return 0;
+}
 
+static int get_pnd_sigs(struct init_args *args, siginfo_t *from)
+{
+	size_t size;
+
+	nr_private = args->nr_private;
+	nr_shared = args->nr_shared;
+	if (!(nr_shared + nr_private))
+		return 0;
+
+	size = (nr_private + nr_shared) * sizeof(siginfo_t);
+	pnd_sigs = std_malloc(size);
+	if (!pnd_sigs) {
+		pr_err("Can't alloc memory for pnd_sigs\n");
+		return -1;
+	}
+
+	memcpy(pnd_sigs, from, size);
+	return 0;
+}
+
+static int get_fspath(struct init_args *args)
+{
+	if (!(tmpl_cwd = std_malloc(PATH_MAX))) {
+		pr_err("Can't alloc memory for tmpl_cwd\n");
+		return -1;
+	}
+
+	if (!(tmpl_root = std_malloc(PATH_MAX))) {
+		pr_err("Can't alloc memory for tmpl_root\n");
+		return -1;
+	}
+
+	memcpy(tmpl_cwd, args->cwd, PATH_MAX);
+	memcpy(tmpl_root, args->root, PATH_MAX);
 	return 0;
 }
 
@@ -201,6 +233,7 @@ static int init_handle(struct init_args *args)
 	int fds[2];
 	char path[PROC_PATH_MAX];
 	int ret;
+	void *ptr;
 
 	/* init fault injection */
 	fi_strategy = args->fi_strategy;
@@ -220,29 +253,12 @@ static int init_handle(struct init_args *args)
 	host_root_fd = fds[0];
 	tmpl_mntns_root = fds[1];
 
-	/* init common args area */
-	if (!(tmpl_cwd = std_malloc(PATH_MAX))) {
-		pr_err("Can't alloc memory for tmpl_cwd\n");
+	if (get_fspath(args))
 		return -1;
-	}
-	if (!(tmpl_root = std_malloc(PATH_MAX))) {
-		pr_err("Can't alloc memory for tmpl_root\n");
-		return -1;
-	}
-	memcpy(tmpl_cwd, args->cwd, PATH_MAX);
-	memcpy(tmpl_root, args->root, PATH_MAX);
 
-	nr_private = args->nr_private;
-	nr_shared = args->nr_shared;
-	if (nr_shared + nr_private > 0) {
-		pnd_sigs = std_malloc((nr_private + nr_shared) * sizeof(siginfo_t));
-		if (!pnd_sigs) {
-			pr_err("Can't alloc memory for pnd_sigs\n");
-			return -1;
-		}
-		memcpy(pnd_sigs, ADDR_ADD(args, args->pnd_sigs_off),
-		       (nr_private + nr_shared) * sizeof(siginfo_t));
-	}
+	ptr = ADDR_ADD(args, sizeof(*args));
+	if (get_pnd_sigs(args, ptr))
+		return -1;
 
 	/* Exclude main thread */
 	nr_thread = args->nr_thread - 1;
@@ -286,10 +302,12 @@ static int init_handle(struct init_args *args)
 		return -1;
 	}
 
-	if (inject_fds(args))
+	ptr += (nr_private + nr_shared) * sizeof(siginfo_t);
+	if (inject_fds(args, ptr))
 		return -1;
 
-	if (inherit_dontfork_vmas(args))
+	ptr += args->nr_fds * sizeof(injectfd_t);
+	if (inherit_dontfork_vmas(args, ptr))
 		return -1;
 
 	return 0;
@@ -374,7 +392,7 @@ void parasite_cleanup(void)
 	for (i = 0; i < injected_fd_nr; i++)
 		sys_close(injected_fd[i]);
 
-	for (i = 0; i < nr_dontfork_vmas; i++)
+	for (i = 0; i < nr_dvmas; i++)
 		sys_madvise(dvmas[i].start, dvmas[i].len, MADV_DONTFORK);
 
 	std_malloc_destroy();

@@ -124,15 +124,64 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
+static size_t fill_dontfork_vmas(struct init_args *args, range_t *dvma, int pid_idx)
+{
+	struct vma_area *vma;
+	int nr = 0;
+
+	args->nr_dvmas = vml_array[pid_idx].nr_dvmas;
+	list_for_each_entry(vma, &vml_array[pid_idx].dontfork, dontfork_list) {
+		dvma[nr].start = vma->e.start;
+		dvma[nr].len = vma->e.end - vma->e.start;
+		nr++;
+	}
+
+	return sizeof(range_t) * args->nr_dvmas;
+}
+
+static void get_injected_fds(injectfd_t *ifd, int pid_idx)
+{
+	struct vma_area *vma;
+	int nr = 0;
+
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (vma->e.status & VMA_AREA_MEMFD)
+			vma->e.fd = ifd[nr++].rfd;
+	}
+}
+
+static size_t fill_injected_fds(struct init_args *args, injectfd_t *ifd, int pid_idx)
+{
+	struct vma_area *vma;
+	int nr = 0;
+
+	args->nr_fds = vml_array[pid_idx].nr_memfd;
+	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+		if (vma->e.status & VMA_AREA_MEMFD) {
+			sprintf(ifd[nr].path, "/proc/self/map_files/%lx-%lx",
+				vma->e.start, vma->e.end);
+			ifd[nr].flags = vma->e.fdflags;
+			nr++;
+		}
+	}
+
+	return args->nr_fds * sizeof(injectfd_t);
+}
+
+static size_t fill_pnd_sigs(struct init_args *args, siginfo_t *to, int pid_idx)
+{
+	compel_copy_sigpnd(ctl_arr[pid_idx], to, &args->nr_private,
+			   &args->nr_shared);
+	return sizeof(siginfo_t) * (args->nr_shared + args->nr_private);
+}
+
 int init_template_process(int pid_idx)
 {
 	int ret, tsock;
 	int fds[2];
 	struct init_args *args;
-	struct vma_area *vma;
 	injectfd_t *ifd;
-	dontfork_vma_t *dvma;
-	int nr;
+	void *ptr, *end;
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
@@ -152,46 +201,20 @@ int init_template_process(int pid_idx)
 	}
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	/* setup fault injection strategy */
+	args->fi_strategy = fi_strategy;
 	args->nr_thread = get_thread_nr(get_pid_by_idx(pid_idx));
 	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
 	strncpy(args->root, fs_array[pid_idx].root + 1, PATH_MAX - 1);
 
-	/* fill pending signals */
-	args->pnd_sigs_off = sizeof(struct init_args);
-	compel_copy_sigpnd(ctl_arr[pid_idx], ADDR_ADD(args, args->pnd_sigs_off),
-			   &args->nr_private, &args->nr_shared);
+	ptr = ADDR_ADD(args, sizeof(*args));
+	end = ADDR_ADD(args, PARASITE_ARG_SIZE);
+	ptr += fill_pnd_sigs(args, ptr, pid_idx);
+	ifd = ptr;
+	ptr += fill_injected_fds(args, ifd, pid_idx);
+	ptr += fill_dontfork_vmas(args, ptr, pid_idx);
+	BUG_ON(ptr > end);
 
-	/* fill vma related args */
-	args->nr_fds = vml_array[pid_idx].nr_memfd;
-	args->injectfd_off = sizeof(siginfo_t) * (args->nr_private + args->nr_shared) +
-		args->pnd_sigs_off;
-	args->nr_dontfork_vmas = vml_array[pid_idx].nr_dontfork_vmas;
-	args->dontfork_vmas_off = sizeof(injectfd_t) * args->nr_fds + args->injectfd_off;
-	BUG_ON(sizeof(dontfork_vma_t) * args->nr_dontfork_vmas + args->dontfork_vmas_off  > PARASITE_ARG_SIZE);
-
-	ifd = ADDR_ADD(args, args->injectfd_off);
-	nr = 0;
-	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
-		if (vma->e.status & VMA_AREA_MEMFD) {
-			sprintf(ifd[nr].path, "/proc/self/map_files/%lx-%lx",
-				vma->e.start, vma->e.end);
-			ifd[nr].flags = vma->e.fdflags;
-			nr++;
-		}
-	}
-	BUG_ON(nr != vml_array[pid_idx].nr_memfd);
-
-	dvma = ADDR_ADD(args, args->dontfork_vmas_off);
-	nr = 0;
-	list_for_each_entry(vma, &vml_array[pid_idx].dontfork, dontfork_list) {
-		dvma[nr].start = vma->e.start;
-		dvma[nr].len = vma->e.end - vma->e.start;
-		nr++;
-	}
-	BUG_ON(nr != vml_array[pid_idx].nr_dontfork_vmas);
-
-	/* setup fault injection strategy */
-	args->fi_strategy = fi_strategy;
 	ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
 	if (ret) {
 		pr_err("Parasite failed to init victim process\n");
@@ -211,13 +234,7 @@ int init_template_process(int pid_idx)
 		return ret;
 	}
 
-	nr = 0;
-	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
-		if (vma->e.status & VMA_AREA_MEMFD)
-			vma->e.fd = ifd[nr++].rfd;
-	}
-	BUG_ON(nr != vml_array[pid_idx].nr_memfd);
-
+	get_injected_fds(ifd, pid_idx);
 	close(fds[0]);
 	close(fds[1]);
 

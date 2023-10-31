@@ -320,7 +320,7 @@ static bool __parse_one_vma(struct vma_area *vma_area, struct vm_area_list *vm_a
 
 	if (vma_area->e.madv & (1ul << MADV_DONTFORK)) {
 		drop_vma = false;
-		vm_area_list->nr_dontfork_vmas++;
+		vm_area_list->nr_dvmas++;
 		list_add_tail(&vma_area->dontfork_list, &vm_area_list->dontfork);
 	}
 
@@ -482,7 +482,7 @@ int collect_mappings(int pid_idx)
 	INIT_LIST_HEAD(&vml_array[pid_idx].dontfork);
 	vml_array[pid_idx].nr = 0;
 	vml_array[pid_idx].nr_memfd = 0;
-	vml_array[pid_idx].nr_dontfork_vmas = 0;
+	vml_array[pid_idx].nr_dvmas = 0;
 	pid = get_pid_by_idx(pid_idx);
 	ret = parse_smaps(pid, &vml_array[pid_idx]);
 

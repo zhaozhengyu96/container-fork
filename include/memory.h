@@ -96,7 +96,7 @@ struct vm_area_list {
 	struct list_head dontfork;
 	unsigned int nr;
 	unsigned int nr_memfd;
-	unsigned int nr_dontfork_vmas;
+	unsigned int nr_dvmas;		/* number of MADV_DONTFORK vmas */
 };
 
 struct vma_area {

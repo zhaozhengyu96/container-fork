@@ -45,7 +45,7 @@ typedef struct {
 typedef struct {
 	uint64_t start;
 	uint64_t len;
-} dontfork_vma_t;
+} range_t;
 
 /*
  * The memory layout of struct init_args is the following:
@@ -57,7 +57,7 @@ typedef struct {
  * +------------------------------------------------------+ <--- injectfd_off
  * |   nr_fds * sizeof(inject_fd_t)                       |
  * +------------------------------------------------------+ <-- dontfork_vmas_off
- * |   nr_dontfork_vmas * sizeof(dontfork_vma_t)          |
+ * |   nr_dvmas * sizeof(range_t)                         |
  * +------------------------------------------------------+
  * |   empty args area                                    |
  * +------------------------------------------------------+ <--- PARASITE_ARG_SIZE
@@ -71,13 +71,8 @@ struct init_args {
 
 	int nr_private;
 	int nr_shared;
-	unsigned long pnd_sigs_off;
-
 	int nr_fds;
-	unsigned long injectfd_off;
-
-	int nr_dontfork_vmas;
-	unsigned long dontfork_vmas_off;
+	int nr_dvmas;
 };
 
 struct fork_args {
