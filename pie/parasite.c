@@ -558,6 +558,7 @@ static int fix_lease(file_lock_t *flt)
 		fown.fd = flt->fd;
 		fown.pid = sys_getpid();
 		fown.pid_type = F_OWNER_PID;
+		fown.signum = 0;
 
 		ret = restore_fds_fown(&fown);
 		if (ret) {
@@ -661,7 +662,7 @@ static int restore_fds_fown(struct fown *fown)
 
 	if (fown->signum) {
 		if (sys_fcntl(fown->fd, F_SETSIG, fown->signum)) {
-			pr_err("Can't set signum");
+			pr_err("Can't set signum\n");
 			return -1;
 		}
 	}
@@ -671,21 +672,21 @@ static int restore_fds_fown(struct fown *fown)
 		return 0;
 
 	if (sys_getresuid(&uids[0], &uids[1], &uids[2])) {
-		pr_err("Can't get current UIDs");
+		pr_err("Can't get current UIDs\n");
 		return -1;
 	}
 	if (sys_setresuid(fown->uid, fown->euid, uids[2])) {
-		pr_err("Can't set UIDs");
+		pr_err("Can't set UIDs\n");
 		return -1;
 	}
 	owner.type = fown->pid_type;
 	owner.pid = fown->pid;
 	if (sys_fcntl(fown->fd, F_SETOWN_EX, (long)&owner)) {
-		pr_err("Can't setup %d file owner pid", fown->fd);
+		pr_err("Can't setup %d file owner pid\n", fown->fd);
 		return -1;
 	}
 	if (sys_setresuid(uids[0], uids[1], uids[2])) {
-		pr_err("Can't revert UIDs back");
+		pr_err("Can't revert UIDs back\n");
 		return -1;
 	}
 
