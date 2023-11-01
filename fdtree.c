@@ -332,7 +332,7 @@ static inline int dir_dots(const struct dirent *de)
 
 int build_fdtree(int pid_idx)
 {
-	char buf[128];
+	char buf[PROC_PATH_MAX];
 	struct dirent *de;
 	DIR *fd_dir;
 	int nr_fd = 0;

@@ -206,7 +206,7 @@ static int unix_resolve_name(int lfd, uint32_t id, struct unix_sk_desc *d,
 {
 	char *name = d->name;
 	char path[PATH_MAX];
-	char t[32];
+	char t[PROC_PATH_MAX];
 	int fd, ret;
 	struct stat st;
 

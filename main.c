@@ -22,6 +22,7 @@
 #include "pr.h"
 #include "files.h"
 #include "common/xmalloc.h"
+#include "common/limits.h"
 #include "fault-injection.h"
 #include "thread-pool.h"
 
@@ -396,7 +397,7 @@ static int dump_tasks(int src_nspid)
 
 int parse_request(int *new_sk)
 {
-	char buf[32];
+	char buf[16];
 	int dst_ppid, len;
 	int connfd;
 
@@ -429,7 +430,7 @@ int parse_request(int *new_sk)
 
 int ack_request(int connfd, int state)
 {
-	char buf[10];
+	char buf[16];
 	int size;
 
 	size = snprintf(buf, 10, "ack:%d", state);

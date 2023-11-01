@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #include "pr.h"
+#include "common/limits.h"
 #include "common/list.h"
 #include "common/bug.h"
 #include "kerndat.h"
@@ -168,7 +169,7 @@ static int vma_stat(struct vma_area *vma, int fd)
 static int vma_get_mapfile(const char *fname, struct vma_area *vma, DIR *mfd,
 			   struct vma_file_info *vfi, int *vm_file_fd)
 {
-	char path[32];
+	char path[MAP_FILE_MAX];
 	int flags;
 
 	snprintf(path, sizeof(path), "%lx-%lx", vma->e.start, vma->e.end);
@@ -328,15 +329,14 @@ static bool __parse_one_vma(struct vma_area *vma_area, struct vm_area_list *vm_a
 
 int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 {
-#define STR_SIZE 256
 	struct vma_area *vma_area = NULL;
 	unsigned long start, end, pgoff;
 	DIR *map_files_dir = NULL;
 	struct vma_file_info vfi;
-	char str[STR_SIZE];
-	char backup[STR_SIZE];
+	char str[PROC_STR_MAX];
+	char backup[PROC_STR_MAX];
 	char r, w, x, s;
-	char path[32];
+	char path[PROC_PATH_MAX];
 	int ret = -1;
 	FILE *f;
 	int dfd;
@@ -366,7 +366,7 @@ int parse_smaps(pid_t pid, struct vm_area_list *vm_area_list)
 		int num, path_off;
 		bool eof;
 
-		if (!fgets(str, STR_SIZE, f)) {
+		if (!fgets(str, PROC_STR_MAX, f)) {
 			if (!feof(f))
 				goto err;
 			eof = true;

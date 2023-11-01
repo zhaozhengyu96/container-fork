@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <sys/inotify.h>
 
+#include "common/limits.h"
 #include "kerndat.h"
 #include "pr.h"
 
@@ -17,7 +18,7 @@ struct kerndat_s kdat = {};
 static int kerndat_get_shmemdev(void)
 {
 	void *map;
-	char maps[128];
+	char maps[MAP_FILE_MAX];
 	struct stat buf;
 	int page_size;
 	int ret = 0;

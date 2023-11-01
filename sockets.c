@@ -358,7 +358,7 @@ static int collect_err(int err, struct ns_id *ns, void *arg)
 
 int get_netns_fd(pid_t pid)
 {
-	char buf[128];
+	char buf[PROC_PATH_MAX];
 	int ns;
 
 	sprintf(buf, "/proc/%d/ns/net", pid);

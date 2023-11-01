@@ -3,7 +3,7 @@
 
 #include "common/scm.h"
 #include "common/lock.h"
-#include <linux/limits.h>
+#include "common/limits.h"
 #include <sys/fcntl.h>
 #include <sys/un.h>
 #include <signal.h>
@@ -34,12 +34,10 @@ typedef struct {
 	uint32_t cap_bnd[PROC_CAP_SIZE];
 } capability_t;
 
-#define MAP_FILE_MAX_LEN 64
-
 #define ADDR_ADD(ptr, offset) (void *)((unsigned long)ptr + (long)offset)
 
 typedef struct {
-	char path[MAP_FILE_MAX_LEN];
+	char path[MAP_FILE_MAX];
 	int flags;
 	int rfd; /* return template fd to spy */
 } injectfd_t;

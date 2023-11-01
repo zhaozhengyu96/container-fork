@@ -3,8 +3,9 @@
 
 #include "compel/loglevels.h"
 #include "common/compiler.h"
+#include "common/limits.h"
 
-#define STD_LOG_SIMPLE_CHUNK 256
+#define STD_LOG_SIMPLE_CHUNK PATH_MAX
 
 extern void std_log_set_fd(int fd);
 extern void std_log_close_fd(void);

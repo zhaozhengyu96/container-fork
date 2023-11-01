@@ -779,7 +779,7 @@ static int dump_one_task_fs(char *path, char *buf, bool *deleted)
 int dump_task_fs(int pid_idx)
 {
 	char *cwd, *root;
-	char path[32];
+	char path[PROC_PATH_MAX];
 	bool deleted = 0;
 	int pid;
 	int ret = 0;

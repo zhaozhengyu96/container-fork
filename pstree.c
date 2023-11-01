@@ -69,17 +69,16 @@ void show_pids(void)
 
 static inline int* add_one_elem(int *ptr, int val, int *used, int *capacity)
 {
-	int batch = 32;
-
+#define BATCH 32
 	if (*used == 0) {
 		/* first allocate */
-		*capacity = batch;
+		*capacity = BATCH;
 		ptr = xmalloc(*capacity * sizeof(int));
 		if (!ptr)
 			return NULL;
 	} else if (*used == *capacity) {
 		/* expand */
-		*capacity += batch;
+		*capacity += BATCH;
 		if (xrealloc_safe(&ptr, *capacity * sizeof(int)))
 			return NULL;
 	}
@@ -95,7 +94,7 @@ static inline int* add_one_elem(int *ptr, int val, int *used, int *capacity)
  */
 static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 {
-	char path[64];
+	char path[PROC_PATH_MAX];
 	DIR *dir;
 	struct dirent *dirent;
 	int pid = parent->pid;
@@ -177,7 +176,7 @@ static inline int parse_cred_id(char *str)
 static int parse_virt_cred(int pid, struct pid_info *p)
 {
 	FILE *f;
-	char buf[256];
+	char buf[PROC_STR_MAX];
 
 	sprintf(buf, "/proc/%d/status", pid);
 	f = fopen(buf, "r");

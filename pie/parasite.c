@@ -18,6 +18,7 @@
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
 #include "common/bug.h"
+#include "common/limits.h"
 #include "fault-injection.h"
 
 /* Clone and personalize thread */
@@ -197,7 +198,7 @@ static int inherit_dontfork_vmas(struct init_args *args)
 static int init_handle(struct init_args *args)
 {
 	int fds[2];
-	char path[32];
+	char path[PROC_PATH_MAX];
 	int ret;
 
 	/* init fault injection */
@@ -559,7 +560,6 @@ static int fix_lease(file_lock_t *flt)
 		fown.pid = sys_getpid();
 		fown.pid_type = F_OWNER_PID;
 		fown.signum = 0;
-
 		ret = restore_fds_fown(&fown);
 		if (ret) {
 			pr_err("can't prepare fown for breaking lease\n");
@@ -787,7 +787,7 @@ static int replace_vma_handle(struct vma_args *args)
 {
 	vma_entry_t *vma_entry;
 	int i, dst_mntns_root;
-	char path[32];
+	char path[PROC_PATH_MAX];
 	int ret = 0;
 
 	/* Assume that the root of init process is same as the mntns root. */
@@ -835,12 +835,12 @@ static int post_fork_callback(void)
 /* TODO: add support for cgroup v2 */
 static int attach_cgroups(int pid)
 {
-	char content[256];
-	char buf[256 + 32];
+	char buf[PATH_MAX];
 	char *name = NULL;
 	char *s;
 	int i, fd, size;
 
+	memset(buf, 0, PATH_MAX);
 	std_sprintf(buf, "./proc/%d/cgroup", pid);
 	fd = sys_openat(host_root_fd, buf, O_RDONLY, 0);
 	if (fd < 0) {
@@ -848,7 +848,7 @@ static int attach_cgroups(int pid)
 		return -1;
 	}
 
-	sys_read(fd, content, sizeof(content));
+	sys_read(fd, buf, sizeof(buf));
 	sys_close(fd);
 
 	/*
@@ -856,27 +856,28 @@ static int attach_cgroups(int pid)
 	 * 4:cpu,cpuacct:/
 	 * 2:name=systemd:/user.slice/user-1000.slice/session-1.scope
 	 */
-	for (i = 0; i < sizeof(content); i++) {
-		if (content[i] == '/') {
-			name = content + i;
+	for (i = 0; i < sizeof(buf); i++) {
+		if (buf[i] == '/') {
+			name = buf + i;
 			break;
 		}
 	}
 
 	/* find the first endline */
-	while (i < sizeof(content)) {
-		if (content[++i] == '\n') {
-			content[i] = '\0';
+	while (i < sizeof(buf)) {
+		if (buf[++i] == '\n') {
+			buf[i] = '\0';
 			break;
 		}
 	}
 
-	if (i >= sizeof(content)) {
+	if (i >= sizeof(buf)) {
 		pr_err("cgroup path is too long!\n");
 		return -1;
 	}
 
 	for (i = 0; cgroup_v1[i].subsys; i++) {
+		memset(buf, 0, PATH_MAX);
 		std_sprintf(buf, "./sys/fs/cgroup/%s/%s/cgroup.procs",
 			    cgroup_v1[i].subsys, name);
 		fd = sys_openat(host_root_fd, buf, O_RDWR, 0);
@@ -885,6 +886,7 @@ static int attach_cgroups(int pid)
 			return -1;
 		}
 
+		memset(buf, 0, PATH_MAX);
 		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
 		if (sys_write(fd, s, size) < 0) {
 			pr_err("attach to cgroup %s failed\n", buf);
@@ -901,7 +903,7 @@ static int attach_cgroups(int pid)
 static int join_namespaces(int pid)
 {
 	int i, ret;
-	char path[256];
+	char path[PROC_PATH_MAX];
 	int fds[MAX_NAMESPACES] = { -1 };
 	int fds_joined[MAX_NAMESPACES] = { 0 };
 
@@ -941,7 +943,7 @@ static int join_namespaces(int pid)
 static int get_threads(int pid)
 {
 	int fd, nread;
-	char path[32];
+	char path[PROC_PATH_MAX];
 	char buf[BUF_SIZE];
 	struct linux_dirent *d;
 	int bpos;
@@ -1086,7 +1088,7 @@ static int fork_handle(struct fork_args *args)
 		int dst_pidns;
 		int old_tsock;
 		int new_tsock;
-		char path[32];
+		char path[PROC_PATH_MAX];
 		int memfd;
 		int size;
 		int fd;

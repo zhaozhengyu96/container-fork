@@ -68,7 +68,7 @@ int read_fd_link(char *fd_path, char *buf, size_t size)
 int fill_fdlink(const struct fd_desc *d, struct fd_link *link)
 {
 	int len;
-	char t[32];
+	char t[PROC_PATH_MAX];
 
 	/* force covert to relative path */
 	link->name[0] = '.';
@@ -182,7 +182,7 @@ static int parse_fhandle_encoded(char *tok, struct fh_handle *fh)
 static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 {
 	unsigned long long val;
-	char buf[256];
+	char buf[PROC_STR_MAX];
 	int ret;
 	FILE *f;
 
@@ -243,7 +243,7 @@ static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 		if (fdinfo_field(buf, "clockid")) {
 			struct timerfd_info *ti;
 			ti = container_of(d, struct timerfd_info, d);
-			ret = parse_timer_fdinfo(ti, buf, 256, f);
+			ret = parse_timer_fdinfo(ti, buf, PROC_STR_MAX, f);
 			if (ret)
 				return ret;
 			continue;
@@ -465,7 +465,7 @@ int parse_capability(int pid, capability_t *c)
 {
 	FILE *f;
 	int ret = -1;
-	char buf[256];
+	char buf[PROC_STR_MAX];
 
 	sprintf(buf, "/proc/%d/status", pid);
 	f = fopen(buf, "r");
@@ -514,7 +514,7 @@ int parse_capability(int pid, capability_t *c)
 int get_root_fd(int pid)
 {
 	int fd;
-	char t[32];
+	char t[PROC_PATH_MAX];
 
 	snprintf(t, sizeof(t), "/proc/%d/root", pid);
 	fd = open(t, O_DIRECTORY | O_PATH);
@@ -570,7 +570,7 @@ int mkdirs_at(int fd, char *path)
 /* this fill anything we know except fdtree infomation */
 struct fd_desc* create_fd_desc(int pid, int fd, int pid_idx)
 {
-	char fd_path[128];
+	char fd_path[PROC_PATH_MAX];
 	struct stat s;
 	struct statfs fsbuf;
 	struct fd_desc *d;
@@ -780,12 +780,11 @@ int get_fd_type(struct stat *stat, char *fd_path, int fs_type, int pid, int fd)
 {
 	int type = -1;
 	int ret;
-	char link[32];
+	char link[32]; /* only read 32 bytes */
 
 	if (S_ISSOCK(stat->st_mode))
 		return get_socket_type(pid, fd);
 
-	/* only read 32 bytes */
 	ret = readlink(fd_path, link, sizeof(link));
 	if (ret < 0) {
 		pr_perror("Can't read link of %s", fd_path);
@@ -966,7 +965,7 @@ int open_as_lfd(int pid, int fd)
  */
 int open_proc(int fd, int flags)
 {
-	char path[32];
+	char path[PROC_PATH_MAX];
 
 	sprintf(path, "/proc/self/fd/%d", fd);
 	return open(path, flags);
