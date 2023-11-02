@@ -7,11 +7,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <sys/capability.h>
 
 #include <compel/log.h>
-#include "criu/include/common/err.h"
+#include "common/err.h"
+#include "common/lock.h"
 #include "kerndat.h"
 #include "sockets.h"
 #include "pstree.h"
@@ -226,8 +228,11 @@ int init_memory(void)
 	if (!(udat.tmpl_cap = xmalloc(nr_pids * sizeof(capability_t))))
 		return -1;
 
-	if (!(udat.m = xzalloc(nr_pids * sizeof(mutex_t))))
+	udat.m = mmap(0, sizeof(mutex_t), PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_SHARED, -1, 0);
+	if (udat.m == MAP_FAILED) {
+		pr_perror("Can't mmap memory for shared mutex of udat");
 		return -1;
+	}
 
 	return 0;
 }
@@ -395,17 +400,10 @@ static int dump_tasks(int src_nspid)
 	return 0;
 }
 
-int parse_request(int *new_sk)
+int parse_request(int connfd)
 {
 	char buf[16];
 	int dst_ppid, len;
-	int connfd;
-
-	connfd = accept(sk, NULL, 0);
-	if (connfd < 0) {
-		pr_perror("accept");
-		return -1;
-	}
 
 	len = recv(connfd, buf, sizeof(buf), 0);
 	if (len <= 0) {
@@ -424,7 +422,6 @@ int parse_request(int *new_sk)
 		return -1;
 	}
 
-	*new_sk = connfd;
 	return dst_ppid;
 }
 
@@ -448,6 +445,7 @@ int main (int argc, char **argv)
 	int status, ret;
 	int one_shot = 0;
 	pthread_t child_reaper;
+	tsock_channel_t *tsock_ch;
 	struct timeval timestamp[2];
 	int index = 0;
 
@@ -589,28 +587,31 @@ int main (int argc, char **argv)
 	}
 
 	for (;;) {
-		tsock_channel_t *tsock_ch;
-
-		if (!one_shot) {
-			udat.dst_nspid = parse_request(&connfd);
-			exit_info.target_cntr = udat.dst_nspid;
+		if (!one_shot && (connfd = accept(sk, NULL, 0)) < 0) {
+			pr_perror("accept failed\n");
+			exit(-ERR_DUMP_TASKS);
 		}
-
-		/*
-		 * Parasite args area is still shared yet, execute CMD_FORK
-		 * in serial
-		 */
-		tsock_ch = xmalloc(tmpl_ctx.nr_pids * sizeof(tsock_channel_t));
-		if (!tsock_ch) {
-			pr_err("malloc tsock channel failed\n");
-			exit(-ERR_FORK_CHILD);
-		}
-
-		fork_children(udat.dst_nspid, tsock_ch);
 
 		/* create worker process to do real pstree-fork */
 		if (!fork()) {
+			expand_fdtable();
 			exit_info.is_main = false;
+			if (!one_shot) {
+				udat.dst_nspid = parse_request(connfd);
+				exit_info.target_cntr = udat.dst_nspid;
+			}
+
+			/*
+			 * Parasite args area is still shared yet, execute CMD_FORK
+			 * in serial
+			 */
+			tsock_ch = xmalloc(tmpl_ctx.nr_pids * sizeof(tsock_channel_t));
+			if (!tsock_ch) {
+				pr_err("malloc tsock channel failed\n");
+				exit(-ERR_FORK_CHILD);
+			}
+
+			fork_children(udat.dst_nspid, tsock_ch);
 
 			if (isolate_tasks(udat.dst_nspid, tsock_ch)) {
 				pr_err("isolate_tasks failed.\n");
@@ -624,10 +625,9 @@ int main (int argc, char **argv)
 
 			if (!one_shot)
 				ack_request(connfd, ret);
+
 			exit(0);
 		}
-
-		close_tsock_channel(tsock_ch);
 
 		if (!one_shot) {
 			close(connfd);

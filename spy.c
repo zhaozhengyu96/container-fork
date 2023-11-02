@@ -1069,7 +1069,6 @@ int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[])
 	};
 
 	logtime();
-	expand_fdtable();
 	init_pid_hash(&dst_ctx);
 
 	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
