@@ -36,7 +36,6 @@
 #include "thread-pool.h"
 
 #define PAIR_PID_HASH_SIZE 127
-#define PARASITE_ARG_SIZE  (16 * PARASITE_ARG_SIZE_MIN)
 
 #ifndef PR_SET_CAPS
 #define PR_SET_CAPS			1008
