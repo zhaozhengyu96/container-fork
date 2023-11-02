@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 #include <linux/capability.h>
 #include <linux/futex.h>
+#include <linux/ptrace.h>
 
 #include <compel/plugins/std.h>
 #include <compel/infect-rpc.h>
@@ -31,8 +32,6 @@
 /* Post fork callback info */
 #define PR_SET_POST_FORK_CB		1003
 #define PR_GET_POST_FORK_CB		1004
-/* Drop child task's caps during clone */
-#define PR_CLONE_DROPCAPS		1005
 /* Set session ID */
 #define PR_SET_SID			1006
 /* Set process group ID */
@@ -1025,35 +1024,6 @@ static int get_threads(int pid)
 	return 0;
 }
 
-static int drop_capability(capability_t *c)
-{
-	int i, ret;
-	struct __user_cap_header_struct hdr;
-	struct __user_cap_data_struct data[PROC_CAP_SIZE];
-
-	/*
-	 * Fifth -- restore caps. Nothing but cap bits are changed
-	 * at this stage, so just do it.
-	 */
-
-	hdr.version = _LINUX_CAPABILITY_VERSION_3;
-	hdr.pid = 0;
-
-	for (i = 0; i < PROC_CAP_SIZE; i++) {
-		data[i].effective = c->cap_eff[i];
-		data[i].permitted = c->cap_prm[i];
-		data[i].inheritable = c->cap_inh[i];
-	}
-
-	ret = sys_capset(&hdr, data);
-	if (ret) {
-		pr_err("Unable to restore capabilities: %d\n", ret);
-		return ret;
-	}
-
-	return 0;
-}
-
 static inline int update_fs(void)
 {
 	if (sys_chdir(tmpl_cwd) < 0) {
@@ -1069,20 +1039,14 @@ static inline int update_fs(void)
 	return 0;
 }
 
-static int clone_threads(capability_t *c)
+static int clone_threads(void)
 {
 	int i;
-	long tid = 0;
-	long err;
+	long err, tid = 0;
 
-	/* drop child thread capability duiring clone */
-	err = sys_prctl(PR_CLONE_DROPCAPS, ~(c->cap_eff[0]), ~(c->cap_eff[1]), 0, 0);
-	if (err) {
-		pr_err("set pr clone drop capabilities failed");
-		return err;
-	}
-
-	/* pidfd is inherited from parent, can across different pidns */
+	/*
+	 * The cloned thread is in the TASK_TRACED state by default.
+	 */
 	for (i = 0; i < nr_thread; i++) {
 		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpid_ns, 0);
 		if (err) {
@@ -1091,9 +1055,7 @@ static int clone_threads(capability_t *c)
 		}
 	}
 
-	/* clear drop capability */
-	err = sys_prctl(PR_CLONE_DROPCAPS, 0, 0, 0, 0);
-	return err;
+	return 0;
 }
 
 static int fork_handle(struct fork_args *args)
@@ -1272,24 +1234,72 @@ static int reparent_handle(struct reparent_args *args)
 	return 0;
 }
 
+/* tid == 0 restore current, otherwise child threads */
+static int restore_thread_cap(int tid, capability_t *c)
+{
+	struct __user_cap_header_struct cap_header;
+	struct __user_cap_data_struct cap_data[PROC_CAP_SIZE];
+	int ret, i;
+
+	cap_header.version = _LINUX_CAPABILITY_VERSION_3;
+	for (i = 0; i < PROC_CAP_SIZE; i++) {
+		cap_data[i].permitted = c->cap_prm[i];
+		cap_data[i].effective = c->cap_eff[i];
+		cap_data[i].inheritable = c->cap_inh[i];
+	}
+
+	if (tid)
+		ret = sys_prctl(PR_SET_CAPS, (unsigned long)&cap_header,
+			        (unsigned long)cap_data, tid, 0);
+	else {
+		cap_header.pid = 0;
+		ret = sys_capset(&cap_header, cap_data);
+	}
+	if (ret)
+		pr_err("%s restore capability pid:%d failed, ret = %d\n",
+		       tid ? "prctl" : "capset", tid, ret);
+
+	return ret;
+}
+
 static int done_handle(struct done_args *args)
 {
-	int ret;
+	int ret, i;
 
 	/*
 	 * For kernel disallows to reparent process with multi-thread,
 	 * this cmd should be invoked after PARASITE_CMD_REPARENT.
 	 */
-	if ((ret = clone_threads(&args->c)))
+	if ((ret = clone_threads()))
 		return ret;
-	if ((ret = drop_capability(&args->c)))
+
+	for (i = 0; i < nr_thread; i++) {
+		if ((ret = restore_thread_cap(threads[i], &args->c)))
+			return ret;
+	}
+
+	if ((ret = restore_thread_cap(0, &args->c)))
 		return ret;
 
 	/*
 	 * Post fork cb is provided by user, may include malicious code,
 	 * so must invoke it without privilege.
 	 */
-	return post_fork_callback();
+	ret = post_fork_callback();
+	if (ret) {
+		pr_err("post_fork_callback failed, ret = %d\n", ret);
+		return ret;
+	}
+
+	for (i = 0; i < nr_thread; i++) {
+		ret = sys_ptrace(PTRACE_DETACH, threads[i], NULL, NULL);
+		if (ret < 0) {
+			pr_err("Unable to detach from %d, ret = %d\n", threads[i], ret);
+			return ret;
+		}
+	}
+
+	return 0;
 }
 
 int parasite_daemon_cmd(int cmd, void *args)
