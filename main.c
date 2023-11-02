@@ -247,6 +247,7 @@ static int dump_in_parallel(void)
 
 	struct thread_pool *pool;
 	int p, i;
+	int ret;
 
 	pool = create_thread_pool(1 + max(tmpl_ctx.nr_pids, FD_TYPES__MAX));
 	if (!pool) {
@@ -274,7 +275,11 @@ static int dump_in_parallel(void)
 			{&op_wake, get_sync_arg(pool, DUMP_FINISH)},
 		};
 
-		submit_tasks(pool, i, ops, sizeof(ops));
+		ret = submit_tasks(pool, i, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	};
 
 	/* setup build fdtree tasks & dump misc tasks */
@@ -288,7 +293,11 @@ static int dump_in_parallel(void)
 			{&dump_task_fs, (void *)(long)i},
 		};
 
-		submit_tasks(pool, i, ops, sizeof(ops));
+		ret = submit_tasks(pool, i, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	}
 
 	/* setup dump fd tasks */
@@ -306,7 +315,11 @@ static int dump_in_parallel(void)
 		}
 
 		/* skip the first thread used by collect socket */
-		submit_tasks(pool, i+1, ops, sizeof(ops));
+		ret = submit_tasks(pool, i + 1, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	}
 
 	/* infect & cmd_init */
@@ -324,7 +337,11 @@ static int dump_in_parallel(void)
 			{&op_wake, &resume_done},
 		};
 
-		submit_tasks(pool, i, ops, sizeof(ops));
+		ret = submit_tasks(pool, i, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	}
 
 	show_task_queues(pool);

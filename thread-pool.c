@@ -167,6 +167,7 @@ int op_wake(futex_t *f)
 
 int op_logtime(struct thread_ctx *ctx)
 {
+	BUG_ON(ctx->ts_idx > TIME_SLOTS);
 	gettimeofday(&ctx->ts[ctx->ts_idx++], NULL);
 	return 0;
 }

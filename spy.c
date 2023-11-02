@@ -976,6 +976,7 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx, tsock_channel
 	struct thread_pool *pool;
 	struct thread_arg *args;
 	int p, i;
+	int ret;
 
 	pool = create_thread_pool(max(tmpl_ctx.nr_pids, FD_TYPES__MAX));
 	if (!pool) {
@@ -1003,7 +1004,11 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx, tsock_channel
 			{&op_wake, get_sync_arg(pool, REBUILD_DONE)},
 		};
 
-		submit_tasks(pool, i, ops, sizeof(ops));
+		ret = submit_tasks(pool, i, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	};
 
 	/* setup isolate & resume tasks */
@@ -1033,7 +1038,11 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx, tsock_channel
 		args[i].tc = &tsock_ch[i];
 		args[i].child_pid = get_host_pid(get_pid_info(p)->vpid, dst_ctx);
 		args[i].pid_idx = i;
-		submit_tasks(pool, i-1, ops, sizeof(ops));
+		ret = submit_tasks(pool, i - 1, ops, sizeof(ops));
+		if (ret) {
+			pr_err("Failed to submit tasks, retval %d\n", ret);
+			return -1;
+		}
 	}
 
 	show_task_queues(pool);
