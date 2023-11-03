@@ -1101,7 +1101,7 @@ void rm_parent_dirs(int mntns_root, char *path, int count)
 		if (unlinkat(mntns_root, path, AT_REMOVEDIR))
 			pr_perror("Can't remove %s AT %d", path, mntns_root);
 		else
-			pr_debug("Unlinked parent dir: %s AT %d\n", path, mntns_root);
+			pr_debug("Unlinked parent dir: %s AT %d, dst_nspid %d\n", path, mntns_root, udat.dst_nspid);
 		prev = p;
 	}
 
@@ -1154,7 +1154,7 @@ int make_parent_dirs_if_need(int mntns_root, char *path)
 			count = -1;
 			goto out;
 		} else if (!err) {
-			pr_debug("Created parent dir: %s AT %d\n", path, mntns_root);
+			pr_debug("Created parent dir: %s AT %d, dst_nspid %d\n", path, mntns_root, udat.dst_nspid);
 			count++;
 		}
 

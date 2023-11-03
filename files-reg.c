@@ -79,13 +79,15 @@ int copy_file(int fd_out, int fd_in, size_t bytes)
 	while (1) {
 		ret = sendfile(fd_out, fd_in, NULL, bytes);
 		if (ret < 0) {
-			pr_perror("Can't transfer data for ghost file");
+			pr_perror("Can't transfer data for ghost file for %d, from %d to %d",
+				  udat.dst_nspid, fd_in, fd_out);
 			return -1;
 		}
 
 		if (ret == 0) {
 			if (bytes && (written != bytes)) {
-				pr_err("Ghost file size mismatch %zu/%zu\n", written, bytes);
+				pr_err("Ghost file size mismatch %zu/%zu for %d, from %d to %d\n",
+				       written, bytes, udat.dst_nspid, fd_out, fd_in);
 				return -1;
 			}
 			break;
@@ -166,28 +168,31 @@ static int mkreg_ghost(char *path, struct reg_file_info *rfi)
 	int gfd, ret = 0;
 	int lfd;
 
+	/* since sendfile update file offset, we open lfd by proc to make new file */
+	lfd = open_proc(rfi->remap.content_fd, O_RDWR);
 	gfd = openat(udat.ns_root_fd, path, O_WRONLY | O_CREAT | O_EXCL, rfi->d.stat.st_mode);
 	if (gfd < 0) {
 		/* can fail if parent dir doesn't exist, will try grand parent dir again */
-		pr_debug("open path %s failed\n", path);
+		pr_debug("open path %s failed, reason %s\n", path, strerror(errno));
 		return -1;
 	}
 
 	if (rfi->remap.chunks) {
-		pr_debug("use chunks\n");
-		ret = copy_by_chunks(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+		pr_debug("use chunks for path %s\n", path);
+		ret = copy_by_chunks(gfd, lfd, rfi->d.stat.st_size);
 	} else {
-		pr_debug("use sendfile\n");
-		ret = copy_file(gfd, rfi->remap.content_fd, rfi->d.stat.st_size);
+		pr_debug("use sendfile for path %s\n", path);
+		ret = copy_file(gfd, lfd, rfi->d.stat.st_size);
 	}
 
 	if (ret < 0) {
-		pr_perror("copy file content for path %s failed\n", path);
+		pr_err("copy file content for path %s failed\n", path);
 		unlink(path);
 	}
 
 	close(gfd);
 	close(rfi->remap.content_fd);
+	close(lfd);
 
 	return ret;
 }
@@ -259,7 +264,7 @@ again:
 			goto again;
 		}
 
-		pr_perror("%s", msg);
+		pr_perror("%s, remap path %s", msg, path);
 		goto err;
 	}
 
@@ -278,19 +283,19 @@ err:
 
 static inline void ghost_path(char *path, int plen, struct reg_file_info *rfi)
 {
-	snprintf(path, plen, "%s.cr.%x.ghost", rfi->path, rfi->d.id);
+	snprintf(path, plen, "%s.cr.%x.ghost-%d", rfi->path, rfi->d.id, udat.dst_nspid);
 }
 
 static int open_remap_ghost(struct reg_file_info *rfi)
 {
-	pr_debug("in open_remap_ghost %s\n", rfi->path);
+	pr_debug("prepare to open ghost path of %s\n", rfi->path);
 	if (rfi->remap.rpath[0])
 		return 0;
 
 	ghost_path(rfi->remap.rpath, PATH_MAX, rfi);
 
 	if (create_ghost(rfi)) {
-		pr_err("create_ghost failed\n");
+		pr_err("create_ghost failed %s\n", rfi->remap.rpath);
 		return -1;
 	}
 
@@ -305,7 +310,7 @@ int prepare_remaps(void)
 	list_for_each_entry(rfi, &remaps, remap_list) {
 		ret = open_remap_ghost(rfi);
 		if (ret) {
-			pr_err("prepare_remaps failed\n");
+			pr_err("prepare_remaps failed for path %s\n", rfi->remap.rpath);
 			break;
 		}
 	}
@@ -341,6 +346,7 @@ static int clean_one_remap(struct reg_file_info *rfi)
 	}
 	rm_parent_dirs(udat.ns_root_fd, rfi->path, rfi->remap.count);
 
+	pr_debug("clean up tmp created path %s", rfi->remap.rpath + 1);
 	return 0;
 }
 
