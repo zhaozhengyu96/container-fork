@@ -22,20 +22,7 @@
 #include "common/bug.h"
 #include "common/limits.h"
 #include "fault-injection.h"
-
-/* Clone and personalize thread */
-#define PR_PERSONALIZED_CLONE		1000
-/* Isolation eventfd & epollfd during fork */
-#define PR_ISOLATE_FD			1001
-/* Change parent for process */
-#define PR_REPARENT			1002
-/* Post fork callback info */
-#define PR_SET_POST_FORK_CB		1003
-#define PR_GET_POST_FORK_CB		1004
-/* Set session ID */
-#define PR_SET_SID			1006
-/* Set process group ID */
-#define PR_SET_PGID			1007
+#include "prctl.h"
 
 #define LEASE_BREAKING			4
 

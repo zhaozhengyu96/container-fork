@@ -12,4 +12,4 @@
 #define SYS_pidfd_getfd 438
 #endif
 
-#endif /* __CR_INT_H__ */
+#endif /* __SYSCALL_H__ */

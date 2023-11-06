@@ -34,12 +34,9 @@
 #include "util.h"
 #include "fault-injection.h"
 #include "thread-pool.h"
+#include "prctl.h"
 
 #define PAIR_PID_HASH_SIZE 127
-
-#ifndef PR_SET_CAPS
-#define PR_SET_CAPS			1008
-#endif
 
 struct udata udat;
 static struct hlist_head pid_pair_hash[PAIR_PID_HASH_SIZE];

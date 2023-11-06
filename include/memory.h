@@ -117,4 +117,4 @@ extern int dump_shmem_fd(int pid_idx);
 extern void show_mappings(void);
 extern pthread_spinlock_t memfds_lock;
 
-#endif /* __CR_SHMEM_H__ */
+#endif /* __CR_MEMORY_H__ */
