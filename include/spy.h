@@ -14,6 +14,7 @@ struct udata {
 	int host_netns_fd;
 	int tpid_ns_root_fd;
 	int *nr_fds;
+	int *nr_epolls;
 	int external_tcp;
 	capability_t *tmpl_cap;
 	mutex_t *m;		/* mutex to sync fork_children threads */

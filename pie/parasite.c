@@ -431,10 +431,9 @@ static int replace_fd_handle(struct replace_args *args)
 
 static int fix_epoll_handle(struct epoll_args *args)
 {
-	int i, j;
 	struct epoll_event event;
-	epoll_info_t *ei;
-	tfd_entry_t *e;
+	epoll_info_t *ei = NULL;
+	tfd_entry_t *e = NULL;
 	int ret;
 
 	if (fault_injected(FI_PARASITE)) {
@@ -442,11 +441,8 @@ static int fix_epoll_handle(struct epoll_args *args)
 		sys_exit(-1);
 	}
 
-	for (i = 0; i < args->nr_epoll; i++) {
-		ei = &args->epoll[i];
-
-		for (j = 0; j < ei->nr_tfd; j++) {
-			e = args->e + (ei->offset + j);
+	fptr_for_each_entry(&args->epoll_fptr, fptr_base(args), ei) {
+		fptr_for_each_entry(&ei->tfd_fptr, fptr_base(args), e) {
 			event.events = e->events;
 			event.data.u64 = e->data;
 			ret = sys_epoll_ctl(ei->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);

@@ -778,32 +778,36 @@ int epoll_restore_tfd(int pid_idx)
 	struct fd_desc *d;
 	struct eventpoll_info *info;
 	struct epoll_args *args;
-	epoll_info_t *ei;
+	epoll_info_t *epolls;
+	tfd_entry_t *tfds;
+	struct sma sma;
 	int i = 0;
-	int offset = 0;
-	int size = 0;
-	int total_size = 0;
+
+	if (!udat.nr_epolls[pid_idx])
+		return 0;
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	smalloc_init(&sma, fptr_base(arg), PARASITE_ARG_SIZE - sizeof(*args),
+		     SMALOOC_NOFREE);
+	if (!(epolls = alloc_fptr(&sma, &args->epoll_fptr, sizeof(epoll_info_t),
+				  udat.nr_epolls[pid_idx]))) {
+		pr_err("No space for epoll_fptr\n");
+		return -1;
+	}
 	hlist_for_each_entry(d, &epoll_list, node) {
 		if (d->pid_idx != pid_idx)
 			continue;
 
 		info = container_of(d, struct eventpoll_info, d);
-		ei = &args->epoll[i];
-		ei->epoll_fd = d->fd;
-		ei->nr_tfd = info->nr_tfd;
-		ei->offset = offset;
-
-		size = info->nr_tfd * sizeof(struct tfd_entry);
-		memcpy(args->e + offset, info->e, size);
-		offset += info->nr_tfd;
-		total_size += size;
+		epolls[i].epoll_fd = d->fd;
+		if (!(tfds = alloc_fptr(&sma, &epolls[i].tfd_fptr, sizeof(tfd_entry_t),
+					info->nr_tfd))) {
+			pr_err("No space for tfd_fptr\n");
+			return -1;
+		}
+		memcpy(tfds, info->e, info->nr_tfd * sizeof(struct tfd_entry));
 		i++;
 	}
-
-	args->nr_epoll = i;
-	BUG_ON(i > 64 || sizeof(*args) + total_size > PARASITE_ARG_SIZE);
 
 	if (compel_rpc_call_sync(PARASITE_CMD_FIX_EPOLL, ctl_arr[pid_idx])) {
 		pr_err("Can't run parasite command %d\n", PARASITE_CMD_FIX_EPOLL);

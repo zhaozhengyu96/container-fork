@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "pr.h"
+#include "spy.h"
 #include "files.h"
 #include "fdtree.h"
 #include "pstree.h"
@@ -130,6 +131,7 @@ int flush_eventpoll_dinfo_queue(int pid_idx)
 		if (d->pid != pid)
 			continue;
 
+		udat.nr_epolls[pid_idx]++;
 		info = container_of(d, struct eventpoll_info, d);
 		for (i = 0; i < info->nr_tfd; i++) {
 			struct tfd_entry *e = &(info->e[i]);

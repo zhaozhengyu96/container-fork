@@ -149,15 +149,12 @@ typedef struct {
 
 typedef struct {
 	int epoll_fd;
-	int nr_tfd;
-	int offset;		/* offset of tfd_entry_t array */
+	struct fat_ptr tfd_fptr;	/* tfd_entry_t array */
 } epoll_info_t;
 
 struct epoll_args {
 	common_t common;
-	int nr_epoll;
-	epoll_info_t epoll[64];
-	tfd_entry_t e[0];
+	struct fat_ptr epoll_fptr;	/* epoll_info_t array */
 };
 
 typedef struct {
