@@ -15,10 +15,10 @@ int std_malloc_init(size_t size)
 	long ret;
 
 	size = ALIGN_UP(size, PAGE_SIZE);
-	/* This memory should be shared between templace process and
-	 * its child process.
+	/*
+	 * The child process can inherit this memory from its template process.
 	 */
-	ret = sys_mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
+	ret = sys_mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, 0, 0);
 	if (ret < 0)
 		return -1;
 

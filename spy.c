@@ -748,6 +748,10 @@ int replace_fds(int pid_idx)
 		}
 	}
 	BUG_ON(args->nr_fds > udat.nr_fds[i]);
+	if (args->nr_fds == 0) {
+		xfree(fd_arr);
+		return 0;
+	}
 
 	ret = compel_rpc_call(PARASITE_CMD_REPLACE_FDS, ctl_arr[i]);
 	if (ret) {

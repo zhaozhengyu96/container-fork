@@ -397,13 +397,12 @@ static int replace_fd_handle(struct replace_args *args)
 	int *new_fd;
 	int i;
 
-	/* Borrow space from replace_args to avoid allocating memory. */
-	if (sizeof(*args) + args->nr_fds * 2 * sizeof(int) > PARASITE_ARG_SIZE) {
+	new_fd = std_malloc(args->nr_fds * sizeof(int));
+	if (!new_fd) {
 		pr_err("No space for recv fds\n");
 		return -1;
 	}
 
-	new_fd = ADDR_ADD(args, sizeof(*args) + args->nr_fds * sizeof(int));
 	tsock = parasite_get_rpc_sock();
 	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
 	if (ret < 0) {
