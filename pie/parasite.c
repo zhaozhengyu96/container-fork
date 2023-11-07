@@ -30,27 +30,6 @@
 #define BUF_SIZE			1024
 #define MAX_MALLOC_SIZE			(1 << 21)
 
-struct cgroup_v1_subsys {
-	const char *subsys;
-};
-
-static struct cgroup_v1_subsys cgroup_v1[] = {
-	{ "memory" },
-	{ "cpuset" },
-	{ "pids" },
-	{ "freezer" },
-	{ "devices" },
-	{ "net_cls" },
-	{ "net_prio" },
-	{ "cpu" },
-	{ "cpuacct" },
-	{ "perf_event" },
-	{ "hugetlb" },
-	{ "blkio" },
-	{ "systemd" },
-	{ NULL },
-};
-
 
 /* copy from crun */
 struct linux_namespace_s {
@@ -844,73 +823,6 @@ static int post_fork_callback(void)
 	return err;
 }
 
-/* TODO: add support for cgroup v2 */
-static int attach_cgroups(int pid)
-{
-	char buf[PATH_MAX];
-	char *name = NULL;
-	char *s;
-	int i, fd, size;
-
-	memset(buf, 0, PATH_MAX);
-	std_sprintf(buf, "./proc/%d/cgroup", pid);
-	fd = sys_openat(host_root_fd, buf, O_RDONLY, 0);
-	if (fd < 0) {
-		pr_err("open path %s fail, errno = %d\n", buf, fd);
-		return -1;
-	}
-
-	sys_read(fd, buf, sizeof(buf));
-	sys_close(fd);
-
-	/*
-	 * Typical output (':' is a separator here)
-	 * 4:cpu,cpuacct:/
-	 * 2:name=systemd:/user.slice/user-1000.slice/session-1.scope
-	 */
-	for (i = 0; i < sizeof(buf); i++) {
-		if (buf[i] == '/') {
-			name = buf + i;
-			break;
-		}
-	}
-
-	/* find the first endline */
-	while (i < sizeof(buf)) {
-		if (buf[++i] == '\n') {
-			buf[i] = '\0';
-			break;
-		}
-	}
-
-	if (i >= sizeof(buf)) {
-		pr_err("cgroup path is too long!\n");
-		return -1;
-	}
-
-	for (i = 0; cgroup_v1[i].subsys; i++) {
-		memset(buf, 0, PATH_MAX);
-		std_sprintf(buf, "./sys/fs/cgroup/%s/%s/cgroup.procs",
-			    cgroup_v1[i].subsys, name);
-		fd = sys_openat(host_root_fd, buf, O_RDWR, 0);
-		if (fd < 0) {
-			pr_err("open path %s fail, errno = %d\n", buf, fd);
-			return -1;
-		}
-
-		memset(buf, 0, PATH_MAX);
-		size = std_vprint_num(buf, sizeof(buf), sys_getpid(), &s);
-		if (sys_write(fd, s, size) < 0) {
-			pr_err("attach to cgroup %s failed\n", buf);
-			return -1;
-		}
-
-		sys_close(fd);
-	}
-
-	return 0;
-}
-
 /* copy code from libcrun_join_process() of crun */
 static int join_namespaces(int pid)
 {
@@ -1179,7 +1091,10 @@ error:
 
 static int attach_handle(struct attach_args *args)
 {
-	if (attach_cgroups(args->dst_nspid)) {
+	/*
+	 * TODO: add support for cgroup v2
+	 */
+	if (sys_prctl(PR_ATTACH_CGROUP, 1, 0, 0, 0)) {
 		pr_err("attach cgroups failed\n");
 		return -1;
 	}

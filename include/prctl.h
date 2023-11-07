@@ -40,4 +40,9 @@
 #define PR_SET_CAPS			1008
 #endif
 
+/* Attach to cgroup */
+#ifndef PR_ATTACH_CGROUP
+#define PR_ATTACH_CGROUP		1009
+#endif
+
 #endif /* __CR_PRCTL_H__ */
