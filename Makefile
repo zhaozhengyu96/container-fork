@@ -4,7 +4,7 @@ WRAPFLAGS	+= -Wl,--wrap=nla_parse,--wrap=nlmsg_parse
 
 CC		:= gcc
 PKG_CONFIG 	:= pkg-config
-CFLAGS		+= -O2 -g -rdynamic -I ./criu/compel/include/uapi -I ./include -D_GNU_SOURCE $(PERF)
+CFLAGS		+= -O2 -g -rdynamic -I ./criu/compel/include/uapi -I ./include -D_GNU_SOURCE
 CFLAGS  	+=$(shell $(PKG_CONFIG) --cflags libnl-3.0)
 LDFLAGS 	+=$(shell $(PKG_CONFIG) --libs libnl-3.0)
 LDFLAGS 	+= ./criu/soccr/libsoccr.a -lnet -lpthread -ldl

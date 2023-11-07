@@ -6,7 +6,7 @@ build() {
 
 	# clean firstly to avoid using obsolete files (w/o update libcompel)
 	make -j `nproc` -C $PSTREE_HOME clean
-	make -j `nproc` -C $PSTREE_HOME "$PERF_FLAG"
+	make -j `nproc` -C $PSTREE_HOME
 }
 
 kill_container() {
@@ -254,7 +254,6 @@ shift $((OPTIND-1))
 
 TEST_CASE=$1
 TEST_BIN=$TEST_SRC/static/$TEST_CASE
-PERF_FLAG="PERF="
 loglevel=4
 
 if [ -z $TEST_CASE ]; then
@@ -265,7 +264,6 @@ fi
 if [ ! -z $perf ]; then
 	TEST_CASE=perf
 	TEST_BIN=$TEST_SRC/tools/perf
-	PERF_FLAG="PERF=-DPERF_TEST"
 	loglevel=0
 fi
 

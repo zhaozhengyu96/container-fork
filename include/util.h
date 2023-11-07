@@ -50,7 +50,6 @@ extern void print_backtrace();
 extern int logtime(struct time_recorder *ts);
 extern void showtime(struct time_recorder *ts);
 
-#ifdef PERF_TEST
 #define logtime_begin()			\
 	struct time_recorder tr = {	\
 		.ts_idx = 0,		\
@@ -64,10 +63,6 @@ extern void showtime(struct time_recorder *ts);
 		printf("%s spent us:", __func__);	\
 		showtime(&tr);				\
 	} while (0)
-#else
-#define logtime_begin() {}
-#define logtime_end() {}
-#endif
 
 #define gettid() ((pid_t)syscall(SYS_gettid))
 
