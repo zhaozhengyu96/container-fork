@@ -167,9 +167,7 @@ int op_wake(futex_t *f)
 
 int op_logtime(struct thread_ctx *ctx)
 {
-	BUG_ON(ctx->ts_idx > TIME_SLOTS);
-	gettimeofday(&ctx->ts[ctx->ts_idx++], NULL);
-	return 0;
+	return logtime(&ctx->tr);
 }
 
 void show_task_queue_traces(struct thread_pool *pool)
@@ -180,10 +178,6 @@ void show_task_queue_traces(struct thread_pool *pool)
 	for (i = 0; i < pool->nr_threads; i++) {
 		ctx = &pool->threads[i];
 		printf("task_queue %d (us):", i);
-		for (j = 0; j < ctx->ts_idx - 1; j++) {
-			printf("\t%-10ld", timediff(ctx->ts[j], ctx->ts[j+1]));
-		}
-
-		printf("\n");
+		showtime(&ctx->tr);
 	}
 }

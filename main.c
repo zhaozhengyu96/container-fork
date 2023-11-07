@@ -372,10 +372,7 @@ static int dump_in_parallel(void)
  */
 static int dump_tasks(int src_nspid)
 {
-	struct timeval timestamp[2];
-	int index = 0;
-
-	logtime();
+	logtime_begin();
 	expand_fdtable();
 
 	if (kerndat_init()) {
@@ -414,8 +411,7 @@ static int dump_tasks(int src_nspid)
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	logtime();
-	show_time_traces("dump_tasks", timestamp, index);
+	logtime_end();
 
 	return 0;
 }
@@ -466,10 +462,8 @@ int main (int argc, char **argv)
 	int one_shot = 0;
 	pthread_t child_reaper;
 	tsock_channel_t *tsock_ch;
-	struct timeval timestamp[2];
-	int index = 0;
 
-	logtime();
+	logtime_begin();
 	if (fault_injection_init()) {
 		pr_err("Failed to initialize fault injection\n");
 		return -1;
@@ -657,8 +651,7 @@ int main (int argc, char **argv)
 		}
 	}
 
-	logtime();
-	show_time_traces("total time", timestamp, index);
+	logtime_end();
 
 	if (resume_template_tasks()) {
 		/* should kill template process */

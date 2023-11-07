@@ -410,10 +410,8 @@ int fork_children(int dst_nspid, tsock_channel_t tsock_ch[])
 	int p, i;
 	struct thread_arg *args;
 	futex_t sync;
-	int index = 0;
-	struct timeval timestamp[2];
 
-	logtime();
+	logtime_begin();
 
 	futex_set(&sync, tmpl_ctx.nr_pids - 1);
 	args = xmalloc(sizeof(*args) * tmpl_ctx.nr_pids);
@@ -439,8 +437,7 @@ int fork_children(int dst_nspid, tsock_channel_t tsock_ch[])
 		exit(-ERR_FORK_CHILD);
 	}
 
-	logtime();
-	show_time_traces("fork_children", timestamp, index);
+	logtime_end();
 	return 0;
 }
 
@@ -1075,14 +1072,12 @@ int isolate_in_parallel(int dst_nspid, struct pstree_ctx *dst_ctx, tsock_channel
 
 int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[])
 {
-	struct timeval timestamp[2];
-	int index = 0;
 	struct pstree_ctx dst_ctx = {
 		.flags = DUMP_CRED,
 		.nr_pids = 0,
 	};
 
-	logtime();
+	logtime_begin();
 	init_pid_hash(&dst_ctx);
 
 	if (collect_pstree(dst_ppid, -1, &dst_ctx)) {
@@ -1117,8 +1112,6 @@ int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[])
 		exit(-ERR_WORKER);
 	}
 
-	logtime();
-	show_time_traces("isolate_tasks", timestamp, index);
-
+	logtime_end();
 	return 0;
 }

@@ -3,6 +3,7 @@
 
 #include <sys/syscall.h>
 #include <unistd.h>
+
 #include "spy.h"
 #include "cmd.h"
 #include "common/lock.h"
@@ -20,6 +21,8 @@
 #define ERR_WORKER		(KILL_WORKER | KILL_TARGET_CNTR)
 #define ERR_PARASITE		(KILL_WORKER | KILL_TARGET_CNTR)
 
+#define TIME_SLOTS 8
+
 struct thread_arg {
 	int child_pid;
 	int pid_idx;
@@ -33,22 +36,39 @@ struct exit_info {
 	int target_cntr;
 };
 
+struct time_recorder {
+	int ts_idx;			/* current idx of ts array */
+	struct timeval ts[TIME_SLOTS];	/* logtime array */
+};
+
 static inline long timediff(struct timeval start, struct timeval end)
 {
 	return 1000000 * (end.tv_sec - start.tv_sec) + end.tv_usec - start.tv_usec;
 }
 
 extern void print_backtrace();
+extern int logtime(struct time_recorder *ts);
+extern void showtime(struct time_recorder *ts);
 
 #ifdef PERF_TEST
-extern void time_trace(struct timeval *ts, int *index);
-extern void show_time_traces(const char *prefix, struct timeval *ts, int size);
-#else
-static inline void time_trace(struct timeval *ts, int *index) {}
-static inline void show_time_traces(const char *prefix, struct timeval *ts, int size) {};
-#endif /* PERF_TEST */
+#define logtime_begin()			\
+	struct time_recorder tr = {	\
+		.ts_idx = 0,		\
+		.ts = {0},		\
+	};				\
+	logtime(&tr)
 
-#define logtime() time_trace(timestamp, &index)
+#define logtime_end()					\
+	do {						\
+		logtime(&tr);				\
+		printf("%s spent us:", __func__);	\
+		showtime(&tr);				\
+	} while (0)
+#else
+#define logtime_begin() {}
+#define logtime_end() {}
+#endif
+
 #define gettid() ((pid_t)syscall(SYS_gettid))
 
 #endif /* __UTIL_H__ */

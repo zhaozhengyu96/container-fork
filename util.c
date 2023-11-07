@@ -5,28 +5,27 @@
 
 #include "pr.h"
 #include "util.h"
+#include "common/bug.h"
 
 static enum log_level loglevel = LOGLEVEL_INFO;
 
-#ifdef PERF_TEST
-void time_trace(struct timeval *ts, int *index)
+int logtime(struct time_recorder *tr)
 {
-	gettimeofday(&ts[*index], NULL);
-	*index += 1;
+	BUG_ON(tr->ts_idx > TIME_SLOTS);
+	gettimeofday(&tr->ts[tr->ts_idx++], NULL);
+	return 0;
 }
 
-void show_time_traces(const char *prefix, struct timeval *ts, int size)
+void showtime(struct time_recorder *tr)
 {
 	int i;
 
-	printf("%s spent us:", prefix);
-	for (i = 0; i < size - 1; i++) {
-		printf("\t%-10ld", timediff(ts[i], ts[i+1]));
+	for (i = 0; i < tr->ts_idx - 1; i++) {
+		printf("\t%-10ld", timediff(tr->ts[i], tr->ts[i + 1]));
 	}
 
 	printf("\n");
 }
-#endif /* PERF_TEST*/
 
 enum log_level get_log_level(void)
 {

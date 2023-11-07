@@ -1,11 +1,12 @@
 #ifndef __THREAD_POOL_H__
 #define __THREAD_POOL_H__
+
 #include "common/bug.h"
 #include "common/lock.h"
+#include "util.h"
 
 #define TASK_QUEUE_SIZE		32
 #define SYNC_ARG_SIZE		32
-#define TIME_SLOTS		8
 #define cpu_relax()		asm volatile("rep; nop")
 
 
@@ -24,8 +25,7 @@ struct thread_ctx {
 	futex_t run;			/* kick thread to run */
 	pthread_t th;			/* ID returned by pthread_create() */
 	int tid;			/* thread id (numbering from 0) */
-	int ts_idx;			/* current idx of ts array */
-	struct timeval ts[TIME_SLOTS];	/* logtime array */
+	struct time_recorder tr;	/* log time */
 	struct task_queue queue;	/* task qeueue */
 };
 
