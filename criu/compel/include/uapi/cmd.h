@@ -4,6 +4,7 @@
 #include "common/scm.h"
 #include "common/lock.h"
 #include "common/limits.h"
+#include "common/smalloc.h"
 #include <sys/fcntl.h>
 #include <sys/un.h>
 #include <signal.h>
@@ -35,6 +36,37 @@ typedef struct {
 } capability_t;
 
 #define ADDR_ADD(ptr, offset) (void *)((unsigned long)ptr + (long)offset)
+
+struct fat_ptr {
+	int nr;			/* number of elements in array */
+	size_t esize;		/* size of one element */
+	unsigned long offset;	/* offset to base */
+};
+
+#define fptr_base(arg)	((void *)args + sizeof(*args))
+
+#define fptr_for_each_entry(fptr, base, e)			\
+	e = (void *)base + (fptr)->offset;			\
+	for (int __i = 0; __i < (fptr)->nr; __i++, e++)		\
+
+/*
+ * Though the parasite arg area is shared between spy and parasite, but
+ * the virtual address is different. The offset is saved in fptr (will be
+ * used by parasite) and the real pointer is return to current process.
+ */
+static inline void *alloc_fptr(struct sma *sma, struct fat_ptr *fptr,
+			       size_t size, int nr)
+{
+	void *p = smalloc(sma, size * nr);
+
+	if (!p)
+		return NULL;
+
+	fptr->offset = p - sma->start;
+	fptr->esize = size;
+	fptr->nr = nr;
+	return p;
+}
 
 typedef struct {
 	char path[MAP_FILE_MAX];
