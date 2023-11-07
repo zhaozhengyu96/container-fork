@@ -55,7 +55,6 @@ std-lib-y		+= std/std.o
 std-lib-y		+= std/fds.o
 std-lib-y		+= std/log.o
 std-lib-y		+= std/string.o
-std-lib-y		+= std/malloc.o
 std-lib-y		+= std/infect.o
 std-lib-y		+= ./$(PLUGIN_ARCH_DIR)/std/parasite-head.o
 

@@ -21,6 +21,7 @@
 
 #include "common/bug.h"
 #include "common/limits.h"
+#include "common/smalloc.h"
 #include "fault-injection.h"
 #include "prctl.h"
 
@@ -72,6 +73,7 @@ int *threads = NULL;
 int nr_thread = 0;
 char *tmpl_cwd = NULL;
 char *tmpl_root = NULL;
+struct sma sma = {0};
 
 /* tempalte pid */
 int tpid = -1;
@@ -112,7 +114,7 @@ static int inject_fds(struct init_args *args, injectfd_t *ifd)
 	if (!injected_fd_nr)
 		return 0;
 
-	if (!(injected_fd = std_malloc(sizeof(int) * injected_fd_nr))) {
+	if (!(injected_fd = smalloc(&sma, sizeof(int) * injected_fd_nr))) {
 		pr_err("Can't alloc memory for injected_fd\n");
 		return -1;
 	}
@@ -140,7 +142,7 @@ static int inherit_dontfork_vmas(struct init_args *args, range_t ranges[])
 	if (!nr_dvmas)
 		return 0;
 
-	if (!(dvmas = std_malloc(sizeof(range_t) * nr_dvmas))) {
+	if (!(dvmas = smalloc(&sma, sizeof(range_t) * nr_dvmas))) {
 		pr_err("Can't alloc memory for dvmas\n");
 		return -1;
 	}
@@ -166,7 +168,7 @@ static int get_pnd_sigs(struct init_args *args, siginfo_t *from)
 		return 0;
 
 	size = (nr_private + nr_shared) * sizeof(siginfo_t);
-	pnd_sigs = std_malloc(size);
+	pnd_sigs = smalloc(&sma, size);
 	if (!pnd_sigs) {
 		pr_err("Can't alloc memory for pnd_sigs\n");
 		return -1;
@@ -178,12 +180,12 @@ static int get_pnd_sigs(struct init_args *args, siginfo_t *from)
 
 static int get_fspath(struct init_args *args)
 {
-	if (!(tmpl_cwd = std_malloc(PATH_MAX))) {
+	if (!(tmpl_cwd = smalloc(&sma, PATH_MAX))) {
 		pr_err("Can't alloc memory for tmpl_cwd\n");
 		return -1;
 	}
 
-	if (!(tmpl_root = std_malloc(PATH_MAX))) {
+	if (!(tmpl_root = smalloc(&sma, PATH_MAX))) {
 		pr_err("Can't alloc memory for tmpl_root\n");
 		return -1;
 	}
@@ -197,17 +199,21 @@ static int init_handle(struct init_args *args)
 {
 	int fds[2];
 	char path[PROC_PATH_MAX];
+	long error;
 	int ret;
 	void *ptr;
 
 	/* init fault injection */
 	fi_strategy = args->fi_strategy;
-
-	if (std_malloc_init(MAX_MALLOC_SIZE)) {
+	/* The child process can inherit this memory from its template process. */
+	error = sys_mmap(NULL, MAX_MALLOC_SIZE, PROT_READ | PROT_WRITE,
+			 MAP_ANON | MAP_PRIVATE, 0, 0);
+	if (error < 0) {
 		pr_err("Can't init memory allocator\n");
 		return -1;
 	}
 
+	smalloc_init(&sma, (void *)error, MAX_MALLOC_SIZE, 0);
 	/* recv host root fd from spy */
 	ret = recv_fds(parasite_get_rpc_sock(), fds, 2, NULL, 0);
 	if (ret < 0) {
@@ -360,7 +366,7 @@ void parasite_cleanup(void)
 	for (i = 0; i < nr_dvmas; i++)
 		sys_madvise(dvmas[i].start, dvmas[i].len, MADV_DONTFORK);
 
-	std_malloc_destroy();
+	smalloc_destroy(&sma);
 }
 
 /* replace dst_fd with src_fd */
@@ -397,7 +403,7 @@ static int replace_fd_handle(struct replace_args *args)
 	int *new_fd;
 	int i;
 
-	new_fd = std_malloc(args->nr_fds * sizeof(int));
+	new_fd = smalloc(&sma, args->nr_fds * sizeof(int));
 	if (!new_fd) {
 		pr_err("No space for recv fds\n");
 		return -1;
@@ -876,7 +882,7 @@ static int get_threads(int pid)
 	if (!nr_thread)
 		return 0;
 
-	if (!(threads = std_malloc(nr_thread * sizeof(int)))) {
+	if (!(threads = smalloc(&sma, nr_thread * sizeof(int)))) {
 		pr_err("Can't alloc memory for threads\n");
 		return -1;
 	}
