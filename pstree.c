@@ -67,7 +67,7 @@ void show_pids(void)
 	}
 }
 
-static inline int* add_one_elem(int *ptr, int val, int *used, int *capacity)
+static inline int *add_one_elem(int *ptr, int val, int *used, int *capacity)
 {
 #define BATCH 32
 	if (*used == 0) {
@@ -99,6 +99,7 @@ static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 	struct dirent *dirent;
 	int pid = parent->pid;
 	int *ptr1, *ptr2;
+	int c1, c2;
 	int nr1 = 0;
 	int nr2 = 0;
 
@@ -114,7 +115,6 @@ static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 		FILE *fp;
 		int child_pid;
 		int tid;
-		int c1, c2;
 
 		if (dirent->d_name[0] == '.')
 			continue;
