@@ -231,7 +231,8 @@ int init_memory(void)
 	if (!(udat.nr_epolls = xzalloc(sizeof(int) * nr_pids)))
 		return -1;
 
-	udat.m = mmap(0, sizeof(mutex_t), PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_SHARED, -1, 0);
+	udat.m = mmap(0, sizeof(mutex_t) * nr_pids, PROT_READ | PROT_WRITE,
+		      MAP_ANONYMOUS | MAP_SHARED, -1, 0);
 	if (udat.m == MAP_FAILED) {
 		pr_perror("Can't mmap memory for shared mutex of udat");
 		return -1;
