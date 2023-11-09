@@ -200,7 +200,7 @@ pstree_fork() {
 send_sigusr1() {
 	for pid in $fork_cpid; do
 		forked_victim=`ps -ef | grep -w $pid | grep victim | awk '{print $2}'`
-		echo -e "\nSending SIGUSR1 to newly forked process $forked_victim"
+		echo -e "\nSending SIGUSR1 to newly forked process $forked_victim, target container $pid"
 		kill -SIGUSR1 $forked_victim
 	done
 }
@@ -273,7 +273,7 @@ TMPL_CPATH=tmpl_cntr_${TEST_CASE}
 FORK_CPATH=fork_cntr_${TEST_CASE}
 UDS_PATH="/var/run/pstree-fork.sock"
 DEBUG_LOG=${TEST_SRC}/output/${TEST_CASE}.log
-RAISE_CAP_TESTCASES="shmemfd-priv shmemfd"
+RAISE_CAP_TESTCASES="shmemfd-priv shmemfd maps01 pipe03"
 
 if [ -z $skip ]; then
 	build

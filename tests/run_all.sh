@@ -13,10 +13,7 @@ build() {
 	fi
 }
 
-clean() {
-	rm -rf $OUTPATH
-	mkdir -p $OUTPATH
-
+kill_all_container() {
 	# delete all running containers
 	runnings=`runc list | grep -v BUNDLE | awk '{print $1}'`
 	for running in $runnings; do
@@ -24,6 +21,13 @@ clean() {
 		runc delete -f $running > /dev/null 2>&1 &
 	done
 	wait
+}
+
+clean() {
+	rm -rf $OUTPATH
+	mkdir -p $OUTPATH
+
+	kill_all_container
 
 	# umount all container's rootfs
 	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
@@ -66,15 +70,50 @@ setup_xfs_device() {
 	cd $XFS_TEST_SRC
 }
 
+grep_output() {
+	local case=$1
+	local case_log=$2
+	local expected_nums=$3
+
+	local result=$OUTPATH/$case.result
+	local retry=100
+	local i
+	local state=INVALID
+	local pass_nums
+
+	for i in $(seq $retry); do
+		sleep 0.1
+
+		grep TEST_UNSUPPORTED $case_log >/dev/null 2>&1
+		if [ $? -eq 0 ]; then
+			state=UNSUPPORTED
+			break
+		fi
+
+		grep -e TEST_FAIL -e TEST_ERROR $case_log >/dev/null 2>&1
+		if [ $? -eq 0 ]; then
+			state=FAIL
+			break
+		fi
+
+		pass_nums=$(grep TEST_PASS $case_log | wc -l)
+		# some test case output TEST_PASS more than once
+		if [ $pass_nums -ge $expected_nums ]; then
+			state=PASS
+			break
+		fi
+	done
+
+	if [ $expected_nums -eq 1 ]; then
+		printf "%-40s %s\n" $case $state | tee -a $result
+	else
+		printf "%-40s batch_mode %s\n" $case $state | tee -a $result
+	fi
+}
+
 test_one() {
 	local case=$1
-	local job=$2
-
 	local log=$OUTPATH/$case.log
-	local result=$OUTPATH/test$job.result
-	local retry=100
-	local state=INVALID
-	local i
 
 	if [ ! -z $use_xfs ]; then
 		./run.sh -x -s $case > $log 2>&1
@@ -82,29 +121,7 @@ test_one() {
 		./run.sh -s $case > $log 2>&1
 	fi
 
-	for i in `seq $retry`; do
-		sleep 0.1;
-
-		grep TEST_UNSUPPORTED $log > /dev/null 2>&1
-		if [ $? -eq 0 ]; then
-			state=UNSUPPORTED
-			break;
-		fi
-
-		grep -e TEST_FAIL -e TEST_ERROR $log > /dev/null 2>&1
-		if [ $? -eq 0 ]; then
-			state=FAIL
-			break;
-		fi
-
-		grep TEST_PASS $log > /dev/null 2>&1
-		if [ $? -eq 0 ]; then
-			state=PASS
-			break
-		fi
-	done
-
-	printf "%-40s %s\n" $case $state | tee -a $result
+	grep_output $case $log 1
 }
 
 run_one_job() {
@@ -119,13 +136,31 @@ run_one_job() {
 
 	echo "$job_id : size=$size, start=$start, end=$end, $cases"
 	for c in $cases; do
-		test_one $c $job_id
+		test_one $c
 	done
 }
 
+run_batch_mode() {
+	# add perf test
+	cp tools/perf static/
+	TEST_CASES+=$'\nperf'
+
+	for test in $TEST_CASES; do
+		local log=$OUTPATH/$test.log
+		./run.sh -s -b$BATCH_NUMS $test > $log 2>&1
+		grep_output $test $log $BATCH_NUMS
+		kill_all_container
+	done
+
+	rm static/perf
+	sort -k1 $OUTPATH/*.result > $GATHER_RESULT
+	rm -rf $OUTPATH/*.result
+}
+
 usage() {
-	echo "Usage: $0 [-x] [-j nr_jobs]";
+	echo "Usage: $0 [-x] [-b] [-j nr_jobs]";
 	echo "       -x: run test in xfs filesystem"
+	echo "       -b: run test in batch mode, ignore -j"
 	echo "       -j nr_jobs: run test in multiple process mode"
 	exit 1;
 }
@@ -146,15 +181,21 @@ CRIU_SRC=$PSTREE_HOME/criu
 TEST_CASES=`cd $TEST_SRC/static/; ls *.c | sed 's/\.c//g'; cd $TEST_SRC`
 OUTPATH="output"
 ORIG_TEST_SRC=$TEST_SRC
+CPU_NUMS=$(cat /proc/cpuinfo | grep processor | wc -l)
+BATCH_NUMS=$CPU_NUMS
+GATHER_RESULT="result"
 
 # first kill all containers and umount their rootfs
 clean
 
-while getopts "xj:" o; do
+while getopts "xbj:" o; do
 	case "${o}" in
 	x)
 		setup_xfs_device
 		use_xfs=true
+		;;
+	b)
+		batch_mode=true
 		;;
 	j)
 		jobs=$OPTARG
@@ -169,6 +210,11 @@ shift $((OPTIND-1))
 
 build
 
+if [ ! -z $batch_mode ]; then
+	run_batch_mode
+	exit
+fi
+
 if [ -z $jobs ]; then
 	jobs=1
 fi
@@ -179,8 +225,8 @@ for j in `seq $jobs`; do
 done
 
 wait
-sort -k1 $OUTPATH/test*.result > result
-rm -rf $OUTPATH/test*.result
+sort -k1 $OUTPATH/*.result > $GATHER_RESULT
+rm -rf $OUTPATH/*.result
 
 if [ ! -z $use_xfs ]; then
 	# move log from xfs_disk pstree-fork test dir to current dir

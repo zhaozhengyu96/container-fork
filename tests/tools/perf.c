@@ -507,6 +507,7 @@ int main(int argc, char **argv)
 {
 	pid_t pid;
 
+	test_init(argc, argv);
 	prepare_files();
 	prepare_threads(10);
 	/* The following fork many process */
@@ -536,6 +537,8 @@ int main(int argc, char **argv)
 	/* skip the pid_index taken by the above */
 	pid_index += 2;
 	prepare_fds();
-	idle_loop();
+	test_daemon();
+	test_waitsig();
+	pass();
 	return 0;
 }
