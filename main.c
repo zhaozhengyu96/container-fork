@@ -231,6 +231,9 @@ int init_memory(void)
 	if (!(udat.nr_epolls = xzalloc(sizeof(int) * nr_pids)))
 		return -1;
 
+	if (!(udat.pnd_si = xmalloc(sizeof(struct pnd_siginfo_t) * nr_pids)))
+		return -1;
+
 	udat.m = mmap(0, sizeof(mutex_t) * nr_pids, PROT_READ | PROT_WRITE,
 		      MAP_ANONYMOUS | MAP_SHARED, -1, 0);
 	if (udat.m == MAP_FAILED) {
@@ -295,6 +298,7 @@ static int dump_in_parallel(void)
 			{&op_wake, get_sync_arg(pool, FDTREE_READY)},
 			{&collect_mappings, (void *)(long)i},
 			{&dump_task_fs, (void *)(long)i},
+			{&dump_pending_signals, (void *)(long)i},
 		};
 
 		ret = submit_tasks(pool, i, ops, sizeof(ops));

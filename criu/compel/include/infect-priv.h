@@ -43,11 +43,6 @@ struct parasite_ctl {
 	unsigned long args_size;
 	int tsock; /* transport socket for transferring fds */
 
-	/* pending signal info */
-	int nr_private;
-	int nr_shared;
-	siginfo_t pnd_sigs[256];
-
 	/* local fd */
 	int local_mapfd;
 

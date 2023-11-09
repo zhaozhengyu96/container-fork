@@ -85,6 +85,67 @@ static void init_pid_pair_hash(void)
 		INIT_HLIST_HEAD(&pid_pair_hash[i]);
 }
 
+static int dump_signal_queue(int pid_idx, bool group)
+{
+#define SI_BATCH 32
+	struct ptrace_peeksiginfo_args arg;
+	int tid = get_pid_by_idx(pid_idx);
+	siginfo_t *queue = NULL;
+	int nr = 0;
+	int ret;
+
+	pr_debug("Dump %s signals of %d\n", group ? "shared" : "private", tid);
+
+	arg.nr = SI_BATCH;
+	arg.off = 0;
+	arg.flags = 0;
+	if (group)
+		arg.flags |= PTRACE_PEEKSIGINFO_SHARED;
+
+	while (1) {
+		siginfo_t si[SI_BATCH];
+
+		ret = ptrace(PTRACE_PEEKSIGINFO, tid, &arg, si);
+		if (ret == 0) {
+			break; /* Finished */
+		}
+
+		if (ret < 0) {
+			if (errno == EIO) {
+				pr_warn("ptrace doesn't support PTRACE_PEEKSIGINFO\n");
+			} else {
+				pr_err("ptrace cmd PTRACE_PEEKSIGINFO fail, err = %d\n", errno);
+			}
+			return -1;
+		}
+
+		if (xrealloc_safe(&queue, (nr + ret) * sizeof(siginfo_t)))
+			return -1;
+
+		memcpy((queue + nr), si, ret * sizeof(siginfo_t));
+		arg.off += ret;
+		nr += ret;
+	}
+
+	if (!group) {
+		udat.pnd_si[pid_idx].nr_priv = nr;
+		udat.pnd_si[pid_idx].priv_si = queue;
+	} else {
+		udat.pnd_si[pid_idx].nr_shared = nr;
+		udat.pnd_si[pid_idx].shared_si = queue;
+	}
+
+	return 0;
+}
+
+int dump_pending_signals(int pid_idx)
+{
+	if (dump_signal_queue(pid_idx, false))
+		return -1;
+
+	return dump_signal_queue(pid_idx, true);
+}
+
 /* Used to store parasite_ctl */
 struct parasite_ctl **ctl_arr;
 
@@ -167,8 +228,12 @@ static size_t fill_injected_fds(struct init_args *args, injectfd_t *ifd, int pid
 
 static size_t fill_pnd_sigs(struct init_args *args, siginfo_t *to, int pid_idx)
 {
-	compel_copy_sigpnd(ctl_arr[pid_idx], to, &args->nr_private,
-			   &args->nr_shared);
+	args->nr_private = udat.pnd_si[pid_idx].nr_priv;
+	memcpy(to, udat.pnd_si[pid_idx].priv_si, args->nr_private * sizeof(*to));
+	to += args->nr_private;
+	args->nr_shared = udat.pnd_si[pid_idx].nr_shared;
+	memcpy(to, udat.pnd_si[pid_idx].shared_si, args->nr_shared * sizeof(*to));
+
 	return sizeof(siginfo_t) * (args->nr_shared + args->nr_private);
 }
 

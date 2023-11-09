@@ -17,7 +17,15 @@ struct udata {
 	int *nr_epolls;
 	int external_tcp;
 	capability_t *tmpl_cap;
+	struct pnd_siginfo_t *pnd_si;
 	mutex_t *m;		/* mutex to sync fork_children threads */
+};
+
+struct pnd_siginfo_t {
+	int nr_priv;
+	int nr_shared;
+	siginfo_t *priv_si;	/* signals from the per-thread signal queue */
+	siginfo_t *shared_si;	/* signals from the process-wide signal queue */
 };
 
 typedef struct {
@@ -40,6 +48,7 @@ extern int fork_children(int dst_nspid, tsock_channel_t tsock_ch[]);
 extern int setup_alarm_handler(void);
 extern int raise_task_cap(int pid_idx);
 extern int stop_one_task(int tpid);
+extern int dump_pending_signals(int pid_idx);
 extern int infect_one_task(int pid_idx);
 extern int resume_task(int pid_idx);
 extern int isolate_tasks(int dst_ppid, tsock_channel_t tsock_ch[]);
