@@ -86,7 +86,8 @@ unsigned int child_subreaper = 0;
 /* pending signals */
 int nr_private = 0;
 int nr_shared = 0;
-siginfo_t *pnd_sigs = NULL;
+siginfo_t *priv_pnd_sigs = NULL;
+siginfo_t *shrd_pnd_sigs = NULL;
 /* injected fds */
 int *injected_fd = NULL;
 int injected_fd_nr = 0;
@@ -105,12 +106,13 @@ bool fault_injected(enum faults f)
 	return __fault_injected(f, fi_strategy);
 }
 
-static int inject_fds(struct init_args *args, injectfd_t *ifd)
+static int inject_fds(struct init_args *args)
 {
+	injectfd_t *ifd;
 	int fd;
 	int i;
 
-	injected_fd_nr = args->nr_fds;
+	injected_fd_nr = args->ifd_fptr.nr;
 	if (!injected_fd_nr)
 		return 0;
 
@@ -119,26 +121,27 @@ static int inject_fds(struct init_args *args, injectfd_t *ifd)
 		return -1;
 	}
 
-	for (i = 0; i < args->nr_fds; i++) {
-		fd = sys_open(ifd[i].path, ifd[i].flags, 0);
+	fptr_for_each_entry_idx(&args->ifd_fptr, fptr_base(args), ifd, i) {
+		fd = sys_open(ifd->path, ifd->flags, 0);
 		if (fd < 0) {
 			pr_err("open path %s with flags %d failed, ret=%d\n",
-			       ifd[i].path, ifd[i].flags, fd);
+			       ifd->path, ifd->flags, fd);
 			return -1;
 		}
 
-		ifd[i].rfd = fd;
+		ifd->rfd = fd;
 		injected_fd[i] = fd;
 	}
 
 	return 0;
 }
 
-static int inherit_dontfork_vmas(struct init_args *args, range_t ranges[])
+static int inherit_dontfork_vmas(struct init_args *args)
 {
+	range_t *range;
 	int i;
 
-	nr_dvmas = args->nr_dvmas;
+	nr_dvmas = args->dvma_fptr.nr;
 	if (!nr_dvmas)
 		return 0;
 
@@ -147,34 +150,46 @@ static int inherit_dontfork_vmas(struct init_args *args, range_t ranges[])
 		return -1;
 	}
 
-	for (i = 0; i < nr_dvmas; i++) {
-		if (sys_madvise(ranges[i].start, ranges[i].len, MADV_DOFORK)) {
-			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", ranges[i].start);
+	fptr_for_each_entry_idx(&args->dvma_fptr, fptr_base(args), range, i) {
+		if (sys_madvise(range->start, range->len, MADV_DOFORK)) {
+			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", range->start);
 			return -1;
 		}
+
+		dvmas[i] = *range;
 	}
 
-	memcpy(dvmas, ranges, sizeof(range_t) * nr_dvmas);
 	return 0;
 }
 
-static int get_pnd_sigs(struct init_args *args, siginfo_t *from)
+static int get_pnd_sigs(struct init_args *args)
 {
 	size_t size;
 
-	nr_private = args->nr_private;
-	nr_shared = args->nr_shared;
-	if (!(nr_shared + nr_private))
-		return 0;
+	nr_private = args->priv_si_fptr.nr;
+	if (nr_private > 0) {
+		size = nr_private * sizeof(siginfo_t);
+		priv_pnd_sigs = smalloc(&sma, size);
+		if (!priv_pnd_sigs) {
+			pr_err("Can't alloc memory for private pnd_sigs\n");
+			return -1;
+		}
 
-	size = (nr_private + nr_shared) * sizeof(siginfo_t);
-	pnd_sigs = smalloc(&sma, size);
-	if (!pnd_sigs) {
-		pr_err("Can't alloc memory for pnd_sigs\n");
-		return -1;
+		memcpy(priv_pnd_sigs, fptr_to_ptr(&args->priv_si_fptr, fptr_base(args)), size);
 	}
 
-	memcpy(pnd_sigs, from, size);
+	nr_shared = args->shrd_si_fptr.nr;
+	if (nr_shared > 0) {
+		size = nr_shared * sizeof(siginfo_t);
+		shrd_pnd_sigs = smalloc(&sma, size);
+		if (!shrd_pnd_sigs) {
+			pr_err("Can't alloc memory for private pnd_sigs\n");
+			return -1;
+		}
+
+		memcpy(shrd_pnd_sigs, fptr_to_ptr(&args->shrd_si_fptr, fptr_base(args)), size);
+	}
+
 	return 0;
 }
 
@@ -201,7 +216,6 @@ static int init_handle(struct init_args *args)
 	char path[PROC_PATH_MAX];
 	long error;
 	int ret;
-	void *ptr;
 
 	/* init fault injection */
 	fi_strategy = args->fi_strategy;
@@ -227,8 +241,7 @@ static int init_handle(struct init_args *args)
 	if (get_fspath(args))
 		return -1;
 
-	ptr = ADDR_ADD(args, sizeof(*args));
-	if (get_pnd_sigs(args, ptr))
+	if (get_pnd_sigs(args))
 		return -1;
 
 	/* Exclude main thread */
@@ -273,12 +286,10 @@ static int init_handle(struct init_args *args)
 		return -1;
 	}
 
-	ptr += (nr_private + nr_shared) * sizeof(siginfo_t);
-	if (inject_fds(args, ptr))
+	if (inject_fds(args))
 		return -1;
 
-	ptr += args->nr_fds * sizeof(injectfd_t);
-	if (inherit_dontfork_vmas(args, ptr))
+	if (inherit_dontfork_vmas(args))
 		return -1;
 
 	return 0;
@@ -290,7 +301,7 @@ static int restore_signals(void)
 	siginfo_t *info;
 
 	for (i = 0; i < nr_private; i++) {
-		info = pnd_sigs + i;
+		info = priv_pnd_sigs + i;
 		ret = sys_rt_sigqueueinfo(tpid, info->si_signo, info);
 		if (ret) {
 			pr_err("Unable to send siginfo %d %x with code %d\n",
@@ -300,7 +311,7 @@ static int restore_signals(void)
 	}
 
 	for (i = 0; i < nr_shared; i++) {
-		info = pnd_sigs + nr_private + i;
+		info = shrd_pnd_sigs + i;
 		ret = sys_rt_tgsigqueueinfo(tpid, tpid, info->si_signo, info);
 		if (ret) {
 			pr_err("Unable to send siginfo %d %x with code %d\n",

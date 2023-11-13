@@ -43,11 +43,16 @@ struct fat_ptr {
 	unsigned long offset;	/* offset to base */
 };
 
-#define fptr_base(arg)	((void *)args + sizeof(*args))
+#define fptr_base(arg)			((void *)args + sizeof(*args))
+#define fptr_to_ptr(fptr, base)		((void *)base + (fptr)->offset)
 
 #define fptr_for_each_entry(fptr, base, e)			\
 	e = (void *)base + (fptr)->offset;			\
-	for (int __i = 0; __i < (fptr)->nr; __i++, e++)		\
+	for (int __i = 0; __i < (fptr)->nr; __i++, e++)
+
+#define fptr_for_each_entry_idx(fptr, base, e, idx)		\
+	e = (void *)base + (fptr)->offset;			\
+	for (idx = 0; idx < (fptr)->nr; idx++, e++)
 
 /*
  * Though the parasite arg area is shared between spy and parasite, but
@@ -79,21 +84,6 @@ typedef struct {
 	uint64_t len;
 } range_t;
 
-/*
- * The memory layout of struct init_args is the following:
- * Low address start first.
- * +------------------------------------------------------+ <--- 0
- * |   init_args (sizeof(struct init_args))               |
- * +------------------------------------------------------+ <--- pnd_sigs_off
- * |   (nr_private + nr_shared) * sizeof(siginfo_t)       |
- * +------------------------------------------------------+ <--- injectfd_off
- * |   nr_fds * sizeof(inject_fd_t)                       |
- * +------------------------------------------------------+ <-- dontfork_vmas_off
- * |   nr_dvmas * sizeof(range_t)                         |
- * +------------------------------------------------------+
- * |   empty args area                                    |
- * +------------------------------------------------------+ <--- PARASITE_ARG_SIZE
- */
 struct init_args {
 	common_t common;
 	int fi_strategy;
@@ -101,10 +91,10 @@ struct init_args {
 	char cwd[PATH_MAX];
 	char root[PATH_MAX];
 
-	int nr_private;
-	int nr_shared;
-	int nr_fds;
-	int nr_dvmas;
+	struct fat_ptr priv_si_fptr;	/* private pending signals */
+	struct fat_ptr shrd_si_fptr;	/* shared pending signals */
+	struct fat_ptr ifd_fptr;	/* fds to inject */
+	struct fat_ptr dvma_fptr;	/* MADV_DONTFORK vma */
 };
 
 struct fork_args {

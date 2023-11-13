@@ -182,39 +182,67 @@ static struct parasite_ctl *do_infection(int tpid)
 	return ctl;
 }
 
-static size_t fill_dontfork_vmas(struct init_args *args, range_t *dvma, int pid_idx)
+static int fill_dontfork_vmas(struct init_args *args, struct sma *sma, int pid_idx)
 {
+	struct vm_area_list *vml;
 	struct vma_area *vma;
+	range_t *dvma;
 	int nr = 0;
 
-	args->nr_dvmas = vml_array[pid_idx].nr_dvmas;
-	list_for_each_entry(vma, &vml_array[pid_idx].dontfork, dontfork_list) {
+	vml = &vml_array[pid_idx];
+	if (!vml->nr_dvmas) {
+		args->dvma_fptr.nr = 0;
+		return 0;
+	}
+
+	dvma = alloc_fptr(sma, &args->dvma_fptr, sizeof(*dvma), vml->nr_dvmas);
+	if (!dvma) {
+		pr_err("No space for MADV_DONTFORK vma\n");
+		return -1;
+	}
+
+	list_for_each_entry(vma, &vml->dontfork, dontfork_list) {
 		dvma[nr].start = vma->e.start;
 		dvma[nr].len = vma->e.end - vma->e.start;
 		nr++;
 	}
 
-	return sizeof(range_t) * args->nr_dvmas;
+	return 0;
 }
 
-static void get_injected_fds(injectfd_t *ifd, int pid_idx)
+static void get_injected_fds(struct init_args *args, int pid_idx)
 {
 	struct vma_area *vma;
+	injectfd_t *ifd;
 	int nr = 0;
 
+	ifd = fptr_to_ptr(&args->ifd_fptr, fptr_base(args));
 	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
 		if (vma->e.status & VMA_AREA_MEMFD)
 			vma->e.fd = ifd[nr++].rfd;
 	}
 }
 
-static size_t fill_injected_fds(struct init_args *args, injectfd_t *ifd, int pid_idx)
+static int fill_injected_fds(struct init_args *args, struct sma *sma, int pid_idx)
 {
+	struct vm_area_list *vml;
 	struct vma_area *vma;
+	injectfd_t *ifd;
 	int nr = 0;
 
-	args->nr_fds = vml_array[pid_idx].nr_memfd;
-	list_for_each_entry(vma, &vml_array[pid_idx].h, list) {
+	vml = &vml_array[pid_idx];
+	if (!vml->nr_memfd) {
+		args->ifd_fptr.nr = 0;
+		return 0;
+	}
+
+	ifd = alloc_fptr(sma, &args->ifd_fptr, sizeof(*ifd), vml->nr_memfd);
+	if (!ifd) {
+		pr_err("No space for injectfd\n");
+		return -1;
+	}
+
+	list_for_each_entry(vma, &vml->h, list) {
 		if (vma->e.status & VMA_AREA_MEMFD) {
 			sprintf(ifd[nr].path, "/proc/self/map_files/%lx-%lx",
 				vma->e.start, vma->e.end);
@@ -223,18 +251,41 @@ static size_t fill_injected_fds(struct init_args *args, injectfd_t *ifd, int pid
 		}
 	}
 
-	return args->nr_fds * sizeof(injectfd_t);
+	return 0;
 }
 
-static size_t fill_pnd_sigs(struct init_args *args, siginfo_t *to, int pid_idx)
+static int fill_pnd_sigs(struct init_args *args, struct sma *sma, int pid_idx)
 {
-	args->nr_private = udat.pnd_si[pid_idx].nr_priv;
-	memcpy(to, udat.pnd_si[pid_idx].priv_si, args->nr_private * sizeof(*to));
-	to += args->nr_private;
-	args->nr_shared = udat.pnd_si[pid_idx].nr_shared;
-	memcpy(to, udat.pnd_si[pid_idx].shared_si, args->nr_shared * sizeof(*to));
+	struct pnd_siginfo_t *pnd_si = &udat.pnd_si[pid_idx];
+	siginfo_t *si;
 
-	return sizeof(siginfo_t) * (args->nr_shared + args->nr_private);
+	if (pnd_si->nr_priv) {
+		si = alloc_fptr(sma, &args->priv_si_fptr, sizeof(*si),
+				pnd_si->nr_priv);
+		if (!si) {
+			pr_err("No space for private pending signals\n");
+			return -1;
+		}
+
+		memcpy(si, pnd_si->priv_si, sizeof(*si) * pnd_si->nr_priv);
+	} else {
+		args->priv_si_fptr.nr = 0;
+	}
+
+	if (pnd_si->nr_shared) {
+		si = alloc_fptr(sma, &args->shrd_si_fptr, sizeof(*si),
+				pnd_si->nr_shared);
+		if (!si) {
+			pr_err("No space for shared pending signals\n");
+			return -1;
+		}
+
+		memcpy(si, pnd_si->shared_si, sizeof(*si) * pnd_si->nr_shared);
+	} else {
+		args->shrd_si_fptr.nr = 0;;
+	}
+
+	return 0;
 }
 
 int init_template_process(int pid_idx)
@@ -242,8 +293,7 @@ int init_template_process(int pid_idx)
 	int ret, tsock;
 	int fds[2];
 	struct init_args *args;
-	injectfd_t *ifd;
-	void *ptr, *end;
+	struct sma sma;
 
 	/* host root fd */
 	fds[0] = get_root_fd(getpid());
@@ -263,19 +313,22 @@ int init_template_process(int pid_idx)
 	}
 
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
+	smalloc_init(&sma, fptr_base(arg), PARASITE_ARG_SIZE - sizeof(*args),
+		     SMALOOC_NOFREE);
 	/* setup fault injection strategy */
 	args->fi_strategy = fi_strategy;
 	args->nr_thread = get_thread_nr(get_pid_by_idx(pid_idx));
 	strncpy(args->cwd, fs_array[pid_idx].cwd + 1, PATH_MAX - 1);
 	strncpy(args->root, fs_array[pid_idx].root + 1, PATH_MAX - 1);
 
-	ptr = ADDR_ADD(args, sizeof(*args));
-	end = ADDR_ADD(args, PARASITE_ARG_SIZE);
-	ptr += fill_pnd_sigs(args, ptr, pid_idx);
-	ifd = ptr;
-	ptr += fill_injected_fds(args, ifd, pid_idx);
-	ptr += fill_dontfork_vmas(args, ptr, pid_idx);
-	BUG_ON(ptr > end);
+	if (fill_pnd_sigs(args, &sma, pid_idx))
+		return -1;
+
+	if (fill_injected_fds(args, &sma, pid_idx))
+		return -1;
+
+	if (fill_dontfork_vmas(args, &sma, pid_idx))
+		return -1;
 
 	ret = compel_rpc_call(PARASITE_CMD_INIT, ctl_arr[pid_idx]);
 	if (ret) {
@@ -296,7 +349,7 @@ int init_template_process(int pid_idx)
 		return ret;
 	}
 
-	get_injected_fds(ifd, pid_idx);
+	get_injected_fds(args, pid_idx);
 	close(fds[0]);
 	close(fds[1]);
 
@@ -851,8 +904,9 @@ int epoll_restore_tfd(int pid_idx)
 	args = compel_parasite_args(ctl_arr[pid_idx], *args);
 	smalloc_init(&sma, fptr_base(arg), PARASITE_ARG_SIZE - sizeof(*args),
 		     SMALOOC_NOFREE);
-	if (!(epolls = alloc_fptr(&sma, &args->epoll_fptr, sizeof(epoll_info_t),
-				  udat.nr_epolls[pid_idx]))) {
+	epolls = alloc_fptr(&sma, &args->epoll_fptr, sizeof(epoll_info_t),
+			    udat.nr_epolls[pid_idx]);
+	if (!epolls) {
 		pr_err("No space for epoll_fptr\n");
 		return -1;
 	}
@@ -862,8 +916,9 @@ int epoll_restore_tfd(int pid_idx)
 
 		info = container_of(d, struct eventpoll_info, d);
 		epolls[i].epoll_fd = d->fd;
-		if (!(tfds = alloc_fptr(&sma, &epolls[i].tfd_fptr, sizeof(tfd_entry_t),
-					info->nr_tfd))) {
+		tfds = alloc_fptr(&sma, &epolls[i].tfd_fptr, sizeof(tfd_entry_t),
+					info->nr_tfd);
+		if (!tfds) {
 			pr_err("No space for tfd_fptr\n");
 			return -1;
 		}
