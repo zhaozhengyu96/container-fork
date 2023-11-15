@@ -23,16 +23,19 @@ kill_all_container() {
 	wait
 }
 
+umount_all_container() {
+	# umount all container's rootfs
+	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
+		umount $m
+	done
+}
+
 clean() {
 	rm -rf $OUTPATH
 	mkdir -p $OUTPATH
 
 	kill_all_container
-
-	# umount all container's rootfs
-	for m in `mount | grep pstree-fork | awk '{print $3}'`; do
-		umount $m
-	done
+	umount_all_container
 
 	# kill all pstree-fork server
 	killall -9 pstree-fork
@@ -150,6 +153,7 @@ run_batch_mode() {
 		./run.sh -s -b$BATCH_NUMS $test > $log 2>&1
 		grep_output $test $log $BATCH_NUMS
 		kill_all_container
+		umount_all_container
 	done
 
 	rm static/perf
