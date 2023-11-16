@@ -12,6 +12,7 @@
 ENTRY(__syscall_common)
 	movq	%rcx, %r10
 	syscall
+	movq    %rax, std_errno(%rip)
 	ret
 END(__syscall_common)
 
