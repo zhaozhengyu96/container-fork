@@ -16,6 +16,7 @@
 #include <compel/cmd.h>
 
 #define pr_err(fmt, ...)   print_on_level(1, "ERR (%s:%d): " fmt, __FILE__, __LINE__, ##__VA_ARGS__)
+#define pr_perror(fmt, ...)   pr_err(fmt " : %s\n", ##__VA_ARGS__, std_strerror())
 #define pr_info(fmt, ...)  print_on_level(3, fmt, ##__VA_ARGS__)
 #define pr_debug(fmt, ...) print_on_level(4, fmt, ##__VA_ARGS__)
 
@@ -124,8 +125,8 @@ static int inject_fds(struct init_args *args)
 	fptr_for_each_entry_idx(&args->ifd_fptr, fptr_base(args), ifd, i) {
 		fd = sys_open(ifd->path, ifd->flags, 0);
 		if (fd < 0) {
-			pr_err("open path %s with flags %d failed, ret=%d\n",
-			       ifd->path, ifd->flags, fd);
+			pr_perror("open path %s with flags %d failed",
+				  ifd->path, ifd->flags);
 			return -1;
 		}
 
@@ -152,7 +153,7 @@ static int inherit_dontfork_vmas(struct init_args *args)
 
 	fptr_for_each_entry_idx(&args->dvma_fptr, fptr_base(args), range, i) {
 		if (sys_madvise(range->start, range->len, MADV_DOFORK)) {
-			pr_err("Undo MADV_DOFORK for 0x%lx failed\n", range->start);
+			pr_perror("Undo MADV_DOFORK for 0x%lx failed", range->start);
 			return -1;
 		}
 
@@ -223,7 +224,7 @@ static int init_handle(struct init_args *args)
 	error = sys_mmap(NULL, MAX_MALLOC_SIZE, PROT_READ | PROT_WRITE,
 			 MAP_ANON | MAP_PRIVATE, 0, 0);
 	if (error < 0) {
-		pr_err("Can't init memory allocator\n");
+		pr_perror("Can't init memory allocator");
 		return -1;
 	}
 
@@ -255,34 +256,34 @@ static int init_handle(struct init_args *args)
 	std_sprintf(path, "./proc/%d/ns/pid", tpid);
 	tpid_ns = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (tpid_ns < 0) {
-		pr_err("open tmpl pidns %s fail, ret = %d\n", path, tpid_ns);
+		pr_perror("open tmpl pidns %s fail", path);
 		return tpid_ns;
 	}
 
 	sid = sys_getsid(0);
 	if (sid < 0) {
-		pr_err("Fail to get session id\n");
+		pr_perror("Fail to get session id");
 		return -1;
 	}
 
 	pgid = sys_getpgid(0);
 	if (pgid < 0) {
-		pr_err("Fail to get pgid\n");
+		pr_perror("Fail to get pgid");
 		return -1;
 	}
 
 	if (sys_get_robust_list(tpid, &futex_head, &futex_len)) {
-		pr_err("Fail to get robust_list\n");
+		pr_perror("Fail to get robust_list");
 		return -1;
 	}
 
 	if (sys_prctl(PR_GET_PDEATHSIG, (unsigned long)&pdeath_signal, 0, 0, 0)) {
-		pr_err("Fail to get parent death signal\n");
+		pr_perror("Fail to get parent death signal");
 		return -1;
 	}
 
 	if (sys_prctl(PR_GET_CHILD_SUBREAPER, (unsigned long)&child_subreaper, 0, 0, 0)) {
-		pr_err("Fail to get child subreaper\n");
+		pr_perror("Fail to get child subreaper");
 		return -1;
 	}
 
@@ -304,8 +305,8 @@ static int restore_signals(void)
 		info = priv_pnd_sigs + i;
 		ret = sys_rt_sigqueueinfo(tpid, info->si_signo, info);
 		if (ret) {
-			pr_err("Unable to send siginfo %d %x with code %d\n",
-				info->si_signo, info->si_code, ret);
+			pr_perror("Unable to send siginfo %d %x",
+				  info->si_signo, info->si_code);
 			return -1;
 		}
 	}
@@ -314,8 +315,8 @@ static int restore_signals(void)
 		info = shrd_pnd_sigs + i;
 		ret = sys_rt_tgsigqueueinfo(tpid, tpid, info->si_signo, info);
 		if (ret) {
-			pr_err("Unable to send siginfo %d %x with code %d\n",
-				info->si_signo, info->si_code, ret);
+			pr_perror("Unable to send siginfo %d %x",
+				  info->si_signo, info->si_code);
 			return -1;
 		}
 	}
@@ -328,17 +329,17 @@ static int inherit_misc_state(void)
 	int ret;
 
 	if (sys_set_robust_list(futex_head, futex_len)) {
-		pr_err("Fail to set robust_list\n");
+		pr_perror("Fail to set robust_list");
 		return -1;
 	}
 
 	if (sys_prctl(PR_SET_PDEATHSIG, pdeath_signal, 0, 0 , 0)) {
-		pr_err("Fail to set pdeath_signal\n");
+		pr_perror("Fail to set pdeath_signal");
 		return -1;
 	}
 
 	if (sys_prctl(PR_SET_CHILD_SUBREAPER, child_subreaper, 0, 0, 0)) {
-		pr_err("Fail to set child subreaper\n");
+		pr_perror("Fail to set child subreaper");
 		return -1;
 	}
 
@@ -348,7 +349,7 @@ static int inherit_misc_state(void)
 	}
 
 	if ((ret = sys_prctl(PR_SET_SID, sid, 0, 0, 0)) < 0) {
-		pr_err("Fail to restore session id, ret = %d\n", ret);
+		pr_perror("Fail to restore session id");
 		return -1;
 	}
 
@@ -392,14 +393,14 @@ static int replace_one_fd(int src_fd, int dst_fd)
 	 */
 	fd_flags = sys_fcntl(dst_fd, F_GETFD, 0);
 	if (fd_flags < 0) {
-		pr_err("get fd %d flags failed\n", dst_fd);
+		pr_perror("get fd %d flags failed", dst_fd);
 		return fd_flags;
 	}
 
 	sys_close(dst_fd);
 	sys_dup2(src_fd, dst_fd);
 	if ((ret = sys_fcntl(dst_fd, F_SETFD, fd_flags))) {
-		pr_err("set fd %d flags failed\n", dst_fd);
+		pr_perror("set fd %d flags failed", dst_fd);
 		return ret;
 	}
 
@@ -423,7 +424,7 @@ static int replace_fd_handle(struct replace_args *args)
 	tsock = parasite_get_rpc_sock();
 	ret = recv_fds(tsock, new_fd, args->nr_fds, NULL, 0);
 	if (ret < 0) {
-		pr_err("recv fds from spy failed");
+		pr_err("recv fds from spy failed\n");
 		return ret;
 	}
 
@@ -458,7 +459,8 @@ static int fix_epoll_handle(struct epoll_args *args)
 			event.data.u64 = e->data;
 			ret = sys_epoll_ctl(ei->epoll_fd, EPOLL_CTL_ADD, e->tfd, &event);
 			if (ret < 0) {
-				pr_err("add fd %d to epollfd %d failed\n", e->tfd, ei->epoll_fd);
+				pr_perror("add fd %d to epollfd %d failed",
+					  e->tfd, ei->epoll_fd);
 				return ret;
 			}
 		}
@@ -476,7 +478,7 @@ static int fix_posix_lock(file_lock_t *flt)
 	flk = flt->lock;
 
 	if (sys_fcntl(flt->fd, F_SETLKW, (unsigned long)&flk)) {
-		pr_err("set posix file lock failed\n");
+		pr_perror("set posix file lock failed");
 		return -1;
 	}
 	return 0;
@@ -485,7 +487,7 @@ static int fix_posix_lock(file_lock_t *flt)
 static int fix_flock(file_lock_t *flt)
 {
 	if (sys_flock(flt->fd, flt->flock_cmd)) {
-		pr_err("set flock failed\n");
+		pr_perror("set flock failed");
 		return -1;
 	}
 	return 0;
@@ -517,7 +519,7 @@ static int break_lease(file_lock_t *flt)
 		pr_err("Conflicting lease wasn't found\n");
 		return -1;
 	} else if (ret != -EWOULDBLOCK) {
-		pr_err("Can't break lease path %s ret %d", flt->lease.path, ret);
+		pr_perror("Can't break lease path %s", flt->lease.path);
 		return -1;
 	}
 
@@ -543,7 +545,7 @@ static int fix_lease(file_lock_t *flt)
 
 	ret = sys_fcntl(flt->fd, F_SETLEASE, type);
 	if (ret < 0) {
-		pr_err("Can't set lease\n");
+		pr_perror("Can't set lease");
 		sys_setfsuid(old_fsuid);
 		return ret;
 	}
@@ -552,7 +554,7 @@ static int fix_lease(file_lock_t *flt)
 
 	if (flt->lease.type & LEASE_BREAKING) {
 		if (sys_getresuid((int *)&task_uids[0], (int *)&task_uids[1], (int *)&task_uids[2])) {
-			pr_err("Can't get current UIDs");
+			pr_perror("Can't get current UIDs");
 			return -1;
 		}
 
@@ -589,7 +591,7 @@ static int fix_ofd_lock(file_lock_t *flt)
 	flk = flt->lock;
 	ret = sys_fcntl(flt->fd, F_OFD_SETLK, (unsigned long)&flk);
 	if (ret) {
-		pr_err("set ofd file lock failed ret value %d\n", ret);
+		pr_perror("set ofd file lock failed");
 		return -1;
 	}
 
@@ -642,7 +644,7 @@ static int pidfd_handle(struct pidfd_args *args)
 		if (!pitm->shared_fd) {
 			pidfd = sys_pidfd_open(pitm->pid, 0);
 			if (pidfd < 0) {
-				pr_err("sys_pidfd_open failed\n");
+				pr_perror("sys_pidfd_open failed");
 				return -1;
 			}
 			replace_one_fd(pidfd, pitm->fd);
@@ -665,7 +667,7 @@ static int restore_fds_fown(struct fown *fown)
 
 	if (fown->signum) {
 		if (sys_fcntl(fown->fd, F_SETSIG, fown->signum)) {
-			pr_err("Can't set signum\n");
+			pr_perror("Can't set signum");
 			return -1;
 		}
 	}
@@ -675,21 +677,21 @@ static int restore_fds_fown(struct fown *fown)
 		return 0;
 
 	if (sys_getresuid(&uids[0], &uids[1], &uids[2])) {
-		pr_err("Can't get current UIDs\n");
+		pr_perror("Can't get current UIDs");
 		return -1;
 	}
 	if (sys_setresuid(fown->uid, fown->euid, uids[2])) {
-		pr_err("Can't set UIDs\n");
+		pr_perror("Can't set UIDs");
 		return -1;
 	}
 	owner.type = fown->pid_type;
 	owner.pid = fown->pid;
 	if (sys_fcntl(fown->fd, F_SETOWN_EX, (long)&owner)) {
-		pr_err("Can't setup %d file owner pid\n", fown->fd);
+		pr_perror("Can't setup %d file owner pid", fown->fd);
 		return -1;
 	}
 	if (sys_setresuid(uids[0], uids[1], uids[2])) {
-		pr_err("Can't revert UIDs back\n");
+		pr_perror("Can't revert UIDs back");
 		return -1;
 	}
 
@@ -720,8 +722,7 @@ static int restore_madvise(unsigned long addr, unsigned long len, uint64_t advs)
 
 		ret = sys_madvise(addr, len, m);
 		if (ret) {
-			pr_err("madvise 0x%lx with 0x%lx failed, ret=%d\n",
-			       addr, m, ret);
+			pr_perror("madvise 0x%lx with 0x%lx failed", addr, m);
 			return -1;
 		}
 		advs &= ~(1ul << m);
@@ -755,7 +756,7 @@ static int __replace_mapping(vma_entry_t *vma_entry, int root)
 	if (vma_entry->fd == -1) {
 		fd = sys_openat(root, vma_entry->rpath, vma_entry->fdflags, 0);
 		if (fd < 0) {
-			pr_err("Open %s for mmap failed\n", vma_entry->rpath);
+			pr_perror("Open %s for mmap failed", vma_entry->rpath);
 			return -1;
 		}
 	} else {
@@ -765,8 +766,8 @@ static int __replace_mapping(vma_entry_t *vma_entry, int root)
 	addr = sys_mmap((void *)addr, len, vma_entry->prot, flags, fd,
 			vma_entry->pgoff);
 	if (addr != vma_entry->start) {
-		pr_err("Can't restore 0x%lx mapping with %lx\n",
-		       vma_entry->start, addr);
+		pr_perror("Can't restore 0x%lx mapping with %lx",
+			  vma_entry->start, addr);
 		return -1;
 	}
 
@@ -797,7 +798,7 @@ static int replace_vma_handle(struct vma_args *args)
 	std_sprintf(path, "./proc/%d/root", args->dst_nspid);
 	dst_mntns_root = sys_openat(host_root_fd, path, O_DIRECTORY | O_PATH, 0);
 	if (dst_mntns_root < 0) {
-		pr_err("Open dst_mntns_root failed, ret=%d\n", dst_mntns_root);
+		pr_perror("Open dst_mntns_root failed");
 		return -1;
 	}
 
@@ -825,7 +826,7 @@ static int post_fork_callback(void)
 	err = sys_prctl(PR_GET_POST_FORK_CB, (unsigned long)&cb,
 			(unsigned long)&arg, 0, 0);
 	if (err) {
-		pr_err("get post fork call back failed\n");
+		pr_perror("get post fork call back failed");
 		return err;
 	}
 
@@ -847,7 +848,7 @@ static int join_namespaces(int pid)
 		std_sprintf(path, "./proc/%d/ns/%s", pid, namespaces[i].ns_file);
 		fds[i] = sys_openat(host_root_fd, path, O_RDONLY, 0);
 		if (fds[i] < 0) {
-			pr_err("open %s fail\n", path);
+			pr_perror("open %s fail", path);
 			return -1;
 		}
 	}
@@ -900,14 +901,14 @@ static int get_threads(int pid)
 	std_sprintf(path, "./proc/%d/task", pid);
 	fd = sys_openat(tmpl_mntns_root, path, O_RDONLY, 0);
 	if (fd < 0) {
-		pr_err("open %s fail, err = %d\n", path, fd);
+		pr_perror("open %s fail", path);
 		return fd;
 	}
 
 	for (;;) {
 		nread = sys_getdents(fd, (struct linux_dirent *)buf, BUF_SIZE);
 		if (nread == -1) {
-			pr_err("getdents of %s fail\n", path);
+			pr_perror("getdents of %s fail", path);
 			sys_close(fd);
 			return -1;
 		}
@@ -938,12 +939,12 @@ static int get_threads(int pid)
 static inline int update_fs(void)
 {
 	if (sys_chdir(tmpl_cwd) < 0) {
-		pr_err("Fail to set cwd to %s\n", tmpl_cwd);
+		pr_perror("Fail to set cwd to %s", tmpl_cwd);
 		return -1;
 	}
 
 	if (sys_chroot(tmpl_root) < 0) {
-		pr_err("Fail to chroot to %s\n", tmpl_root);
+		pr_perror("Fail to chroot to %s", tmpl_root);
 		return -1;
 	}
 
@@ -961,7 +962,7 @@ static int clone_threads(void)
 	for (i = 0; i < nr_thread; i++) {
 		err = sys_prctl(PR_PERSONALIZED_CLONE, threads[i], (unsigned long)(&tid), tpid_ns, 0);
 		if (err) {
-			pr_err("personalized clone failed: tid = %d, err = %ld\n", threads[i], err);
+			pr_perror("personalized clone failed: tid = %d", threads[i]);
 			return err;
 		}
 	}
@@ -981,6 +982,10 @@ static int fork_handle(struct fork_args *args)
 	 * TODO: To avoid cgroup_mutex/css_lock race, we can use sys_clone3 to
 	 * join target cgroup directly. However, if cpu quota of target cgroup
 	 * is too small, will slow down self.
+	 *
+	 * The pr_perror is a simple implementation for single thread mode. So
+	 * we should only use pr_perror in the child process which has more
+	 * syscall.
 	 */
 	pid = sys_clone(SIGCHLD, 0, NULL, NULL, 0);
 	if (!pid) {
@@ -1001,7 +1006,7 @@ static int fork_handle(struct fork_args *args)
 		std_sprintf(path, "./proc/%d/ns/pid", args->dst_nspid);
 		dst_pidns = sys_openat(host_root_fd, path, O_RDONLY, 0);
 		if (dst_pidns < 0) {
-			pr_err("open dst pidns %s fail, ret = %d\n", path, dst_pidns);
+			pr_perror("open dst pidns %s fail", path);
 			goto error;
 		}
 
@@ -1012,7 +1017,7 @@ static int fork_handle(struct fork_args *args)
 		 * namespace of current task.
 		 */
 		if (sys_prctl(PR_REPARENT, 1, dst_pidns, tpid, 0)) {
-			pr_err("reparent to the init process of target container failed\n");
+			pr_perror("reparent to the init process of target container failed");
 			goto error;
 		}
 
@@ -1023,7 +1028,7 @@ static int fork_handle(struct fork_args *args)
 		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->memfd);
 		memfd = sys_openat(host_root_fd, path, O_RDWR, 0);
 		if (memfd < 0) {
-			pr_err("open memfd %s fail, ret = %d\n", path, memfd);
+			pr_perror("open memfd %s fail", path);
 			sys_exit(-1);
 		}
 
@@ -1034,12 +1039,12 @@ static int fork_handle(struct fork_args *args)
 		/* create new tsock */
 		new_tsock = sys_socket(PF_UNIX, SOCK_SEQPACKET, 0);
 		if (new_tsock < 0) {
-			pr_err("create new tsock fail\n");
+			pr_perror("create new tsock fail");
 			goto error;
 		}
 
 		if (sys_connect(new_tsock, (struct sockaddr *)&args->saddr, args->sk_len)) {
-			pr_err("connect new tsock fail\n");
+			pr_perror("connect new tsock fail");
 			goto error;
 		}
 
@@ -1053,19 +1058,19 @@ static int fork_handle(struct fork_args *args)
 		std_sprintf(path, "./proc/%d/fd/%d", args->spy_pid, args->local_mapfd);
 		fd = sys_openat(host_root_fd, path, O_RDWR, 0);
 		if (fd < 0) {
-			pr_err("open mapfd %s  fail, ret = %d\n", path, fd);
+			pr_perror("open mapfd %s fail", path);
 			sys_exit(-1);
 		}
 
 		if (sys_mmap(args->map_addr, args->text_size, PROT_READ | PROT_EXEC,
 				MAP_FILE | MAP_PRIVATE | MAP_FIXED, fd, 0) < 0) {
-			pr_err("fail to remap parasite text area\n");
+			pr_perror("fail to remap parasite text area");
 			sys_exit(-1);
 		}
 
 		if (sys_mmap(args->map_addr + args->text_size, args->data_size, PROT_READ | PROT_WRITE,
 				MAP_FILE | MAP_PRIVATE | MAP_FIXED, fd, args->text_size) < 0) {
-			pr_err("fail to remap parasite data area\n");
+			pr_perror("fail to remap parasite data area");
 			sys_exit(-1);
 		}
 
@@ -1074,7 +1079,7 @@ static int fork_handle(struct fork_args *args)
 		/* Use MAP_FIXED to replace previous mappings */
 		if (sys_mmap(args, size, PROT_WRITE | PROT_READ,
 			     MAP_SHARED | MAP_FIXED, memfd, 0) < 0) {
-			pr_err("fail to remap parasite args area\n");
+			pr_perror("fail to remap parasite args area");
 			sys_exit(-1);
 		}
 
@@ -1094,7 +1099,7 @@ error:
 		pr_debug("get child pid = %d\n", args->child_pid);
 		return args->child_error;
 	} else {
-		pr_err("fail to fork child template process\n");
+		pr_perror("fail to fork child template process");
 		return -1;
 	}
 
@@ -1107,7 +1112,7 @@ static int attach_handle(struct attach_args *args)
 	 * TODO: add support for cgroup v2
 	 */
 	if (sys_prctl(PR_ATTACH_CGROUP, 1, 0, 0, 0)) {
-		pr_err("attach cgroups failed\n");
+		pr_perror("attach cgroups failed");
 		return -1;
 	}
 
@@ -1130,7 +1135,7 @@ static int reparent_handle(struct reparent_args *args)
 
 	ret = sys_prctl(PR_REPARENT, args->dst_ppid, -1, -1, 0);
 	if (ret) {
-		pr_err("reparent to pid %d failed\n", args->dst_ppid);
+		pr_perror("reparent to pid %d failed", args->dst_ppid);
 		return ret;
 	}
 
@@ -1140,7 +1145,7 @@ static int reparent_handle(struct reparent_args *args)
 	 */
 	if (sid != pgid) {
 		if ((ret = sys_prctl(PR_SET_PGID, pgid, 0, 0, 0)) < 0) {
-			pr_err("restore pgid failed, ret =%d\n", ret);
+			pr_perror("restore pgid failed");
 			return ret;
 		}
 	}
@@ -1170,8 +1175,8 @@ static int restore_thread_cap(int tid, capability_t *c)
 		ret = sys_capset(&cap_header, cap_data);
 	}
 	if (ret)
-		pr_err("%s restore capability pid:%d failed, ret = %d\n",
-		       tid ? "prctl" : "capset", tid, ret);
+		pr_perror("%s restore capability pid:%d failed",
+			  tid ? "prctl" : "capset", tid);
 
 	return ret;
 }
@@ -1208,7 +1213,7 @@ static int done_handle(struct done_args *args)
 	for (i = 0; i < nr_thread; i++) {
 		ret = sys_ptrace(PTRACE_DETACH, threads[i], NULL, NULL);
 		if (ret < 0) {
-			pr_err("Unable to detach from %d, ret = %d\n", threads[i], ret);
+			pr_perror("Unable to detach from %d", threads[i]);
 			return ret;
 		}
 	}
