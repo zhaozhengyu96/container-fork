@@ -42,7 +42,7 @@ static int timerfd_arm(struct restore_timerfd *t)
 	if (t->settime_flags & TFD_TIMER_ABSTIME) {
 		struct timespec ts;
 		if (clock_gettime(t->clockid, &ts)) {
-			pr_err("Can't get current time\n");
+			pr_perror("Can't get current time");
 			return -1;
 		}
 
@@ -58,7 +58,7 @@ static int timerfd_arm(struct restore_timerfd *t)
 	if (t->ticks)
 		ret |= ioctl(t->fd, TFD_IOC_SET_TICKS, (unsigned long)&t->ticks);
 	if (ret) {
-		pr_err("Can't restore ticks/time for timerfd.");
+		pr_perror("Can't restore ticks/time for timerfd.");
 		return -1;
 	}
 

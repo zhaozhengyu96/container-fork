@@ -732,7 +732,7 @@ int inet_bind(int sk, struct inet_sk_info *ii)
 	if (isk->ifname) {
 		ifindex = if_nametoindex(isk->ifname);
 		if (!ifindex) {
-			pr_err("couldn't find ifindex for %s\n", isk->ifname);
+			pr_perror("couldn't find ifindex for %s", isk->ifname);
 			return -1;
 		}
 	}

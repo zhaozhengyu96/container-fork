@@ -114,7 +114,7 @@ static int dump_signal_queue(int pid_idx, bool group)
 			if (errno == EIO) {
 				pr_warn("ptrace doesn't support PTRACE_PEEKSIGINFO\n");
 			} else {
-				pr_err("ptrace cmd PTRACE_PEEKSIGINFO fail, err = %d\n", errno);
+				pr_perror("ptrace cmd PTRACE_PEEKSIGINFO fail");
 			}
 			return -1;
 		}
@@ -376,7 +376,7 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx, tsock_channel_t *tc
 	/* create new socket in netns of target container */
 	sk = socket(PF_UNIX, SOCK_SEQPACKET, 0);
 	if (sk < 0) {
-		pr_err("Fail to create socket in child netns\n");
+		pr_perror("Fail to create socket in child netns");
 		return -1;
 	}
 
@@ -393,24 +393,24 @@ static int prepare_tsock_channel(int dst_nspid, int pid_idx, tsock_channel_t *tc
 	*saddr->sun_path = '\0';
 
 	if (bind(sk, (struct sockaddr *)saddr, sk_len) < 0) {
-		pr_err("Can't bind child transport socket\n");
+		pr_perror("Can't bind child transport socket");
 		return -1;
 	}
 
 	if (listen(sk, 1)) {
-		pr_err("Can't listen on child transport socket\n");
+		pr_perror("Can't listen on child transport socket");
 		return -1;
 	}
 
 	/* prepare for memfd to isolate parasite args area */
 	memfd = memfd_create("args-area", MFD_ALLOW_SEALING);
 	if (memfd < 0) {
-		pr_err("Fail to create memfd to isolate parasite args area\n");
+		pr_perror("Fail to create memfd to isolate parasite args area");
 		return -1;
 	}
 
 	if (ftruncate(memfd, compel_get_args_size(ctl)) < 0) {
-		pr_err("Fail to resize memfd, ret = %d\n", errno);
+		pr_perror("Fail to resize memfd");
 		return -1;
 	}
 
@@ -447,7 +447,7 @@ int isolate_tsock_channel(struct thread_arg *ta)
 	munmap(args, size);
 	args = mmap(args, size, PROT_WRITE | PROT_READ, MAP_SHARED, memfd, 0);
 	if (args == MAP_FAILED) {
-		pr_err("Remapping new parasite args area fail\n");
+		pr_perror("Remapping new parasite args area fail");
 		return -1;
 	}
 
@@ -510,7 +510,7 @@ static void *fork_child(void *arg)
 	/* build new tsock */
 	new_tsock = accept(tc->sk, NULL, 0);
 	if (new_tsock < 0) {
-		pr_err("Can't accept connection to child transport socket");
+		pr_perror("Can't accept connection to child transport socket");
 		exit(-ERR_FORK_CHILD);
 	}
 
@@ -597,11 +597,10 @@ int raise_task_cap(int pid_idx)
 	struct __user_cap_header_struct cap_header;
 	struct __user_cap_data_struct cap_data[PROC_CAP_SIZE];
 	__u32 cap_mask;
-	int ret, i, pid;
+	int i, pid;
 
 	pid = get_pid_by_idx(pid_idx);
-	ret = save_cap(pid, &udat.tmpl_cap[pid_idx]);
-	if (ret) {
+	if (save_cap(pid, &udat.tmpl_cap[pid_idx])) {
 		pr_err("Fail to save_cap\n");
 		return -1;
 	}
@@ -618,10 +617,8 @@ int raise_task_cap(int pid_idx)
 	 * capset() requires that the new cap must be a subset of the original,
 	 * so add PR_SET_CAPS to support it.
 	 */
-	ret = prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0);
-	if (ret) {
-		pr_err("sys_prctl PR_SET_CAPS pid:%d failed, ret = %d, errno = %d\n",
-		       pid, ret, errno);
+	if (prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0)) {
+		pr_perror("sys_prctl PR_SET_CAPS pid:%d failed", pid);
 		return -1;
 	}
 
@@ -634,7 +631,7 @@ int restore_task_cap(int pid_idx)
 	struct __user_cap_data_struct cap_data[PROC_CAP_SIZE];
 	capability_t *c;
 	__u32 cap_mask;
-	int ret, i, pid;
+	int i, pid;
 
 	pid = get_pid_by_idx(pid_idx);
 	c = &udat.tmpl_cap[pid_idx];
@@ -649,10 +646,8 @@ int restore_task_cap(int pid_idx)
 	 * capset() requires that the new cap must be a subset of the original,
 	 * so add PR_SET_CAPS to support it.
 	 */
-	ret = prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0);
-	if (ret) {
-		pr_err("sys_prctl PR_SET_CAPS pid:%d failed, ret = %d, errno = %d\n",
-		       pid, ret, errno);
+	if (prctl(PR_SET_CAPS, (unsigned long)&cap_header, (unsigned long)cap_data, pid, 0)) {
+		pr_perror("sys_prctl PR_SET_CAPS pid:%d failed", pid);
 		return -1;
 	}
 
@@ -747,7 +742,7 @@ int setup_alarm_handler(void)
 	sigemptyset(&sa.sa_mask);
 	sigaddset(&sa.sa_mask, SIGALRM);
 	if (sigaction(SIGALRM, &sa, NULL)) {
-		pr_err("Unable to setup SIGALRM handler\n");
+		pr_perror("Unable to setup SIGALRM handler");
 		return -1;
 	}
 
@@ -759,7 +754,6 @@ int stop_one_task(int tpid)
 	struct pid_info *pi;
 	int status;
 	int state;
-	int ret;
 	int t;
 
 	for_each_thread(pi, tpid, t) {
@@ -775,9 +769,8 @@ int stop_one_task(int tpid)
 	for_each_thread(pi, tpid, t) {
 		if (t == tpid)
 			continue;
-		ret = wait4(t, &status, __WALL, NULL);
-		if (ret < 0) {
-			pr_err("Unable to stop thread %d\n", t);
+		if (wait4(t, &status, __WALL, NULL) < 0) {
+			pr_perror("Unable to stop thread %d", t);
 			return -1;
 		}
 	}

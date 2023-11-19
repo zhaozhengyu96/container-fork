@@ -231,7 +231,7 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 	int error;
 
 	if (vma_get_mapfile(file_path, vma_area, map_files_dir, vfi, &vm_file_fd)) {
-		pr_perror("Can't open %d's mapfile link 0x%lx", pid, vma_area->e.start);
+		pr_err("Can't open %d's mapfile link 0x%lx\n", pid, vma_area->e.start);
 		return -1;
 	}
 
@@ -268,7 +268,7 @@ static int handle_vma(pid_t pid, struct vma_area *vma_area, const char *file_pat
 			vma_area->e.status |= VMA_FILE_SHARED;
 			error = snprintf(vma_area->e.rpath, PATH_MAX, ".%s", file_path);
 			if (error < 0 || error >= PATH_MAX) {
-				pr_err("snprintf path %s failed, ret=%d\n", file_path, error);
+				pr_perror("snprintf path %s failed", file_path);
 				goto err;
 			}
 		}

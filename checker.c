@@ -72,7 +72,7 @@ int fd_uid_checker(struct fd_desc *d)
 	}
 
 	if (fstat(fd, &st)) {
-		pr_err("Can't get file stat (%i)\n", fd);
+		pr_perror("Can't get file stat (%i)", fd);
 		goto err;
 	}
 

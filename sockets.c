@@ -392,7 +392,7 @@ int collect_sockets(void *dummy)
 
 	nl = socket(PF_NETLINK, SOCK_RAW, NETLINK_SOCK_DIAG);
 	if (nl < 0) {
-		pr_err("open socket diag failed\n");
+		pr_perror("open socket diag failed");
 		return -1;
 	}
 
@@ -697,14 +697,14 @@ int get_local_ip(u32 *addr)
 
 	sd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sd == -1) {
-		pr_err("socket error: %s\n", strerror(errno));
+		pr_perror("socket error: %s", strerror(errno));
 		return -1;
 	}
 
 	ifc.ifc_len = sizeof(buf);
 	ifc.ifc_buf = buf;
 	if (ioctl(sd, SIOCGIFCONF, &ifc) == -1) {
-		pr_err("failed to get interface list: %s\n", strerror(errno));
+		pr_perror("failed to get interface list");
 		close(sd);
 		return -1;
 	}
@@ -717,7 +717,7 @@ int get_local_ip(u32 *addr)
 			continue;
 
 		if (ioctl(sd, SIOCGIFADDR, &ifr[i]) == -1) {
-			pr_err("failed to get IP address: %s\n", strerror(errno));
+			pr_perror("failed to get IP address: %s", strerror(errno));
 			close(sd);
 			return -1;
 		}

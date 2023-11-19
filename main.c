@@ -112,27 +112,27 @@ void sighandler(int sig)
 int register_signals(void)
 {
 	if (signal(SIGINT, sighandler) == SIG_ERR) {
-		pr_err("signal() failed");
+		pr_perror("signal() failed");
 		return -1;
 	}
 
 	if (signal(SIGQUIT, sighandler) == SIG_ERR) {
-		pr_err("signal() failed");
+		pr_perror("signal() failed");
 		return -1;
 	}
 
 	if (signal(SIGABRT, sighandler) == SIG_ERR) {
-		pr_err("signal() failed");
+		pr_perror("signal() failed");
 		return -1;
 	}
 
 	if (signal(SIGTERM, sighandler) == SIG_ERR) {
-		pr_err("signal() failed");
+		pr_perror("signal() failed");
 		return -1;
 	}
 
 	if (signal(SIGSEGV, sighandler) == SIG_ERR) {
-		pr_err("signal() failed");
+		pr_perror("signal() failed");
 		return -1;
 	}
 
@@ -428,7 +428,7 @@ int parse_request(int connfd)
 
 	len = recv(connfd, buf, sizeof(buf), 0);
 	if (len <= 0) {
-		pr_err("Can't receive!\n");
+		pr_perror("Can't receive!");
 		return -1;
 	}
 

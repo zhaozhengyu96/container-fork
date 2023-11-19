@@ -189,7 +189,7 @@ static int parse_fdinfo(pid_t pid, int fd, struct fd_desc *d)
 	sprintf(buf, "/proc/%d/fdinfo/%d", pid, fd);
 	f = fopen(buf, "r");
 	if (!f) {
-		pr_err("fopen %s failed\n", buf);
+		pr_perror("fopen %s failed", buf);
 		return -1;
 	}
 
@@ -368,7 +368,7 @@ static int fill_fds_fown(struct fd_desc *d)
 
 	ret = fcntl(lfd, F_GETFL, 0);
 	if (ret < 0) {
-		pr_err("fcntl(%d, F_GETFL) -> %d\n", lfd, ret);
+		pr_perror("fcntl(%d, F_GETFL)", lfd);
 		goto out;
 	}
 
@@ -387,9 +387,8 @@ static int fill_fds_fown(struct fd_desc *d)
 	}
 	fown->signum = ret;
 
-	ret = fcntl(lfd, F_GETOWN_EX, (long)&owner_ex);
-	if (ret < 0) {
-		pr_err("fcntl(%d, F_GETOWN_EX) -> %d\n", lfd, ret);
+	if (fcntl(lfd, F_GETOWN_EX, (long)&owner_ex) < 0) {
+		pr_perror("fcntl(%d, F_GETOWN_EX)", lfd);
 		goto out;
 	}
 
@@ -401,15 +400,16 @@ static int fill_fds_fown(struct fd_desc *d)
 		goto out;
 	}
 
-	ret = fcntl(lfd, F_GETOWNER_UIDS, (long)&v);
-	if (ret < 0) {
-		pr_err("fcntl(%d, F_GETOWNER_UIDS) -> %d\n", lfd, ret);
+	if (fcntl(lfd, F_GETOWNER_UIDS, (long)&v) < 0) {
+		pr_perror("fcntl(%d, F_GETOWNER_UIDS)", lfd);
 		goto out;
 	}
+
 	fown->uid = v[0];
 	fown->euid = v[1];
 	fown->pid_type = owner_ex.type;
 	fown->pid = owner_ex.pid;
+	ret = 0;
 out:
 	close(lfd);
 	return ret;
@@ -470,7 +470,7 @@ int parse_capability(int pid, capability_t *c)
 	sprintf(buf, "/proc/%d/status", pid);
 	f = fopen(buf, "r");
 	if (!f) {
-		pr_err("Unable to open proc status file\n");
+		pr_perror("Unable to open proc status file");
 		return -1;
 	}
 
@@ -578,13 +578,13 @@ struct fd_desc* create_fd_desc(int pid, int fd, int pid_idx)
 
 	sprintf(fd_path, "/proc/%d/fd/%d", pid, fd);
 	if (stat(fd_path, &s)) {
-		pr_err("pid=%d fstat fd=%d failed\n", pid, fd);
+		pr_perror("pid=%d fstat fd=%d failed", pid, fd);
 		return NULL;
 	}
 
 	/* get fs_type first */
 	if (statfs(fd_path, &fsbuf)) {
-		pr_err("pid=%d statfs fd=%d failed\n", pid, fd);
+		pr_perror("pid=%d statfs fd=%d failed", pid, fd);
 		return NULL;
 	}
 
@@ -980,13 +980,13 @@ static int copyto(const char *fpath, const struct stat *sb, int flag,
 		rfd = open(fpath, O_RDONLY);
 		wfd = openat(udat.ns_root_fd, fpath, O_CREAT | O_WRONLY, sb->st_mode);
 		if (wfd < 0) {
-			pr_err("Fail to create file %s in target container\n", fpath);
+			pr_perror("Fail to create file %s in target container", fpath);
 			return -1;
 		}
 
 		/* tempfs reflink */
 		if (ioctl(wfd, FICLONE, rfd) == -1) {
-			pr_err("Fail to copy file %s, errno = %d\n", fpath, errno);
+			pr_perror("Fail to copy file %s", fpath);
 			return -1;
 		}
 
@@ -1026,12 +1026,12 @@ int copy_tmpfs(void)
 	}
 
 	if (nftw("./run", copyto, 500, 0)) {
-		pr_err("Fail to copy tmpfs /run\n");
+		pr_perror("Fail to copy tmpfs /run");
 		goto err;
 	}
 
 	if (nftw("./dev/shm", copyto, 500, 0)) {
-		pr_err("Fail to copy tmpfs /dev/shm\n");
+		pr_perror("Fail to copy tmpfs /dev/shm");
 		goto err;
 	}
 

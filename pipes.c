@@ -42,7 +42,7 @@ static inline u32 pipe_id(const struct fd_desc *d)
 static char *pipe_d_name(struct fd_desc *d, char *buf, size_t s)
 {
 	if (snprintf(buf, s, "pipe:[%u]", pipe_id(d)) >= s) {
-		pr_err("Not enough room for pipe %u identifier string\n", pipe_id(d));
+		pr_perror("Not enough room for pipe %u identifier string", pipe_id(d));
 		return NULL;
 	}
 

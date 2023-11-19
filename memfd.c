@@ -238,7 +238,7 @@ static char *memfd_d_name(struct fd_desc *d, char *buf, size_t s)
 	info = container_of(d, struct memfd_info, d);
 
 	if (snprintf(buf, s, "%s%s", MFD_NAME_PREFIX, info->name) >= s) {
-		pr_err("Buffer too small for memfd name %s\n", info->name);
+		pr_perror("Buffer too small for memfd name %s", info->name);
 		return NULL;
 	}
 

@@ -107,7 +107,7 @@ static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 
 	dir = opendir(path);
 	if (!dir) {
-		pr_err("Open dir error.");
+		pr_perror("Open dir error");
 		return -1;
 	}
 
@@ -132,7 +132,7 @@ static int find_children(struct pid_info *parent, struct pstree_ctx *ctx)
 		sprintf(path, "/proc/%d/task/%s/children", pid, dirent->d_name);
 		fp = fopen(path, "r");
 		if (fp == NULL) {
-			pr_err("fopen %s fail\n", path);
+			pr_perror("fopen %s fail", path);
 			return -1;
 		}
 
@@ -166,7 +166,7 @@ static inline int parse_cred_id(char *str)
 
 	last = strrchr(str, '\t');
 	if (!last || sscanf(last, "%d", &val) != 1) {
-		pr_err("Unable to parse: %s\n", str);
+		pr_perror("Unable to parse: %s", str);
 		return -1;
 	}
 
@@ -181,7 +181,7 @@ static int parse_virt_cred(int pid, struct pid_info *p)
 	sprintf(buf, "/proc/%d/status", pid);
 	f = fopen(buf, "r");
 	if (!f) {
-		pr_err("Unable to open proc status file\n");
+		pr_perror("Unable to open proc status file");
 		return -1;
 	}
 
@@ -226,7 +226,7 @@ int collect_pstree(int pid, int ppid, struct pstree_ctx *ctx)
 	if (ctx->flags & DUMP_PIDFD) {
 		p->pidfd = syscall(SYS_pidfd_open, p->pid, 0);
 		if (p->pidfd < 0) {
-			pr_err("Can't get pidfd %d\n", p->pid);
+			pr_perror("Can't get pidfd %d", p->pid);
 			return -1;
 		}
 	}

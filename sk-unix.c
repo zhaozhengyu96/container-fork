@@ -352,7 +352,7 @@ int unix_receive_one(struct nlmsghdr *h, struct ns_id *ns, void *arg)
 static char *socket_d_name(struct fd_desc *d, char *buf, size_t s)
 {
 	if (snprintf(buf, s, "socket:[%u]", d->stat.st_ino) >= s) {
-		pr_err("Not enough room for unixsk %d identifier string\n", d->stat.st_ino);
+		pr_perror("Not enough room for unixsk %d identifier string", d->stat.st_ino);
 		return NULL;
 	}
 
@@ -733,7 +733,7 @@ static int open_unixsk_standalone(struct fd_desc *d, int *new_fd)
 
 	sk = socket(PF_UNIX, ui->usk->type, 0);
 	if (sk < 0) {
-		pr_err("Can't make unix socket\n");
+		pr_perror("Can't make unix socket");
 		return -1;
 	}
 

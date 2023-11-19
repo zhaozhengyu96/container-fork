@@ -13,7 +13,7 @@ static int dump_one_signalfd(int fd, struct fd_desc *d)
 	si = container_of(d, struct signalfd_info, d);
 	signum = fcntl(d->fd, F_GETSIG, 0);
 	if (signum < 0) {
-		pr_err("Can't get owner signum on %d", d->fd);
+		pr_perror("Can't get owner signum on %d", d->fd);
 		return -1;
 	}
 	si->signum = signum;
@@ -46,7 +46,7 @@ static int signalfd_open(struct fd_desc *d, int *new_fd)
 	fd = signalfd(-1, &mask, 0);
 
 	if (fd < 0) {
-		pr_err("Can't create signalfd %#08x", d->id);
+		pr_perror("Can't create signalfd %#08x", d->id);
 		return -1;
 	}
 
@@ -57,7 +57,7 @@ static int signalfd_open(struct fd_desc *d, int *new_fd)
 
 	if (si->signum) {
 		if (fcntl(fd, F_SETSIG, si->signum)) {
-			pr_err("Can't set signal");
+			pr_perror("Can't set signal");
 			goto err;
 		}
 	}
