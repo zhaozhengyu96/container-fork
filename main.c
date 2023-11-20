@@ -76,12 +76,16 @@ void exit_handler(int status, void *arg)
 	}
 }
 
-void *wait_child(void *arg)
+void child_reaper(int sig)
 {
 	int status;
 	pid_t pid;
 
-	for(;;) {
+	/*
+	 * SIGCHLD simply indicates that there are terminated processes, but it
+	 * does not confirm the number of processes, so we waitpid in loop.
+	 */
+	for (;;) {
 		pid = waitpid(-1, &status, 0);
 		if (pid > 0) {
 			if (WIFEXITED(status))
@@ -91,6 +95,11 @@ void *wait_child(void *arg)
 					strsignal(WTERMSIG(status)));
 			else if (WIFSTOPPED(status))
 				pr_warn("worker %d was stopped by %d\n", pid, WSTOPSIG(status));
+		} else if (errno == ECHILD) {
+			break;
+		} else {
+			pr_perror("wait child failed");
+			break;
 		}
 	}
 }
@@ -465,7 +474,6 @@ int main (int argc, char **argv)
 	int c, connfd;
 	int status, ret;
 	int one_shot = 0;
-	pthread_t child_reaper;
 	tsock_channel_t *tsock_ch;
 
 	logtime_begin();
@@ -597,12 +605,24 @@ int main (int argc, char **argv)
 	}
 
 	/*
-	 * To avoid waitpid conflicts, child reaper thread should be launched
-	 * after invoking do_infection().
+	 * To avoid waitpid conflicts, setting SIGCHLD handler after
+	 * invoking do_infection().
 	 */
-	if (!one_shot && pthread_create(&child_reaper, NULL, wait_child, NULL)) {
-		pr_perror("Can't create a thread");
-		exit(-ERR_DUMP_TASKS);
+	if (!one_shot) {
+		sigset_t set;
+
+		if (signal(SIGCHLD, &child_reaper) == SIG_ERR) {
+			pr_perror("Can't set SIGCHLD handler");
+			exit(-ERR_DUMP_TASKS);
+		}
+
+		/* Dispatch handler of signal SIGCHLD to other threads */
+		sigemptyset(&set);
+		sigaddset(&set, SIGCHLD);
+		if (pthread_sigmask(SIG_BLOCK, &set, NULL)) {
+			pr_perror("sigmask for main process");
+			exit(-ERR_DUMP_TASKS);
+		}
 	}
 
 	for (;;) {
@@ -616,6 +636,15 @@ int main (int argc, char **argv)
 			expand_fdtable();
 			exit_info.is_main = false;
 			if (!one_shot) {
+				/*
+				 * Resume SIGCHLD handler because the worker
+				 * process needs to trace child processes.
+				 */
+				if (signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
+					pr_perror("Can't resume SIGCHLD handler");
+					exit(-ERR_FORK_CHILD);
+				}
+
 				udat.dst_nspid = parse_request(connfd);
 				exit_info.target_cntr = udat.dst_nspid;
 			}
@@ -657,6 +686,15 @@ int main (int argc, char **argv)
 	}
 
 	logtime_end();
+
+	/*
+	 * Resume SIGCHLD handler because the function resume_template_tasks()
+	 * needs to wait for template processes to stop.
+	 */
+	if (!one_shot && signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
+		pr_perror("Can't resume SIGCHLD handler");
+		exit(-ERR_DUMP_TASKS);
+	}
 
 	if (resume_template_tasks()) {
 		/* should kill template process */
