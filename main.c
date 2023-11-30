@@ -99,7 +99,7 @@ void child_reaper(int sig)
 			break;
 		} else {
 			pr_perror("wait child failed");
-			break;
+			exit(-ERR_ALL);
 		}
 	}
 }
@@ -432,7 +432,7 @@ static int dump_tasks(int src_nspid)
 
 int parse_request(int connfd)
 {
-	char buf[16];
+	char buf[32];
 	int dst_ppid, len;
 
 	len = recv(connfd, buf, sizeof(buf), 0);
@@ -462,17 +462,127 @@ int ack_request(int connfd, int state)
 
 	size = snprintf(buf, 10, "ack:%d", state);
 	if (send(connfd, buf, size, 0) == -1) {
-		pr_perror("Can't send!\n");
+		pr_perror("Can't send, sockfd=%d", connfd);
 	}
 
 	close(connfd);
 	return 0;
 }
 
+static void restore_tasks(tsock_channel_t tsock_ch[])
+{
+	expand_fdtable();
+	exit_info.is_main = false;
+	/*
+	 * Parasite args area is still shared yet, execute CMD_FORK
+	 * in serial
+	 */
+	fork_children(udat.dst_nspid, tsock_ch);
+
+	if (isolate_tasks(udat.dst_nspid, tsock_ch)) {
+		pr_err("isolate_tasks failed.\n");
+		exit(-ERR_WORKER);
+	}
+
+	if (fault_injected(FI_WORKER)) {
+		pr_err("fault: worker process failure!\n");
+		exit(-ERR_WORKER);
+	}
+}
+
+static void run_oneshot(tsock_channel_t tsock_ch[])
+{
+	int status;
+	pid_t pid;
+
+	/* create worker process to do real pstree-fork */
+	pid = fork();
+	if (pid < 0) {
+		pr_perror("create worker process");
+		exit(-ERR_DUMP_TASKS);
+	} else if (!pid) {
+		restore_tasks(tsock_ch);
+		exit(0);
+	}
+
+	if (waitpid(pid, &status, 0) < 0) {
+		pr_perror("wait worker process %d", pid);
+		exit(-ERR_ALL);
+	}
+}
+
+static void run_as_server(tsock_channel_t tsock_ch[])
+{
+	sigset_t set;
+	int connfd;
+	pid_t pid;
+
+	if (setup_server(sk_path)) {
+		pr_err("Init unix domain socket failed!\n");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	/* Dispatch handler of signal SIGCHLD to other threads */
+	sigemptyset(&set);
+	sigaddset(&set, SIGCHLD);
+	if (pthread_sigmask(SIG_BLOCK, &set, NULL)) {
+		pr_perror("sigmask for main process");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	/*
+	 * To avoid waitpid conflicts, setting SIGCHLD handler after
+	 * invoking do_infection().
+	 */
+	if (signal(SIGCHLD, &child_reaper) == SIG_ERR) {
+		pr_perror("Can't set SIGCHLD handler");
+		exit(-ERR_DUMP_TASKS);
+	}
+
+	for (;;) {
+		if ((connfd = accept(sk, NULL, 0)) < 0) {
+			pr_perror("accept failed\n");
+			exit(-ERR_DUMP_TASKS);
+		}
+
+		/* create worker process to do real pstree-fork */
+		pid = fork();
+		if (pid < 0) {
+			pr_perror("create worker process");
+			exit(-ERR_DUMP_TASKS);
+		} else if (!pid) {
+			udat.dst_nspid = parse_request(connfd);
+			exit_info.target_cntr = udat.dst_nspid;
+			/*
+			 * Resume SIGCHLD handler because the worker
+			 * process needs to trace child processes.
+			 */
+			if (signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
+				pr_perror("Can't resume SIGCHLD handler");
+				exit(-ERR_FORK_CHILD);
+			}
+
+			restore_tasks(tsock_ch);
+			ack_request(connfd, 0);
+			exit(0);
+		}
+
+		close(connfd);
+	}
+
+	/*
+	 * Resume SIGCHLD handler because the function resume_template_tasks()
+	 * needs to wait for template processes to stop.
+	 */
+	if (signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
+		pr_perror("Can't resume SIGCHLD handler");
+		exit(-ERR_RESUME_TMPL);
+	}
+}
+
 int main (int argc, char **argv)
 {
-	int c, connfd;
-	int status, ret;
+	int c;
 	int one_shot = 0;
 	tsock_channel_t *tsock_ch;
 
@@ -593,113 +703,29 @@ int main (int argc, char **argv)
 		return nr_chk_err;
 	}
 
-	/* server mode */
-	if (!one_shot && setup_server(sk_path)) {
-		pr_err("Init unix domain socket failed!\n");
-		return -1;
-	}
-
 	if (dump_tasks(udat.src_nspid)) {
 		pr_err("dump_tasks failed.\n");
 		exit(-ERR_DUMP_TASKS);
 	}
 
-	/*
-	 * To avoid waitpid conflicts, setting SIGCHLD handler after
-	 * invoking do_infection().
-	 */
-	if (!one_shot) {
-		sigset_t set;
-
-		if (signal(SIGCHLD, &child_reaper) == SIG_ERR) {
-			pr_perror("Can't set SIGCHLD handler");
-			exit(-ERR_DUMP_TASKS);
-		}
-
-		/* Dispatch handler of signal SIGCHLD to other threads */
-		sigemptyset(&set);
-		sigaddset(&set, SIGCHLD);
-		if (pthread_sigmask(SIG_BLOCK, &set, NULL)) {
-			pr_perror("sigmask for main process");
-			exit(-ERR_DUMP_TASKS);
-		}
+	tsock_ch = xmalloc(tmpl_ctx.nr_pids * sizeof(tsock_channel_t));
+	if (!tsock_ch) {
+		pr_err("malloc tsock channel failed\n");
+		exit(-ERR_DUMP_TASKS);
 	}
 
-	for (;;) {
-		if (!one_shot && (connfd = accept(sk, NULL, 0)) < 0) {
-			pr_perror("accept failed\n");
-			exit(-ERR_DUMP_TASKS);
-		}
-
-		/* create worker process to do real pstree-fork */
-		if (!fork()) {
-			expand_fdtable();
-			exit_info.is_main = false;
-			if (!one_shot) {
-				/*
-				 * Resume SIGCHLD handler because the worker
-				 * process needs to trace child processes.
-				 */
-				if (signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
-					pr_perror("Can't resume SIGCHLD handler");
-					exit(-ERR_FORK_CHILD);
-				}
-
-				udat.dst_nspid = parse_request(connfd);
-				exit_info.target_cntr = udat.dst_nspid;
-			}
-
-			/*
-			 * Parasite args area is still shared yet, execute CMD_FORK
-			 * in serial
-			 */
-			tsock_ch = xmalloc(tmpl_ctx.nr_pids * sizeof(tsock_channel_t));
-			if (!tsock_ch) {
-				pr_err("malloc tsock channel failed\n");
-				exit(-ERR_FORK_CHILD);
-			}
-
-			fork_children(udat.dst_nspid, tsock_ch);
-
-			if (isolate_tasks(udat.dst_nspid, tsock_ch)) {
-				pr_err("isolate_tasks failed.\n");
-				exit(-ERR_WORKER);
-			}
-
-			if (fault_injected(FI_WORKER)) {
-				pr_err("fault: worker process failure!\n");
-				exit(-ERR_WORKER);
-			}
-
-			if (!one_shot)
-				ack_request(connfd, ret);
-
-			exit(0);
-		}
-
-		if (!one_shot) {
-			close(connfd);
-		} else {
-			waitpid(-1, &status, 0);
-			break;
-		}
+	if (one_shot) {
+		run_oneshot(tsock_ch);
+	} else {
+		run_as_server(tsock_ch);
 	}
 
 	logtime_end();
 
-	/*
-	 * Resume SIGCHLD handler because the function resume_template_tasks()
-	 * needs to wait for template processes to stop.
-	 */
-	if (!one_shot && signal(SIGCHLD, SIG_DFL) == SIG_ERR) {
-		pr_perror("Can't resume SIGCHLD handler");
-		exit(-ERR_DUMP_TASKS);
-	}
-
 	if (resume_template_tasks()) {
 		/* should kill template process */
 		pr_err("resume_template_tasks failed\n");
-		exit(-ERR_DUMP_TASKS);
+		exit(-ERR_RESUME_TMPL);
 	}
 
 	return 0;

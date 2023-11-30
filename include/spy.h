@@ -43,7 +43,6 @@ extern struct parasite_ctl **ctl_arr;
 
 extern int init_tpid_data(int tpid);
 extern int init_template_process(int pid_idx);
-extern void close_tsock_channel(tsock_channel_t tsock_ch[]);
 extern int fork_children(int dst_nspid, tsock_channel_t tsock_ch[]);
 extern int setup_alarm_handler(void);
 extern int raise_task_cap(int pid_idx);

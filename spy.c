@@ -457,19 +457,6 @@ int isolate_tsock_channel(struct thread_arg *ta)
 	return 0;
 }
 
-void close_tsock_channel(tsock_channel_t tsock_ch[])
-{
-	int p, i;
-
-	for_each_pid_no_first(p, i) {
-		close(tsock_ch[i].sk);
-		close(tsock_ch[i].tsock);
-		close(tsock_ch[i].memfd);
-	}
-
-	xfree(tsock_ch);
-}
-
 static void *fork_child(void *arg)
 {
 	struct thread_arg *ta = arg;
@@ -520,9 +507,6 @@ static void *fork_child(void *arg)
 	return NULL;
 }
 
-/*
- * call by main process
- */
 int fork_children(int dst_nspid, tsock_channel_t tsock_ch[])
 {
 	int p, i;
@@ -555,6 +539,7 @@ int fork_children(int dst_nspid, tsock_channel_t tsock_ch[])
 		exit(-ERR_FORK_CHILD);
 	}
 
+	xfree(args);
 	logtime_end();
 	return 0;
 }
