@@ -29,14 +29,6 @@
 #include "thread-pool.h"
 
 extern int sanity_check(int);
-/*
- * Command line options (see usage()).
- */
-char *cli_flags = "hvt:d:i:es:l:c";
-
-int vflag;
-int tflag;
-int iflag;
 
 char *sk_path;
 int sk;
@@ -183,12 +175,11 @@ int setup_server(char *path)
 	return 0;
 }
 
-static void usage(char *cmd)
+static void usage(char *cmd, const char *cli_flags)
 {
 	printf("Usage: %s [%s]\n", cmd, cli_flags);
 	printf("\nOptions:\n"
 		"  -h|--help		show help text\n"
-		"  -v|--verbose		verbose mode, dump all debug info\n"
 		"  -t|--template-pid	leading pid of template process tree\n"
 		"  -d|--dst-ppid	parent pid of newly forked process tree\n"
 		"  -i|--inherit-fd fd[num]:RES\n"
@@ -199,8 +190,101 @@ static void usage(char *cmd)
 		"			    path/to/file\n"
 		"  -e|--external-tcp	reconnect to external tcp server automatically\n"
 		"  -s|--sock-path	the unix domain socket path of pstree-fork server\n"
-		"  -l|--log-level       set log level\n"
+		"  -l|--log-level	set max log level:\n"
+		"			    0 NOLOG\n"
+		"			    1 ERR\n"
+		"			    2 WARN\n"
+		"			    3 INFO\n"
+		"			    4 DEBUG\n"
 		"  -c|--checker		sanity check to ensure pstree-fork successfully\n");
+}
+
+/*
+ * Return: -1 - Invalid parameters.
+ *	    0 - Run in server mode.
+ *	    1 - Run one shot.
+ */
+static int parse_args(int argc, char **argv)
+{
+	const char *cli_flags = "ht:d:i:es:l:c";
+	int option_index = 0;
+	int one_shot = 0;
+	int c;
+	const struct option long_options[] = {
+		{"help", no_argument, 0, 'h'},
+		{"external-tcp", no_argument, 0, 'e'},
+		{"template-pid", required_argument, 0, 't'},
+		{"dst-ppid", required_argument, 0, 'd'},
+		{"inherit-fd", required_argument, 0, 'i'},
+		{"sock-path", required_argument, 0, 's'},
+		{"log-level", required_argument, 0, 'l'},
+		{"checker", required_argument, 0, 'c'},
+		{0, 0, 0, 0}
+	};
+
+	while(1) {
+		c = getopt_long(argc, argv, cli_flags, long_options, &option_index);
+		/* Detect the end of the options. */
+		if (c == -1)
+			break;
+
+		switch(c) {
+			case 'h':
+				usage(argv[0], cli_flags);
+				exit(0);
+
+			case 't':
+				udat.src_nspid = atoi(optarg);
+				if (udat.src_nspid <= 0)
+					goto bad_arg;
+				break;
+
+			case 'd':
+				one_shot = 1;
+				udat.dst_nspid = atoi(optarg);
+				if (udat.dst_nspid <= 0)
+					goto bad_arg;
+				break;
+
+			case 'i':
+				break;
+
+			case 'e':
+				udat.external_tcp = 1;
+				break;
+
+			case 's':
+				sk_path = optarg;
+				break;
+
+			case 'l':
+				if (set_log_level(atoi(optarg))) {
+					printf("The log-level should be in [%d,%d)\n",
+					       LOGLEVEL_NOLOG, LOGLEVEL_MAX);
+					goto bad_arg;
+				}
+				break;
+
+			case 'c':
+				/* checker */
+				checker = true;
+				break;
+
+			default:
+				usage(argv[0], cli_flags);
+				return -1;
+		}
+	}
+
+	if (udat.src_nspid == 0 || (!sk_path && !udat.dst_nspid && !checker)) {
+		pr_err("Both -t and -d/-s/-c arguments must be supplied!\n");
+		return -1;
+	}
+
+	return one_shot;
+bad_arg:
+	pr_err("invalid argument for -%c: %s\n", c, optarg);
+	return -1;
 }
 
 /* The real logic is executed in thread pool */
@@ -582,11 +666,14 @@ static void run_as_server(tsock_channel_t tsock_ch[])
 
 int main (int argc, char **argv)
 {
-	int c;
-	int one_shot = 0;
 	tsock_channel_t *tsock_ch;
+	int one_shot;
 
 	logtime_begin();
+	one_shot = parse_args(argc, argv);
+	if (one_shot < 0)
+		return -1;
+
 	if (fault_injection_init()) {
 		pr_err("Failed to initialize fault injection\n");
 		return -1;
@@ -598,6 +685,9 @@ int main (int argc, char **argv)
 		return -1;
 	}
 
+	exit_info.is_main = true;
+	exit_info.tmpl_cntr = udat.src_nspid;
+	exit_info.target_cntr = udat.dst_nspid;
 	if (on_exit(exit_handler, NULL)) {
 		pr_err("Register exit handler failed\n");
 		return -1;
@@ -606,90 +696,6 @@ int main (int argc, char **argv)
 	if (register_signals()) {
 		pr_err("Register signal handler failed\n");
 		return -1;
-	}
-
-	static struct option long_options[] = {
-		{"help", no_argument, 0, 'h'},
-		{"verbose", no_argument, 0, 'v'},
-		{"external-tcp", no_argument, 0, 'e'},
-		{"template-pid", required_argument, 0, 't'},
-		{"dst-ppid", required_argument, 0, 'd'},
-		{"inherit-fd", required_argument, 0, 'i'},
-		{"sock-path", required_argument, 0, 's'},
-		{"log-level", required_argument, 0, 'l'},
-		{"checker", required_argument, 0, 'c'},
-		{0, 0, 0, 0}
-	};
-
-	while(1) {
-		/* getopt_long stores the option index here. */
-		int option_index = 0;
-
-		c = getopt_long(argc, argv, cli_flags, long_options, &option_index);
-
-		/* Detect the end of the options. */
-		if (c == -1)
-			break;
-
-		switch(c) {
-			case 'h':
-				usage(argv[0]);
-				exit(0);
-
-			case 'v':
-				vflag++;
-				break;
-
-			case 't':
-				udat.src_nspid = atoi(optarg);
-				if (udat.src_nspid <= 0)
-					goto bad_arg;
-				break;
-
-			case 'd':
-				one_shot = 1;
-				udat.dst_nspid = atoi(optarg);
-				if (udat.dst_nspid <= 0)
-					goto bad_arg;
-				break;
-
-			case 'i':
-				break;
-
-			case 'e':
-				udat.external_tcp = 1;
-				break;
-
-			case 's':
-				sk_path = optarg;
-				break;
-
-			case 'l':
-				if (set_log_level(atoi(optarg))) {
-					printf("The log-level should be in [%d,%d)\n",
-					       LOGLEVEL_NOLOG, LOGLEVEL_MAX);
-					goto bad_arg;
-				}
-				break;
-
-			case 'c':
-				/* checker */
-				checker = true;
-				break;
-
-			default:
-				usage(argv[0]);
-				exit(-1);
-		}
-	}
-
-	if (udat.src_nspid == 0 || (!sk_path && !udat.dst_nspid && !checker)) {
-		pr_err("Both -t and -d/-s/-c arguments must be supplied!\n");
-		return -1;
-	} else {
-		exit_info.is_main = true;
-		exit_info.tmpl_cntr = udat.src_nspid;
-		exit_info.target_cntr = udat.dst_nspid;
 	}
 
 	if (checker) {
@@ -729,8 +735,4 @@ int main (int argc, char **argv)
 	}
 
 	return 0;
-
-bad_arg:
-	pr_err("invalid argument for -%c: %s\n", c, optarg);
-	return -1;
 }
