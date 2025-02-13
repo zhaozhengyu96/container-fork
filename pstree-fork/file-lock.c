@@ -1,0 +1,118 @@
+/*
+ * This file is partially copied from https://github.com/checkpoint-restore/criu
+ * SPDX-License-Identifier: GPL-2.0
+ *
+ * This file may have been modified by Bytedance Ltd. and/or its affiliates
+ * ("Bytedance's Modifications"). All Bytedance's Modifications are Copyright
+ * (2023-2025) Bytedance Ltd. and/or its affiliates.
+ */
+#include <stdlib.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/file.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/fsuid.h>
+#include <sys/sysmacros.h>
+
+#include "files.h"
+#include "file-lock.h"
+#include "pstree.h"
+#include "pr.h"
+#include "common/xmalloc.h"
+#include "spy.h"
+
+#define BUF_SIZE 4096 /* Good enough value - can be changed */
+
+static char buf[BUF_SIZE];
+
+struct file_lock *alloc_file_lock(void)
+{
+	struct file_lock *flock;
+
+	flock = xzalloc(sizeof(*flock));
+	if (!flock)
+		return NULL;
+
+	INIT_LIST_HEAD(&flock->list);
+	flock->pid = -1;
+	flock->fd = -1;
+
+	return flock;
+}
+
+int parse_flock_cmd(struct file_lock *fl)
+{
+	unsigned int cmd;
+
+	if (!(fl->flag & FL_FLOCK))
+		return -1;
+
+	if (fl->type & LOCK_MAND) {
+		cmd = fl->type;
+	} else if (fl->type == F_RDLCK) {
+		/* shared */
+		cmd = LOCK_SH;
+	} else if (fl->type == F_WRLCK) {
+		/* exclusive */
+		cmd = LOCK_EX;
+	} else if (fl->type == F_UNLCK) {
+		cmd = LOCK_UN;
+	} else {
+		pr_err("Unknown flock type!\n");
+	}
+
+	return cmd;
+}
+
+int parse_file_lock_buf(char *buf, struct file_lock *fl, bool is_blocked)
+{
+	int num, cmd;
+	char fl_flag[10], state[15], fl_option[10];
+
+	if (is_blocked) {
+		num = sscanf(buf, "%lld: -> %s %s %s %d %x:%x:%ld %lld %s", &fl->fl_id, fl_flag, state, fl_option,
+			     &fl->creator, &fl->maj, &fl->min, &fl->i_no, &fl->start, fl->end);
+	} else {
+		num = sscanf(buf, "%lld:%s %s %s %d %x:%x:%ld %lld %s", &fl->fl_id, fl_flag, state, fl_option,
+			     &fl->creator, &fl->maj, &fl->min, &fl->i_no, &fl->start, fl->end);
+	}
+
+	if (num < 10) {
+		pr_err("Invalid file lock info (%d): %s\n", num, buf);
+		return -1;
+	}
+
+	if (!strcmp(fl_flag, "POSIX"))
+		fl->flag = FL_POSIX;
+	else if (!strcmp(fl_flag, "FLOCK"))
+		fl->flag = FL_FLOCK;
+	else if (!strcmp(fl_flag, "OFDLCK"))
+		fl->flag = FL_OFD;
+	else if (!strcmp(fl_flag, "LEASE"))
+		fl->flag = FL_LEASE;
+	else
+		fl->flag = FL_UNKNOWN;
+
+	if (fl->flag == FL_LEASE && !strcmp(state, "BREAKING")) {
+		fl->type |= LEASE_BREAKING;
+	}
+
+	if (!strcmp(fl_option, "UNLCK")) {
+		fl->type |= F_UNLCK;
+	} else if (!strcmp(fl_option, "WRITE")) {
+		fl->type |= F_WRLCK;
+	} else if (!strcmp(fl_option, "READ")) {
+		fl->type |= F_RDLCK;
+	} else {
+		pr_err("Unknown lock option!\n");
+		return -1;
+	}
+
+	if((cmd = parse_flock_cmd(fl)) != -1)
+		fl->flock_cmd = cmd;
+
+	return 0;
+}
