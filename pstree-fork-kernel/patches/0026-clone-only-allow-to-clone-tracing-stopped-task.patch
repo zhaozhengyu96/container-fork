@@ -1,0 +1,27 @@
+From ed242b29f6541e0df47daea181005e21839a0dd2 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Thu, 27 Jul 2023 16:06:09 +0800
+Subject: [PATCH 26/36] clone: only allow to clone tracing stopped task
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ kernel/fork.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 290bf2d78bdf..fd30799f1ca8 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3057,7 +3057,8 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	if(!base_task)
+ 		return -ESRCH;
+ 
+-	if (base_task->state != TASK_INTERRUPTIBLE)
++	/* base task should be stopped by ptrace */
++	if (!task_is_traced(base_task))
+ 		return -EINVAL;
+ 
+ 	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS))
+-- 
+2.20.1
+

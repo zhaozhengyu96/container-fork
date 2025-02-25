@@ -1,0 +1,68 @@
+From de6943cdc288b001f20a06720ea55b93da99d61e Mon Sep 17 00:00:00 2001
+From: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+Date: Tue, 25 Feb 2025 15:51:39 +0800
+Subject: [PATCH 03/36] prctl: introduce prctl option to control personalized
+ clone
+
+It's not desirable to change the clone syscall ABI, which may quickly
+conflict with new features of upstream. prctl is a more safe choice
+at now.
+
+Signed-off-by: Zeng Jin <zengjin.321@bytedance>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ include/linux/sched/task.h |  2 ++
+ include/uapi/linux/prctl.h |  3 +++
+ kernel/sys.c               | 13 +++++++++++++
+ 3 files changed, 18 insertions(+)
+
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+index 74ceba390c60..128205296302 100644
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -173,4 +173,6 @@ static inline void task_unlock(struct task_struct *p)
+ 	spin_unlock(&p->alloc_lock);
+ }
+ 
++extern long personalized_clone(pid_t);
++
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 7da1b37b27aa..ecacf2a720f0 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -234,4 +234,7 @@ struct prctl_mm_map {
+ #define PR_GET_TAGGED_ADDR_CTRL		56
+ # define PR_TAGGED_ADDR_ENABLE		(1UL << 0)
+ 
++/* Clone and personalize thread */
++#define PR_PERSONALIZED_CLONE		1000
++
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/sys.c b/kernel/sys.c
+index b075fe84eb5a..8499721bb78d 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2481,6 +2481,19 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 			return -EINVAL;
+ 		error = GET_TAGGED_ADDR_CTRL();
+ 		break;
++	case PR_PERSONALIZED_CLONE:
++		if (arg4 || arg5)
++			return -EINVAL;
++		/*
++		 * arg2: template pid
++		 * arg3: user space ptr to store created pid
++		 */
++		error = personalized_clone(arg2);
++		if (error < 0)
++			return error;
++
++		error = put_user(error, (long __user *)arg3);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

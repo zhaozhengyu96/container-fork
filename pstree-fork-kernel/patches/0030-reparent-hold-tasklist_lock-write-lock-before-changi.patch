@@ -1,0 +1,42 @@
+From 43ed6a34d4d601b710410dcda4aeadfdcad9ac86 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Sun, 8 Oct 2023 18:38:37 +0800
+Subject: [PATCH 30/36] reparent: hold tasklist_lock write lock before changing
+ pgid & sid
+
+attach_pid() must be called with the tasklist_lock write-held.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ kernel/fork.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index fd30799f1ca8..92c5c84da67e 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3180,6 +3180,8 @@ long reparent(pid_t target, int ns_fd, pid_t new_pid)
+ 		current->tgid = current->pid;
+ 		change_pid(current, PIDTYPE_PID, pid);
+ 		change_pid(current, PIDTYPE_TGID, pid);
++
++		write_lock_irq(&tasklist_lock);
+ 		change_pid(current, PIDTYPE_PGID, task_pgrp(parent));
+ 		change_pid(current, PIDTYPE_SID, task_session(parent));
+ 
+@@ -3187,10 +3189,10 @@ long reparent(pid_t target, int ns_fd, pid_t new_pid)
+ 		nsproxy = current->nsproxy;
+ 		put_pid_ns(nsproxy->pid_ns_for_children);
+ 		nsproxy->pid_ns_for_children = get_pid_ns(parent->nsproxy->pid_ns_for_children);
++	} else {
++		write_lock_irq(&tasklist_lock);
+ 	}
+ 
+-	/* TODO: how to update pgid, sid */
+-	write_lock_irq(&tasklist_lock);
+ 	list_move(&current->sibling, &parent->children);
+ 	current->real_parent = parent;
+ 	current->parent = parent;
+-- 
+2.20.1
+

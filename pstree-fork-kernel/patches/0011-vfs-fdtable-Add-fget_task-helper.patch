@@ -1,0 +1,98 @@
+From 6e67ff216ccac8b1390b1004785daf1dfbe83f02 Mon Sep 17 00:00:00 2001
+From: Sargun Dhillon <sargun@sargun.me>
+Date: Tue, 7 Jan 2020 09:59:24 -0800
+Subject: [PATCH 11/36] vfs, fdtable: Add fget_task helper
+
+This introduces a function which can be used to fetch a file, given an
+arbitrary task. As long as the user holds a reference (refcnt) to the
+task_struct it is safe to call, and will either return NULL on failure,
+or a pointer to the file, with a refcnt.
+
+This patch is based on Oleg Nesterov's (cf. [1]) patch from September
+2018.
+
+[1]: Link: https://lore.kernel.org/r/20180915160423.GA31461@redhat.com
+
+Signed-off-by: Sargun Dhillon <sargun@sargun.me>
+Suggested-by: Oleg Nesterov <oleg@redhat.com>
+Acked-by: Christian Brauner <christian.brauner@ubuntu.com>
+Reviewed-by: Arnd Bergmann <arnd@arndb.de>
+Link: https://lore.kernel.org/r/20200107175927.4558-2-sargun@sargun.me
+Signed-off-by: Christian Brauner <christian.brauner@ubuntu.com>
+Signed-off-by: maxing.lan <maxing.lan@bytedance.com>
+---
+ fs/file.c            | 22 ++++++++++++++++++++--
+ include/linux/file.h |  2 ++
+ 2 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/fs/file.c b/fs/file.c
+index 8f784e8ba5d0..78c6164c9e1f 100644
+--- a/fs/file.c
++++ b/fs/file.c
+@@ -834,9 +834,9 @@ static inline struct file *__fget_files_rcu(struct files_struct *files,
+ }
+ 
+ 
+-static struct file *__fget(unsigned int fd, fmode_t mask, unsigned int refs)
++static struct file *__fget_files(struct files_struct *files, unsigned int fd,
++				 fmode_t mask, unsigned int refs)
+ {
+-	struct files_struct *files = current->files;
+ 	struct file *file;
+ 
+ 	rcu_read_lock();
+@@ -846,6 +846,12 @@ static struct file *__fget(unsigned int fd, fmode_t mask, unsigned int refs)
+ 	return file;
+ }
+ 
++static inline struct file *__fget(unsigned int fd, fmode_t mask,
++				  unsigned int refs)
++{
++	return __fget_files(current->files, fd, mask, refs);
++}
++
+ struct file *fget_many(unsigned int fd, unsigned int refs)
+ {
+ 	return __fget(fd, FMODE_PATH, refs);
+@@ -863,6 +869,18 @@ struct file *fget_raw(unsigned int fd)
+ }
+ EXPORT_SYMBOL(fget_raw);
+ 
++struct file *fget_task(struct task_struct *task, unsigned int fd)
++{
++	struct file *file = NULL;
++
++	task_lock(task);
++	if (task->files)
++		file = __fget_files(task->files, fd, 0, 1);
++	task_unlock(task);
++
++	return file;
++}
++
+ /*
+  * Lightweight file lookup - no refcnt increment if fd table isn't shared.
+  *
+diff --git a/include/linux/file.h b/include/linux/file.h
+index 3fcddff56bc4..c6c7b24ea9f7 100644
+--- a/include/linux/file.h
++++ b/include/linux/file.h
+@@ -16,6 +16,7 @@ extern void fput(struct file *);
+ extern void fput_many(struct file *, unsigned int);
+ 
+ struct file_operations;
++struct task_struct;
+ struct vfsmount;
+ struct dentry;
+ struct inode;
+@@ -47,6 +48,7 @@ static inline void fdput(struct fd fd)
+ extern struct file *fget(unsigned int fd);
+ extern struct file *fget_many(unsigned int fd, unsigned int refs);
+ extern struct file *fget_raw(unsigned int fd);
++extern struct file *fget_task(struct task_struct *task, unsigned int fd);
+ extern unsigned long __fdget(unsigned int fd);
+ extern unsigned long __fdget_raw(unsigned int fd);
+ extern unsigned long __fdget_pos(unsigned int fd);
+-- 
+2.20.1
+

@@ -1,0 +1,98 @@
+From 44c7cb8b551e3676e7a08fb0f2aa72ec40591c17 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Fri, 14 Jul 2023 14:11:06 +0800
+Subject: [PATCH 23/36] reparent: allow to reparent in the same pidns
+
+If reparent in the same pidns, current pid is not allowed to changed.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ kernel/fork.c | 43 +++++++++++++++++++++++++------------------
+ kernel/sys.c  |  7 +++++++
+ 2 files changed, 32 insertions(+), 18 deletions(-)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 0b64d4bb9d64..e1d12193ea4a 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3140,6 +3140,10 @@ long reparent(pid_t target, int ns_fd, pid_t new_pid)
+ 	if(!ns_capable(current_user_ns(), CAP_SYS_ADMIN))
+ 		return -EACCES;
+ 
++	/* don't change pid if reparent in the same pidns */
++	if (ns_fd < 0 && new_pid > 0)
++		return -EINVAL;
++
+ 	/*
+ 	 * Disallow to reparent process with multi-thread, for it hard
+ 	 * to update pidns for threads.
+@@ -3157,26 +3161,29 @@ long reparent(pid_t target, int ns_fd, pid_t new_pid)
+ 		goto err;
+ 	}
+ 
+-	/* parepare new pid struct and specify the last level pid nr */
+-	tid_size = new_pid > 0 ? 1 : 0;
+-	pid = alloc_pid(task_active_pid_ns(parent), &new_pid, tid_size);
+-	if (IS_ERR(pid)) {
+-		ret = PTR_ERR(pid);
+-		goto err;
+-	}
+-
+-	current->pid = pid_nr(pid);
+-	current->tgid = current->pid;
+-	change_pid(current, PIDTYPE_PID, pid);
+-	change_pid(current, PIDTYPE_TGID, pid);
+-	change_pid(current, PIDTYPE_PGID, task_pgrp(parent));
+-	change_pid(current, PIDTYPE_SID, task_session(parent));
++	if (ns_fd >= 0) {
++		/* parepare new pid struct and specify the last level pid nr */
++		tid_size = new_pid > 0 ? 1 : 0;
++		pid = alloc_pid(task_active_pid_ns(parent), &new_pid, tid_size);
++		if (IS_ERR(pid)) {
++			ret = PTR_ERR(pid);
++			goto err;
++		}
+ 
+-	/* switch pidns for children */
+-	nsproxy = current->nsproxy;
+-	put_pid_ns(nsproxy->pid_ns_for_children);
+-	nsproxy->pid_ns_for_children = get_pid_ns(parent->nsproxy->pid_ns_for_children);
++		current->pid = pid_nr(pid);
++		current->tgid = current->pid;
++		change_pid(current, PIDTYPE_PID, pid);
++		change_pid(current, PIDTYPE_TGID, pid);
++		change_pid(current, PIDTYPE_PGID, task_pgrp(parent));
++		change_pid(current, PIDTYPE_SID, task_session(parent));
++
++		/* switch pidns for children */
++		nsproxy = current->nsproxy;
++		put_pid_ns(nsproxy->pid_ns_for_children);
++		nsproxy->pid_ns_for_children = get_pid_ns(parent->nsproxy->pid_ns_for_children);
++	}
+ 
++	/* TODO: how to update pgid, sid */
+ 	write_lock_irq(&tasklist_lock);
+ 	list_move(&current->sibling, &parent->children);
+ 	current->real_parent = parent;
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 270b71f51b08..7aec5a2b85f6 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2516,6 +2516,13 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		 * arg2: new parent pid;
+ 		 * arg3: pidns fd, -1 means current pidns;
+ 		 * arg4: change to current pid to new pid;
++		 *
++		 *  NULL ---> default?
++		 * struct xxx {
++		 *	newpid,
++		 *	newpgid,
++		 *	newsid,
++		 * }
+ 		 */
+ 		error = reparent(arg2, arg3, arg4);
+ 		break;
+-- 
+2.20.1
+

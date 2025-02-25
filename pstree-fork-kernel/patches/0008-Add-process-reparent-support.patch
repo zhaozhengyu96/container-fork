@@ -1,0 +1,115 @@
+From 5d4c17b0d2efc22b4d83172fcb5382a8ead0666c Mon Sep 17 00:00:00 2001
+From: "maxing.lan" <maxing.lan@bytedance.com>
+Date: Tue, 25 Feb 2025 16:43:01 +0800
+Subject: [PATCH 08/36] Add process reparent support
+
+Usage: you can change the process parent by calling:
+
+prctl(PR_REPARENT, "new ppid", NULL, NULL, NULL);
+
+Notice: Only pid can be used as a valid parameter, passing tid is
+not allowed.
+
+Signed-off-by: maxing.lan <maxing.lan@bytedance.com>
+Co-developed-by: Zeng <zengjin.321@bytedance.com>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ include/linux/sched/task.h |  1 +
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/fork.c              | 42 ++++++++++++++++++++++++++++++++++++++
+ kernel/sys.c               |  6 ++++++
+ 4 files changed, 51 insertions(+)
+
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+index 4d485640d107..e1b4a09792fd 100644
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -174,5 +174,6 @@ static inline void task_unlock(struct task_struct *p)
+ }
+ 
+ extern long personalized_clone(struct task_struct *);
++extern long reparent(pid_t);
+ 
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index c71264875d01..41d36d60899f 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -238,5 +238,7 @@ struct prctl_mm_map {
+ #define PR_PERSONALIZED_CLONE		1000
+ /* Isolation eventfd & epollfd during fork */
+ #define PR_ISOLATE_FD			1001
++/* Change parent for process */
++#define PR_REPARENT			1002
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 616c003db703..a95e76869b48 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3065,3 +3065,45 @@ long personalized_clone(struct task_struct *base_task)
+ 
+ 	return nr;
+ }
++
++
++/*
++ * Change parent of current process
++ */
++long reparent(pid_t target)
++{
++	struct pid *pid;
++	struct task_struct *p, *t;
++	struct task_struct *parent;
++
++	pid = find_get_pid(target);
++	if (!pid)
++		return -ESRCH;
++
++	/* Tid is invalid, only the pid is allowed */
++	rcu_read_lock();
++	if (!pid_task(pid,PIDTYPE_TGID))
++	{
++		rcu_read_unlock();
++		return -EINVAL;
++	}
++	rcu_read_unlock();
++
++	parent = get_pid_task(pid, PIDTYPE_PID);
++	put_pid(pid);
++
++	if(!parent)
++		return -ESRCH;
++
++	p = current;
++	write_lock_irq(&tasklist_lock);
++	list_move(&p->sibling, &parent->children);
++	for_each_thread(p, t) {
++		t->real_parent = parent;
++		t->parent = parent;
++	}
++	write_unlock_irq(&tasklist_lock);
++
++	put_task_struct(parent);
++	return 0;
++}
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 2f8a361a1db2..c8f6dca025db 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2509,6 +2509,12 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		// arg2: isolation switch
+ 		current->isolate_fd = arg2 > 0 ? 1 : 0;
+ 		break;
++	case PR_REPARENT:
++		if (arg3 || arg4 || arg5)
++			return -EINVAL;
++		/* arg2: new parent pid */
++		error = reparent(arg2);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

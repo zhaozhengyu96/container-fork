@@ -1,0 +1,71 @@
+From f284b43f75b6c1b86bb9400918d076ba21283542 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Thu, 8 Jun 2023 11:35:21 +0800
+Subject: [PATCH 15/36] prctl: add commands to get/set post fork callback
+ information
+
+Post fork callback will be called at the last step of pstree-fork. It
+is used to resolve some isolation issues can't be fixed by pstree-fork,
+such as uuid, srand, and other business-related state isolation.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/linux/sched.h      |  4 ++++
+ include/uapi/linux/prctl.h |  3 +++
+ kernel/sys.c               | 12 ++++++++++++
+ 3 files changed, 19 insertions(+)
+
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index c716faf1beb8..cb08ad71e150 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -837,6 +837,10 @@ struct task_struct {
+ 	/* CLONE_PARENT_SETTID: */
+ 	int __user			*set_parent_tid;
+ 
++	/* store post fork callback info */
++	u64 				post_fork_cb;
++	u64				post_fork_arg;
++
+ 	/* switch for isolate eventfd & epollfd */
+ 	int 				isolate_fd;
+ 	u64				utime;
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 41d36d60899f..4a2409154e70 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -240,5 +240,8 @@ struct prctl_mm_map {
+ #define PR_ISOLATE_FD			1001
+ /* Change parent for process */
+ #define PR_REPARENT			1002
++/* Post fork callback info */
++#define PR_SET_POST_FORK_CB		1003
++#define PR_GET_POST_FORK_CB		1004
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/sys.c b/kernel/sys.c
+index c8f6dca025db..e605a5140acd 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2515,6 +2515,18 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		/* arg2: new parent pid */
+ 		error = reparent(arg2);
+ 		break;
++	case PR_SET_POST_FORK_CB:
++		if (arg4 || arg5)
++			return -EINVAL;
++		current->post_fork_cb = arg2;
++		current->post_fork_arg = arg3;
++		break;
++	case PR_GET_POST_FORK_CB:
++		if (arg4 || arg5)
++			return -EINVAL;
++		error = put_user(current->post_fork_cb, (u64 __user *)arg2);
++		error |= put_user(current->post_fork_arg, (u64 __user *)arg3);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

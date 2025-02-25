@@ -1,0 +1,143 @@
+From 353a30f24c65d78ed30b616701530207fae54676 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 13 Jun 2023 11:29:19 +0800
+Subject: [PATCH 16/36] prctl: implement cmd to drop child task's capability
+ during clone
+
+In pstree-fork, we'd like to drop privilege for newly created processes
+and threads. Howerver, personalized clone is a privileged operation, if
+dropping privilege before it, then we can't clone thread base on the
+template thread. If dropping privilege after it, we need an way to drop
+capability without changing user application code. This feature helps to
+pstree-fork to drop capability during clone new thread.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/linux/sched.h      |  4 ++++
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/cred.c              | 18 +++++++++++++++++-
+ kernel/fork.c              |  1 +
+ security/commoncap.c       | 10 ++++++++++
+ 5 files changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index cb08ad71e150..aa8d0022bcc2 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -31,6 +31,7 @@
+ #include <linux/task_io_accounting.h>
+ #include <linux/posix-timers.h>
+ #include <linux/rseq.h>
++#include <linux/capability.h>
+ 
+ /* task_struct member predeclarations (sorted alphabetically): */
+ struct audit_context;
+@@ -886,6 +887,9 @@ struct task_struct {
+ 	/* Effective (overridable) subjective task credentials (COW): */
+ 	const struct cred __rcu		*cred;
+ 
++	/* drop child task's caps during clone */
++	kernel_cap_t 			cap_clone_drop;
++
+ #ifdef CONFIG_KEYS
+ 	/* Cached requested key. */
+ 	struct key			*cached_requested_key;
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 4a2409154e70..0a29009bbb27 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -243,5 +243,7 @@ struct prctl_mm_map {
+ /* Post fork callback info */
+ #define PR_SET_POST_FORK_CB		1003
+ #define PR_GET_POST_FORK_CB		1004
++/* Drop child task's caps during clone */
++#define PR_CLONE_DROPCAPS		1005
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/cred.c b/kernel/cred.c
+index 809a985b1793..bd98d35c0005 100644
+--- a/kernel/cred.c
++++ b/kernel/cred.c
+@@ -330,7 +330,11 @@ struct cred *prepare_exec_creds(void)
+ int copy_creds(struct task_struct *p, unsigned long clone_flags)
+ {
+ 	struct cred *new;
++	int drop;
+ 	int ret;
++	int i;
++
++	drop = !cap_isclear(current->cap_clone_drop);
+ 
+ #ifdef CONFIG_KEYS_REQUEST_CACHE
+ 	p->cached_requested_key = NULL;
+@@ -340,7 +344,7 @@ int copy_creds(struct task_struct *p, unsigned long clone_flags)
+ #ifdef CONFIG_KEYS
+ 		!p->cred->thread_keyring &&
+ #endif
+-		clone_flags & CLONE_THREAD
++		clone_flags & CLONE_THREAD && !drop
+ 	    ) {
+ 		p->real_cred = get_cred(p->cred);
+ 		get_cred(p->cred);
+@@ -356,6 +360,18 @@ int copy_creds(struct task_struct *p, unsigned long clone_flags)
+ 	if (!new)
+ 		return -ENOMEM;
+ 
++	if (drop) {
++		for (i = 0; i < _KERNEL_CAPABILITY_U32S; i++) {
++			u32 caps = ~(current->cap_clone_drop.cap[i]);
++
++			new->cap_bset.cap[i]	&= caps;
++			new->cap_ambient.cap[i]	&= caps;
++			new->cap_effective.cap[i] &= caps;
++			new->cap_permitted.cap[i] &= caps;
++			new->cap_inheritable.cap[i] &= caps;
++		}
++	}
++
+ 	if (clone_flags & CLONE_NEWUSER) {
+ 		ret = create_user_ns(new);
+ 		if (ret < 0)
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 871e48f63980..e848015f2a61 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -945,6 +945,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
+ 	tsk->active_memcg = NULL;
+ #endif
+ 	tsk->isolate_fd = 0;
++	tsk->cap_clone_drop = CAP_EMPTY_SET;
+ 	return tsk;
+ 
+ free_stack:
+diff --git a/security/commoncap.c b/security/commoncap.c
+index 1c70d1149186..482807dec118 100644
+--- a/security/commoncap.c
++++ b/security/commoncap.c
+@@ -1189,6 +1189,7 @@ int cap_task_prctl(int option, unsigned long arg2, unsigned long arg3,
+ {
+ 	const struct cred *old = current_cred();
+ 	struct cred *new;
++	kernel_cap_t *tmp;
+ 
+ 	switch (option) {
+ 	case PR_CAPBSET_READ:
+@@ -1303,6 +1304,15 @@ int cap_task_prctl(int option, unsigned long arg2, unsigned long arg3,
+ 			return commit_creds(new);
+ 		}
+ 
++	case PR_CLONE_DROPCAPS:
++		tmp = &current->cap_clone_drop;
++
++		BUILD_BUG_ON(_KERNEL_CAPABILITY_U32S != 2);
++		tmp->cap[0] = (u32)arg2;
++		tmp->cap[1] = (u32)arg3;
++		tmp->cap[CAP_LAST_U32] &= CAP_LAST_U32_VALID_MASK;
++		return 0;
++
+ 	default:
+ 		/* No functionality available - continue with default */
+ 		return -ENOSYS;
+-- 
+2.20.1
+

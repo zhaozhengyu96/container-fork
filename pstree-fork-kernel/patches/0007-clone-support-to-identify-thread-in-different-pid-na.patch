@@ -1,0 +1,218 @@
+From 685a89cff486dd151db0592a3becea11cff73e93 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 25 Feb 2025 16:40:00 +0800
+Subject: [PATCH 07/36] clone: support to identify thread in different pid
+ namespace
+
+Template task mays exist at different pid namespace, so introduce pidns
+fd to find specific task in given pidns. BTW, The pidns fd is created
+by open /proc/<pid>/ns/<pid>.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ include/linux/sched.h      |  1 +
+ include/linux/sched/task.h |  2 +-
+ kernel/exit.c              |  2 +-
+ kernel/fork.c              | 30 +++++++-----------------------
+ kernel/pid.c               | 37 +++++++++++++++++++++++++++++++++++++
+ kernel/sys.c               | 17 +++++++++++++----
+ 6 files changed, 60 insertions(+), 29 deletions(-)
+
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index f1c195bf0b34..c716faf1beb8 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -1669,6 +1669,7 @@ static inline struct thread_info *task_thread_info(struct task_struct *task)
+ 
+ extern struct task_struct *find_task_by_vpid(pid_t nr);
+ extern struct task_struct *find_task_by_pid_ns(pid_t nr, struct pid_namespace *ns);
++extern struct task_struct *find_task_by_pidns_fd(pid_t nr, int ns_fd);
+ 
+ /*
+  * find a task by its virtual pid and get the task struct
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+index 128205296302..4d485640d107 100644
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -173,6 +173,6 @@ static inline void task_unlock(struct task_struct *p)
+ 	spin_unlock(&p->alloc_lock);
+ }
+ 
+-extern long personalized_clone(pid_t);
++extern long personalized_clone(struct task_struct *);
+ 
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/kernel/exit.c b/kernel/exit.c
+index ece64771a31f..c579fd7add3d 100644
+--- a/kernel/exit.c
++++ b/kernel/exit.c
+@@ -1480,7 +1480,7 @@ static long do_wait(struct wait_opts *wo)
+ 	return retval;
+ }
+ 
+-static struct pid *pidfd_get_pid(unsigned int fd)
++struct pid *pidfd_get_pid(unsigned int fd)
+ {
+ 	struct fd f;
+ 	struct pid *pid;
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 49f2fb303266..616c003db703 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3013,12 +3013,10 @@ int sysctl_max_threads(struct ctl_table *table, int write,
+  * If these rules are broken, the new task may panic just after return from
+  * kernel space.
+  */
+-long personalized_clone(pid_t template)
++long personalized_clone(struct task_struct *base_task)
+ {
+ 	struct pid *pid;
+-	struct task_struct *base_task;
+ 	struct task_struct *p;
+-	long ret;
+ 	long nr;
+ 
+ 	/*
+@@ -3032,29 +3030,19 @@ long personalized_clone(pid_t template)
+ 		.exit_signal = SIGCHLD,
+ 	};
+ 
+-	pid = find_get_pid(template);
+-	base_task = get_pid_task(pid, PIDTYPE_PID);
+-	put_pid(pid);
+-
+ 	if(!base_task)
+ 		return -ESRCH;
+ 
+-	if ((base_task->state & TASK_NORMAL) == 0) {
+-		ret = -EINVAL;
+-		goto out;
+-	}
++	if ((base_task->state & TASK_NORMAL) == 0)
++		return -EINVAL;
+ 
+-	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS)) {
+-		ret = -EPERM;
+-		goto out;
+-	}
++	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS))
++		return -EPERM;
+ 
+ 	/* Clone current task */
+ 	p = copy_process(NULL, 0, 0, &args);
+-	if (IS_ERR(p)) {
+-		ret = PTR_ERR(p);
+-		goto out;
+-	}
++	if (IS_ERR(p))
++		return PTR_ERR(p);
+ 
+ 	/*
+ 	 * Personalize the new task based on information about the basic task
+@@ -3073,11 +3061,7 @@ long personalized_clone(pid_t template)
+ 	if (p->set_parent_tid)
+ 		put_user(nr, p->set_parent_tid);
+ 
+-	put_task_struct(base_task);
+ 	wake_up_new_task(p);
+ 
+ 	return nr;
+-out:
+-	put_task_struct(base_task);
+-	return ret;
+ }
+diff --git a/kernel/pid.c b/kernel/pid.c
+index 0a9f2e437217..4b099678c307 100644
+--- a/kernel/pid.c
++++ b/kernel/pid.c
+@@ -355,6 +355,43 @@ struct task_struct *find_task_by_vpid(pid_t vnr)
+ 	return find_task_by_pid_ns(vnr, task_active_pid_ns(current));
+ }
+ 
++/*
++ * find task in given pidns fd
++ */
++struct task_struct *find_task_by_pidns_fd(pid_t nr, int ns_fd)
++{
++	struct ns_common *ns;
++	struct pid_namespace *pid_ns;
++	struct task_struct *task;
++	struct file *file = NULL;
++
++	if (ns_fd >= 0) {
++		file = proc_ns_fget(ns_fd);
++		if (IS_ERR(file))
++			return NULL;
++
++		ns = get_proc_ns(file_inode(file));
++		if (ns->ops->type != CLONE_NEWPID) {
++			fput(file);
++			return NULL;
++		}
++
++		pid_ns = container_of(ns, struct pid_namespace, ns);
++	} else {
++		pid_ns = task_active_pid_ns(current);
++	}
++
++	rcu_read_lock();
++	task = find_task_by_pid_ns(nr, pid_ns);
++	if (task)
++		get_task_struct(task);
++	if (file)
++		fput(file);
++	rcu_read_unlock();
++
++	return task;
++}
++
+ struct task_struct *find_get_task_by_vpid(pid_t nr)
+ {
+ 	struct task_struct *task;
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 441a53dee095..2f8a361a1db2 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2254,11 +2254,13 @@ int __weak arch_prctl_spec_ctrl_set(struct task_struct *t, unsigned long which,
+ 	return -EINVAL;
+ }
+ 
++extern struct pid *pidfd_get_pid(unsigned int fd);
+ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		unsigned long, arg4, unsigned long, arg5)
+ {
+ 	struct task_struct *me = current;
+ 	unsigned char comm[sizeof(me->comm)];
++	struct task_struct *template;
+ 	long error;
+ 
+ 	error = security_task_prctl(option, arg2, arg3, arg4, arg5);
+@@ -2482,13 +2484,20 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		error = GET_TAGGED_ADDR_CTRL();
+ 		break;
+ 	case PR_PERSONALIZED_CLONE:
+-		if (arg4 || arg5)
++		if (arg5)
+ 			return -EINVAL;
+ 		/*
+-		 * arg2: template pid
+-		 * arg3: user space ptr to store created pid
++		 * arg2: template tid
++		 * arg3: user space ptr to store created tid
++		 * arg4: pidns fd, -1 means current pidns
+ 		 */
+-		error = personalized_clone(arg2);
++
++		template = find_task_by_pidns_fd(arg2, arg4);
++		if (!template)
++			return -EINVAL;
++
++		error = personalized_clone(template);
++		put_task_struct(template);
+ 		if (error < 0)
+ 			return error;
+ 
+-- 
+2.20.1
+

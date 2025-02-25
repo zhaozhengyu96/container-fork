@@ -1,0 +1,53 @@
+From e2a4d69437548dbdf73d440347de6b86b8d0ec59 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Wed, 26 Apr 2023 14:04:48 +0800
+Subject: [PATCH 09/36] clone: restart syscall after return from kernel
+
+Just like the behaiver of SA_RESTART flag, restart syscall after
+personalized clone and don't allow to clone thread in uninterruptable
+state.
+
+More details please reference:
+https://man7.org/linux/man-pages/man7/signal.7.html
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ kernel/fork.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index a95e76869b48..871e48f63980 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3017,6 +3017,7 @@ long personalized_clone(struct task_struct *base_task)
+ {
+ 	struct pid *pid;
+ 	struct task_struct *p;
++	struct pt_regs *regs;
+ 	long nr;
+ 
+ 	/*
+@@ -3033,7 +3034,7 @@ long personalized_clone(struct task_struct *base_task)
+ 	if(!base_task)
+ 		return -ESRCH;
+ 
+-	if ((base_task->state & TASK_NORMAL) == 0)
++	if (base_task->state != TASK_INTERRUPTIBLE)
+ 		return -EINVAL;
+ 
+ 	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS))
+@@ -3051,6 +3052,11 @@ long personalized_clone(struct task_struct *base_task)
+ 	copy_thread_tls(args.flags, args.stack, args.stack_size, p,
+ 			args.tls, base_task);
+ 
++	/* restart syscall */
++	regs = task_pt_regs(p);
++	regs->ax = regs->orig_ax;
++	regs->ip -= 2;
++
+ 	pid = get_task_pid(p, PIDTYPE_PID);
+ 	nr = pid_vnr(pid);
+ 	put_pid(pid);
+-- 
+2.20.1
+

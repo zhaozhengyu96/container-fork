@@ -1,0 +1,124 @@
+From 8514ef42f5959607e9a409f8cb15c2ce2a5c45bc Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Thu, 22 Dec 2022 18:43:44 +0800
+Subject: [PATCH 06/36] vm_pool: support concurrent access struct kvm pool
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ virt/kvm/kvm_main.c | 36 +++++++++++++++++++++++++++---------
+ 1 file changed, 27 insertions(+), 9 deletions(-)
+
+diff --git a/virt/kvm/kvm_main.c b/virt/kvm/kvm_main.c
+index 908023b5eeac..3273601296b6 100644
+--- a/virt/kvm/kvm_main.c
++++ b/virt/kvm/kvm_main.c
+@@ -101,7 +101,8 @@ static DEFINE_RAW_SPINLOCK(kvm_count_lock);
+ LIST_HEAD(vm_list);
+ 
+ /* list to link struct kvm in pool */
+-LIST_HEAD(vm_pool_list);
++static LIST_HEAD(vm_pool_list);
++static DEFINE_SPINLOCK(vm_pool_lock);
+ 
+ static struct kvm *template_vm = NULL;
+ 
+@@ -2892,7 +2893,8 @@ static int kvm_vm_ioctl_create_vcpu(struct kvm *kvm, u32 id, bool lazy)
+ 	if (r)
+ 		goto vcpu_destroy;
+ 
+-	kvm_create_vcpu_debugfs(vcpu);
++	if (!lazy)
++		kvm_create_vcpu_debugfs(vcpu);
+ 
+ 	mutex_lock(&kvm->lock);
+ 	if (kvm_get_vcpu_by_id(kvm, id)) {
+@@ -3760,7 +3762,7 @@ static int create_template_vm(unsigned long type)
+ 		return r;
+ 	}
+ #endif
+-	kvm_create_vm_debugfs(kvm, jiffies % 65536);
++	// kvm_create_vm_debugfs(kvm, jiffies % 65536);
+ 	kvm_uevent_notify_change(KVM_EVENT_CREATE_VM, kvm);
+ 
+ 	// create system devices (irqchip, pit)
+@@ -3774,7 +3776,10 @@ static int create_template_vm(unsigned long type)
+ 	restore_vm_state(kvm, template_vm);
+ 
+ 	// add to vm pool
++	spin_lock(&vm_pool_lock);
+ 	list_add(&kvm->vm_pool_list, &vm_pool_list);
++	__module_get(THIS_MODULE);
++	spin_unlock(&vm_pool_lock);
+ 
+ 	return r;
+ }
+@@ -3821,6 +3826,7 @@ static long kvm_dev_ioctl(struct file *filp,
+ 	int i;
+ 	struct kvm *kvm;
+ 	struct pool_vm_info vm_info;
++	struct list_head local_list;
+ 	void __user *argp = (void __user *)arg;
+ 
+ 	switch (ioctl) {
+@@ -3840,7 +3846,7 @@ static long kvm_dev_ioctl(struct file *filp,
+ 		break;
+ 
+ 	case KVM_CREATE_VM_POOL:
+-		printk("KVM_CREATE_VM_POOL %ld\n", arg);
++		printk("KVM_CREATE_VM_POOL size: %ld\n", arg);
+ 
+ 		if (!template_vm) {
+ 			printk("template_vm is not load!!!\n");
+@@ -3848,32 +3854,44 @@ static long kvm_dev_ioctl(struct file *filp,
+ 			break;
+ 		}
+ 
+-		r = create_template_vm(0);
++		for (i = 0; i < arg; i++)
++			r = create_template_vm(0);
+ 		break;
+ 
+ 	case KVM_DESTROY_VM_POOL:
+ 		printk("KVM_DESTROY_VM_POOL\n");
+ 
+-		list_for_each_entry(kvm, &vm_pool_list, vm_pool_list) {
++		spin_lock(&vm_pool_lock);
++		list_replace_init(&vm_pool_list, &local_list);
++		spin_unlock(&vm_pool_lock);
++
++		while (!list_empty(&local_list)) {
++			kvm = list_entry(local_list.next, struct kvm, vm_pool_list);
+ 			// several places to get ref:
+ 			// create vcpu, create vm, create device, open debugfs, async_pf.
+ 			//
+ 			// But kvm object is not used by any body now, it's safe to release.
++			list_del_init(&kvm->vm_pool_list);
+ 			kvm_destroy_vm(kvm);
++			module_put(THIS_MODULE);
+ 		}
+ 
+-		// fix panic: use after free
+-		INIT_LIST_HEAD(&vm_pool_list);
+ 		r = 0;
+ 		break;
+ 
+ 	case KVM_GET_VM_FROM_POOL:
+ 		r = -ENOMEM;
+-		if (list_empty(&vm_pool_list))
++
++		spin_lock(&vm_pool_lock);
++		if (list_empty(&vm_pool_list)) {
++			spin_unlock(&vm_pool_lock);
+ 			break;
++		}
+ 
+ 		kvm = list_first_entry(&vm_pool_list, struct kvm, vm_pool_list);
+ 		list_del(&kvm->vm_pool_list);
++		module_put(THIS_MODULE);
++		spin_unlock(&vm_pool_lock);
+ 
+ 		memset(&vm_info, 0, sizeof(struct pool_vm_info));
+ 		post_init_template_vm(kvm, &vm_info);
+-- 
+2.20.1
+

@@ -1,0 +1,188 @@
+From f719825a89c559a16adf4770941d208e15b0afd3 Mon Sep 17 00:00:00 2001
+From: Yunhui Cui <cuiyunhui@bytedance.com>
+Date: Thu, 16 Nov 2023 20:33:54 +0800
+Subject: [PATCH 35/36] clone: optimize personalized_clone()
+
+Adapt personalized_clone() across arch, such as x86, arm, etc.
+
+Signed-off-by: Yunhui Cui <cuiyunhui@bytedance.com>
+---
+ arch/arm64/include/asm/thread_info.h |  2 ++
+ arch/arm64/kernel/process.c          | 13 ++++++++++++-
+ arch/x86/include/asm/fpu/internal.h  |  1 +
+ arch/x86/include/asm/thread_info.h   |  2 ++
+ arch/x86/kernel/fpu/core.c           | 14 ++++++++++++++
+ arch/x86/kernel/process.c            | 14 ++++++++++++++
+ kernel/fork.c                        | 17 +++++++++--------
+ 7 files changed, 54 insertions(+), 9 deletions(-)
+
+diff --git a/arch/arm64/include/asm/thread_info.h b/arch/arm64/include/asm/thread_info.h
+index 4e3ed702bec7..937134114880 100644
+--- a/arch/arm64/include/asm/thread_info.h
++++ b/arch/arm64/include/asm/thread_info.h
+@@ -54,6 +54,8 @@ void arch_setup_new_exec(void);
+ #define arch_setup_new_exec     arch_setup_new_exec
+ 
+ void arch_release_task_struct(struct task_struct *tsk);
++int arch_dup_fpu_state(struct task_struct *dst, struct task_struct *src);
++void arch_restart_syscall_task(struct task_struct *tsk);
+ 
+ #endif
+ 
+diff --git a/arch/arm64/kernel/process.c b/arch/arm64/kernel/process.c
+index d07fbc21f14c..a0c4edee0d96 100644
+--- a/arch/arm64/kernel/process.c
++++ b/arch/arm64/kernel/process.c
+@@ -358,10 +358,21 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+ 	return 0;
+ }
+ 
++int arch_dup_fpu_state(struct task_struct *dst, struct task_struct *src)
++{
++	return 0;
++}
++
++void arch_restart_syscall_task(struct task_struct *tsk)
++{
++
++}
++
+ asmlinkage void ret_from_fork(void) asm("ret_from_fork");
+ 
+ int copy_thread_tls(unsigned long clone_flags, unsigned long stack_start,
+-		unsigned long stk_sz, struct task_struct *p, unsigned long tls)
++		unsigned long stk_sz, struct task_struct *p, unsigned long tls,
++		struct task_struct *src)
+ {
+ 	struct pt_regs *childregs = task_pt_regs(p);
+ 
+diff --git a/arch/x86/include/asm/fpu/internal.h b/arch/x86/include/asm/fpu/internal.h
+index 5ed702e2c55f..2a7bfda60470 100644
+--- a/arch/x86/include/asm/fpu/internal.h
++++ b/arch/x86/include/asm/fpu/internal.h
+@@ -31,6 +31,7 @@ extern void fpu__save(struct fpu *fpu);
+ extern int  fpu__restore_sig(void __user *buf, int ia32_frame);
+ extern void fpu__drop(struct fpu *fpu);
+ extern int  fpu__copy(struct task_struct *dst, struct task_struct *src);
++extern int fpu__copy_task(struct task_struct *dst, struct task_struct *src);
+ extern void fpu__clear(struct fpu *fpu);
+ extern int  fpu__exception_code(struct fpu *fpu, int trap_nr);
+ extern int  dump_fpu(struct pt_regs *ptregs, struct user_i387_struct *fpstate);
+diff --git a/arch/x86/include/asm/thread_info.h b/arch/x86/include/asm/thread_info.h
+index a4de7aa7500f..aeb201678c88 100644
+--- a/arch/x86/include/asm/thread_info.h
++++ b/arch/x86/include/asm/thread_info.h
+@@ -265,6 +265,8 @@ static inline void arch_set_restart_data(struct restart_block *restart)
+ 
+ extern void arch_task_cache_init(void);
+ extern int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src);
++extern int arch_dup_fpu_state(struct task_struct *dst, struct task_struct *src);
++extern void arch_restart_syscall_task(struct task_struct *tsk);
+ extern void arch_release_task_struct(struct task_struct *tsk);
+ extern void arch_setup_new_exec(void);
+ #define arch_setup_new_exec arch_setup_new_exec
+diff --git a/arch/x86/kernel/fpu/core.c b/arch/x86/kernel/fpu/core.c
+index 8c9b202f3e6d..71f63d5eb6a9 100644
+--- a/arch/x86/kernel/fpu/core.c
++++ b/arch/x86/kernel/fpu/core.c
+@@ -214,6 +214,20 @@ int fpu__copy(struct task_struct *dst, struct task_struct *src)
+ 	return 0;
+ }
+ 
++int fpu__copy_task(struct task_struct *dst, struct task_struct *src)
++{
++	struct fpu *dst_fpu = &dst->thread.fpu;
++	struct fpu *src_fpu = &src->thread.fpu;
++
++	if (!static_cpu_has(X86_FEATURE_FPU))
++		return 0;
++
++	memcpy(&dst_fpu->state, &src_fpu->state, fpu_kernel_xstate_size);
++	set_tsk_thread_flag(dst, TIF_NEED_FPU_LOAD);
++
++	return 0;
++}
++
+ /*
+  * Activate the current task's in-memory FPU context,
+  * if it has not been used before:
+diff --git a/arch/x86/kernel/process.c b/arch/x86/kernel/process.c
+index 571e38c9ee1d..95849cc69f1a 100644
+--- a/arch/x86/kernel/process.c
++++ b/arch/x86/kernel/process.c
+@@ -104,6 +104,20 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+ 	return fpu__copy(dst, src);
+ }
+ 
++int arch_dup_fpu_state(struct task_struct *dst, struct task_struct *src)
++{
++	return fpu__copy_task(dst, src);
++}
++
++void arch_restart_syscall_task(struct task_struct *tsk)
++{
++	struct pt_regs *regs;
++
++	regs = task_pt_regs(tsk);
++	regs->ax = regs->orig_ax;
++	regs->ip -= 2;
++}
++
+ /*
+  * Free current thread data structures etc..
+  */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 0383b61aeda2..622ffc966afb 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3040,7 +3040,6 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ {
+ 	struct pid *pid;
+ 	struct task_struct *p;
+-	struct pt_regs *regs;
+ 	long nr;
+ 
+ 	/*
+@@ -3075,20 +3074,24 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	if (IS_ERR(p))
+ 		return PTR_ERR(p);
+ 
++#ifdef CONFIG_HAVE_COPY_THREAD_TLS
+ 	/*
+ 	 * Personalize the new task based on information about the basic task
+ 	 * (e.g. pt_regs, stack, tls).
+ 	 */
+ 	copy_thread_tls(args.flags, args.stack, args.stack_size, p,
+ 			args.tls, base_task);
+-
++#endif
+ 	/* copy fpu state */
+-	memcpy(&p->thread.fpu.state, &base_task->thread.fpu.state, fpu_kernel_xstate_size);
+-	set_tsk_thread_flag(p, TIF_NEED_FPU_LOAD);
++	arch_dup_fpu_state(p, base_task);
+ 
++#ifdef CONFIG_FUTEX
+ 	/* copy robust list */
+ 	p->robust_list = base_task->robust_list;
+-
++#ifdef CONFIG_COMPAT
++	p->compat_robust_list = base_task->compat_robust_list;
++#endif
++#endif
+ 	/* copy pdeath_signal */
+ 	p->pdeath_signal = base_task->pdeath_signal;
+ 
+@@ -3109,9 +3112,7 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	p->sas_ss_flags = base_task->sas_ss_flags;
+ 
+ 	/* restart syscall */
+-	regs = task_pt_regs(p);
+-	regs->ax = regs->orig_ax;
+-	regs->ip -= 2;
++	arch_restart_syscall_task(p);
+ 
+ 	pid = get_task_pid(p, PIDTYPE_PID);
+ 	nr = pid_vnr(pid);
+-- 
+2.20.1
+

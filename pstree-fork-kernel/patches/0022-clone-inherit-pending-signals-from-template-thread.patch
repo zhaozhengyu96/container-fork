@@ -1,0 +1,77 @@
+From 41f70ce05ef993fad401f12c09928f753e113b22 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Thu, 6 Jul 2023 15:33:04 +0800
+Subject: [PATCH 22/36] clone: inherit pending signals from template thread
+
+According to fork(2) manual, the child's set of pending signals is
+initially empty. So we should manually inherit it.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/linux/signal.h |  1 +
+ kernel/fork.c          |  3 +++
+ kernel/signal.c        | 22 ++++++++++++++++++++++
+ 3 files changed, 26 insertions(+)
+
+diff --git a/include/linux/signal.h b/include/linux/signal.h
+index 1a5f88316b08..a54a761a85a4 100644
+--- a/include/linux/signal.h
++++ b/include/linux/signal.h
+@@ -255,6 +255,7 @@ static inline void init_sigpending(struct sigpending *sig)
+ }
+ 
+ extern void flush_sigqueue(struct sigpending *queue);
++extern int copy_sigqueue(struct sigpending *to, struct sigpending *from);
+ 
+ /* Test if 'sig' is valid signal. Use this instead of testing _NSIG directly */
+ static inline int valid_signal(unsigned long sig)
+diff --git a/kernel/fork.c b/kernel/fork.c
+index d7c6adb0777d..0b64d4bb9d64 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3099,6 +3099,9 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	p->blocked = base_task->blocked;
+ 	p->real_blocked = base_task->real_blocked;
+ 
++	/* copy pending signals */
++	copy_sigqueue(&p->pending, &base_task->pending);
++
+ 	/* restart syscall */
+ 	regs = task_pt_regs(p);
+ 	regs->ax = regs->orig_ax;
+diff --git a/kernel/signal.c b/kernel/signal.c
+index 1f4293a107b4..e995172d3b5c 100644
+--- a/kernel/signal.c
++++ b/kernel/signal.c
+@@ -470,6 +470,28 @@ void flush_sigqueue(struct sigpending *queue)
+ 	}
+ }
+ 
++int copy_sigqueue(struct sigpending *to, struct sigpending *from)
++{
++	struct sigqueue *q;
++	struct sigqueue *new;
++	int ret = 0;
++
++	list_for_each_entry(q, &from->list, list) {
++		new = __sigqueue_alloc(-1, current, GFP_KERNEL, 0);
++		if (new) {
++			copy_siginfo(&new->info, &q->info);
++			list_add_tail(&new->list, &to->list);
++			sigaddset(&to->signal, q->info.si_signo);
++		} else {
++			flush_sigqueue(to);
++			ret = -1;
++			break;
++		}
++	}
++
++	return ret;
++}
++
+ /*
+  * Flush all pending signals for this kthread.
+  */
+-- 
+2.20.1
+

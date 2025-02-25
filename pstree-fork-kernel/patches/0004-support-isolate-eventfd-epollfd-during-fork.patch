@@ -1,0 +1,292 @@
+From 221ae64cff04722f0853c5edee3cc0a92f9f0de1 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 25 Feb 2025 16:27:14 +0800
+Subject: [PATCH 04/36] support isolate eventfd & epollfd during fork()
+
+Except nested epoll, other things look good to me.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ fs/eventfd.c               | 30 ++++++++++++++++
+ fs/eventpoll.c             | 46 ++++++++++++++++++++++--
+ fs/file.c                  | 72 ++++++++++++++++++++++++++++++++++++++
+ include/linux/sched.h      |  2 ++
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/fork.c              |  1 +
+ kernel/sys.c               |  6 ++++
+ 7 files changed, 156 insertions(+), 3 deletions(-)
+
+diff --git a/fs/eventfd.c b/fs/eventfd.c
+index 78e41c7c3d05..64dc36e0510e 100644
+--- a/fs/eventfd.c
++++ b/fs/eventfd.c
+@@ -443,3 +443,33 @@ SYSCALL_DEFINE1(eventfd, unsigned int, count)
+ 	return do_eventfd(count, 0);
+ }
+ 
++struct file *new_eventfd_file(struct file *old_f)
++{
++	struct eventfd_ctx *ctx;
++	struct eventfd_ctx *old_ctx;
++	struct file *file;
++	int flags;
++
++	old_ctx = old_f->private_data;
++
++	ctx = kmalloc(sizeof(*ctx), GFP_KERNEL);
++	kref_init(&ctx->kref);
++	init_waitqueue_head(&ctx->wqh);
++	// don't use old_ctx->count, otherwise will not block on first read
++	ctx->count = 0;
++	ctx->flags = old_ctx->flags;
++	ctx->id = ida_simple_get(&eventfd_ida, 0, 0, GFP_KERNEL);
++
++	flags = old_ctx->flags;
++	flags &= EFD_SHARED_FCNTL_FLAGS;
++	flags |= O_RDWR;
++	file = anon_inode_getfile("[eventfd]", &eventfd_fops, ctx, flags);
++	file->f_mode |= FMODE_NOWAIT;
++
++	return file;
++}
++
++int is_file_eventfd(struct file *f)
++{
++	return f->f_op == &eventfd_fops;
++}
+diff --git a/fs/eventpoll.c b/fs/eventpoll.c
+index 339453ac834c..734a167ea928 100644
+--- a/fs/eventpoll.c
++++ b/fs/eventpoll.c
+@@ -220,6 +220,8 @@ struct eventpoll {
+ 	/* used to optimize loop detection check */
+ 	u64 gen;
+ 
++	/* create flags */
++	int flags;
+ #ifdef CONFIG_NET_RX_BUSY_POLL
+ 	/* used to track busy poll napi_id */
+ 	unsigned int napi_id;
+@@ -308,7 +310,7 @@ struct ctl_table epoll_table[] = {
+ 
+ static const struct file_operations eventpoll_fops;
+ 
+-static inline int is_file_epoll(struct file *f)
++int is_file_epoll(struct file *f)
+ {
+ 	return f->f_op == &eventpoll_fops;
+ }
+@@ -953,11 +955,12 @@ static void ep_show_fdinfo(struct seq_file *m, struct file *f)
+ 		struct inode *inode = file_inode(epi->ffd.file);
+ 
+ 		seq_printf(m, "tfd: %8d events: %8x data: %16llx "
+-			   " pos:%lli ino:%lx sdev:%x\n",
++			   " pos:%lli ino:%lx sdev:%x file: %p\n",
+ 			   epi->ffd.fd, epi->event.events,
+ 			   (long long)epi->event.data,
+ 			   (long long)epi->ffd.file->f_pos,
+-			   inode->i_ino, inode->i_sb->s_dev);
++			   inode->i_ino, inode->i_sb->s_dev,
++			   epi->ffd.file);
+ 		if (seq_has_overflowed(m))
+ 			break;
+ 	}
+@@ -2067,6 +2070,7 @@ static int do_epoll_create(int flags)
+ 		goto out_free_fd;
+ 	}
+ 	ep->file = file;
++	ep->flags = flags;
+ 	fd_install(fd, file);
+ 	return fd;
+ 
+@@ -2077,6 +2081,42 @@ static int do_epoll_create(int flags)
+ 	return error;
+ }
+ 
++struct file *new_epoll_file(struct file *old_f)
++{
++	struct eventpoll *ep = NULL;
++	struct file *file;
++	struct eventpoll *old_ep = old_f->private_data;
++
++	ep_alloc(&ep);
++	file = anon_inode_getfile("[eventpoll]", &eventpoll_fops, ep,
++				 O_RDWR | (old_ep->flags & O_CLOEXEC));
++	ep->file = file;
++	ep->flags = old_ep->flags;
++
++	return file;
++}
++
++void rebuild_epoll_state(struct file *new_f, struct file *old_f,
++		struct file **fds)
++{
++	struct eventpoll *old_ep = old_f->private_data;
++	struct eventpoll *new_ep = new_f->private_data;
++	struct rb_node *rbp;
++	struct file *f;
++	int fd;
++
++	mutex_lock(&old_ep->mtx);
++	for (rbp = rb_first_cached(&old_ep->rbr); rbp; rbp = rb_next(rbp)) {
++		struct epitem *epi = rb_entry(rbp, struct epitem, rbn);
++		// same fd, but different backend file
++		fd = epi->ffd.fd;
++		// find the newly created eventfd file (not current fd)
++		f = *(fds + fd);
++		ep_insert(new_ep, &epi->event, f, fd, 0);
++	}
++	mutex_unlock(&old_ep->mtx);
++}
++
+ SYSCALL_DEFINE1(epoll_create1, int, flags)
+ {
+ 	return do_epoll_create(flags);
+diff --git a/fs/file.c b/fs/file.c
+index 51f53a7dc221..8f784e8ba5d0 100644
+--- a/fs/file.c
++++ b/fs/file.c
+@@ -264,6 +264,74 @@ static unsigned int count_open_files(struct fdtable *fdt)
+ 	return i;
+ }
+ 
++extern int is_file_eventfd(struct file*);
++extern int is_file_epoll(struct file*);
++extern struct file *new_eventfd_file(struct file *);
++extern struct file *new_epoll_file(struct file *);
++extern void rebuild_epoll_state(struct file *new_f, struct file *old_f,
++		struct file **fds);
++
++static void isolate_fds(struct file **fds, int size)
++{
++	struct file **tmp;
++	struct file *f;
++	struct file *new;
++	int i, j;
++
++	tmp = kzalloc(size * sizeof(struct file *), GFP_KERNEL);
++
++	// step 1: find event & epoll fds
++	for (i = 0; i < size; i++) {
++		f = *(fds + i);
++		if (f && (is_file_eventfd(f) || is_file_epoll(f))) {
++			tmp[i] = f;
++		}
++	}
++
++	// step 2: replace event & epoll fds
++	for (i = 0; i < size; i++) {
++		f = tmp[i];
++		if (!f)
++			continue;
++
++		if (is_file_eventfd(f)) {
++			// get init file->f_count = 1
++			new = new_eventfd_file(f);
++			tmp[i] = 0;
++		} else {
++			new = new_epoll_file(f);
++		}
++
++		fput(f);
++		// replace file object
++		rcu_assign_pointer(*(fds + i), new);
++
++		// handle dup fds
++		for (j = i+1; j < size; j++) {
++			if (f != tmp[j])
++				continue;
++			fput(f);
++			get_file(new);
++			tmp[j] = 0;
++			rcu_assign_pointer(*(fds + j), new);
++		}
++	}
++
++	// step 3: rebuild epoll state
++	for (i = 0; i < size; i++) {
++		// the old epoll fds are reserved
++		if (!tmp[i])
++			continue;
++
++		new = *(fds + i);
++
++		// don't cover nested epoll now
++		rebuild_epoll_state(new, tmp[i], fds);
++	}
++
++	kfree(tmp);
++}
++
+ /*
+  * Allocate a new files structure and copy contents from the
+  * passed in files structure.
+@@ -352,6 +420,10 @@ struct files_struct *dup_fd(struct files_struct *oldf, int *errorp)
+ 	}
+ 	spin_unlock(&oldf->file_lock);
+ 
++	if (current->isolate_fd) {
++		isolate_fds(new_fdt->fd, open_files);
++	}
++
+ 	/* clear the remainder */
+ 	memset(new_fds, 0, (new_fdt->max_fds - open_files) * sizeof(struct file *));
+ 
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index 4aa7efc8f7d5..f1c195bf0b34 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -837,6 +837,8 @@ struct task_struct {
+ 	/* CLONE_PARENT_SETTID: */
+ 	int __user			*set_parent_tid;
+ 
++	/* switch for isolate eventfd & epollfd */
++	int 				isolate_fd;
+ 	u64				utime;
+ 	u64				stime;
+ #ifdef CONFIG_ARCH_HAS_SCALED_CPUTIME
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index ecacf2a720f0..c71264875d01 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -236,5 +236,7 @@ struct prctl_mm_map {
+ 
+ /* Clone and personalize thread */
+ #define PR_PERSONALIZED_CLONE		1000
++/* Isolation eventfd & epollfd during fork */
++#define PR_ISOLATE_FD			1001
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 0e137a87d5c2..49f2fb303266 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -944,6 +944,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
+ #ifdef CONFIG_MEMCG
+ 	tsk->active_memcg = NULL;
+ #endif
++	tsk->isolate_fd = 0;
+ 	return tsk;
+ 
+ free_stack:
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 8499721bb78d..441a53dee095 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2494,6 +2494,12 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 
+ 		error = put_user(error, (long __user *)arg3);
+ 		break;
++	case PR_ISOLATE_FD:
++		if (arg3 || arg4 || arg5)
++			return -EINVAL;
++		// arg2: isolation switch
++		current->isolate_fd = arg2 > 0 ? 1 : 0;
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

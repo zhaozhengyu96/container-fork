@@ -1,0 +1,186 @@
+From 4daea3c32ecba340bd97ae4a83852ffa1f2e1154 Mon Sep 17 00:00:00 2001
+From: Zeng Jin <zengjin.321@bytedance>
+Date: Fri, 4 Nov 2022 16:08:20 +0800
+Subject: [PATCH 02/36] clone: clone current task and personalize it with
+ template task
+
+Clone the current task, then personalize the newly created thread by
+copying thread-local resources from template task.
+
+Template techniques are widely used to speed up the cold start stage
+of important application. However, since we can't fork a process tree
+with multi-threads, template process should always stop at the very
+beginning of creating child thread.
+
+Personalized clone is the key technique to fork a multi-thread process
+tree (may be we can call it pstree fork). Cooperate with user mode
+template task, making it possible to fork a complete pstree. Here are
+an example of how to use it.
+
+static int tid;
+
+void *thread_func(void *arg)
+{
+        tid = syscall(SYS_gettid);
+
+        while(1) {
+                printf("child: I'm thread %d\n", syscall(SYS_gettid);
+                sleep(1000000);
+        }
+
+        return NULL;
+}
+
+static void watchdog(int junk)
+{
+}
+
+int main(int argc, char *argv[])
+{
+        struct sigaction sa;
+        pthread_t thread;
+
+        pthread_create(&thread, NULL, thread_func, NULL);
+
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = watchdog;
+        sa.sa_flags = 0;
+        sigaction(SIGALRM, &sa, NULL);
+
+        while (1) {
+		/* interrupt me by kill -ALRM */
+                sleep(10000);
+
+                /* create new main thread */
+                if (!fork()) {
+                        int new_child_tid = -1;
+
+                        /* new API: clone new child thread + personalize */
+                        prctl(1000, tid, &new_child_tid, NULL, NULL);
+                }
+        }
+}
+
+Signed-off-by: Zeng Jin <zengjin.321@bytedance>
+---
+ include/linux/sched.h |  3 ++
+ kernel/fork.c         | 85 +++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 88 insertions(+)
+
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index 171cb7475b45..4aa7efc8f7d5 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -834,6 +834,9 @@ struct task_struct {
+ 	/* CLONE_CHILD_CLEARTID: */
+ 	int __user			*clear_child_tid;
+ 
++	/* CLONE_PARENT_SETTID: */
++	int __user			*set_parent_tid;
++
+ 	u64				utime;
+ 	u64				stime;
+ #ifdef CONFIG_ARCH_HAS_SCALED_CPUTIME
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 5ad7be8c48b8..0e137a87d5c2 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -1881,6 +1881,9 @@ static __latent_entropy struct task_struct *copy_process(
+ 	 */
+ 	p->clear_child_tid = (clone_flags & CLONE_CHILD_CLEARTID) ? args->child_tid : NULL;
+ 
++	/* Store the location pointed to by parent_tid */
++	p->set_parent_tid = (clone_flags & CLONE_PARENT_SETTID) ? args->parent_tid : NULL;
++
+ 	ftrace_graph_init_task(p);
+ 
+ 	rt_mutex_init_task(p);
+@@ -2995,3 +2998,85 @@ int sysctl_max_threads(struct ctl_table *table, int write,
+ 
+ 	return 0;
+ }
++
++/*
++ * Clone the current task, then personalize newly created thread by
++ * copying thread-local resources from template task. There are two
++ * restrictions:
++ *
++ * 1. Template task shouldn't be running during function exection, please
++ *    freeze it firstly.
++ * 2. For any caller, they should have the same memory address space with
++ *    template task. Both fork() and clone() can archive it.
++ *
++ * If these rules are broken, the new task may panic just after return from
++ * kernel space.
++ */
++long personalized_clone(pid_t template)
++{
++	struct pid *pid;
++	struct task_struct *base_task;
++	struct task_struct *p;
++	long ret;
++	long nr;
++
++	/*
++	 * General speaking, clone flags are borrowed from pthread_create(). But
++	 * special handlings are required for CLONE_SETTLS, CLONE_PARENT_SETTID,
++	 * CLONE_CHILD_CLEARTID because user space tls/tid_ptr are not provided.
++	 */
++	struct kernel_clone_args args = {
++		.flags = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SYSVSEM |
++			 CLONE_SIGHAND | CLONE_THREAD,
++		.exit_signal = SIGCHLD,
++	};
++
++	pid = find_get_pid(template);
++	base_task = get_pid_task(pid, PIDTYPE_PID);
++	put_pid(pid);
++
++	if(!base_task)
++		return -ESRCH;
++
++	if ((base_task->state & TASK_NORMAL) == 0) {
++		ret = -EINVAL;
++		goto out;
++	}
++
++	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS)) {
++		ret = -EPERM;
++		goto out;
++	}
++
++	/* Clone current task */
++	p = copy_process(NULL, 0, 0, &args);
++	if (IS_ERR(p)) {
++		ret = PTR_ERR(p);
++		goto out;
++	}
++
++	/*
++	 * Personalize the new task based on information about the basic task
++	 * (e.g. pt_regs, stack, tls).
++	 */
++	copy_thread_tls(args.flags, args.stack, args.stack_size, p,
++			args.tls, base_task);
++
++	pid = get_task_pid(p, PIDTYPE_PID);
++	nr = pid_vnr(pid);
++	put_pid(pid);
++
++	/* Special handle CLONE_PARENT_SETTID, CHILD_CLEARTID */
++	p->set_parent_tid = base_task->set_parent_tid;
++	p->clear_child_tid = base_task->clear_child_tid;
++	if (p->set_parent_tid)
++		put_user(nr, p->set_parent_tid);
++
++	put_task_struct(base_task);
++	wake_up_new_task(p);
++
++	return nr;
++out:
++	put_task_struct(base_task);
++	return ret;
++}
+-- 
+2.20.1
+

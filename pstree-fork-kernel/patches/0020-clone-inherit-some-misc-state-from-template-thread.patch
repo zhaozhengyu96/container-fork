@@ -1,0 +1,48 @@
+From 71ede4cc305a31a71ac5e92ba7a31846feff345a Mon Sep 17 00:00:00 2001
+From: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+Date: Wed, 28 Jun 2023 16:25:10 +0800
+Subject: [PATCH 20/36] clone: inherit some misc state from template thread
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The copy_process() inherits state from current process，but personalized_clone()
+requires to inherit state from template thread. So, we copy some misc state from
+template thread, including robust_list, pdeath_signal, subreaper, signal mask.
+
+This patch fixes pstree-fork testcases futex-rl, pdeath_sig, child_subreaper,
+child_subreaper_existing_child and pthread01.
+
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ kernel/fork.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index e3e909daa552..1a46275815cb 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3085,6 +3085,20 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	memcpy(&p->thread.fpu.state, &base_task->thread.fpu.state, fpu_kernel_xstate_size);
+ 	set_tsk_thread_flag(p, TIF_NEED_FPU_LOAD);
+ 
++	/* copy robust list */
++	p->robust_list = base_task->robust_list;
++
++	/* copy pdeath_signal */
++	p->pdeath_signal = base_task->pdeath_signal;
++
++	/* copy is_child_subreaper */
++	p->signal->is_child_subreaper = base_task->signal->is_child_subreaper;
++	p->signal->has_child_subreaper = base_task->signal->has_child_subreaper;
++
++	/* copy signal masks */
++	p->blocked = base_task->blocked;
++	p->real_blocked = base_task->real_blocked;
++
+ 	/* restart syscall */
+ 	regs = task_pt_regs(p);
+ 	regs->ax = regs->orig_ax;
+-- 
+2.20.1
+

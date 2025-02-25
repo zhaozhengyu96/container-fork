@@ -1,0 +1,135 @@
+From cfc69b0dce8bf410886082c41a5635f62c04169e Mon Sep 17 00:00:00 2001
+From: "maxing.lan" <maxing.lan@bytedance.com>
+Date: Tue, 22 Aug 2023 13:32:21 +0800
+Subject: [PATCH 27/36] show watchee path in fdinfo for inotify
+
+With this patch, we can skip the time consuming process of criu
+irmap(inode reverse map) to find inode's corresponding path.
+
+Signed-off-by: maxing.lan <maxing.lan@bytedance.com>
+Reviewed-by: Zeng <zengjin.321@bytedance.com>
+---
+ fs/notify/fdinfo.c               |  7 +++++++
+ fs/notify/inotify/inotify.h      |  1 +
+ fs/notify/inotify/inotify_user.c | 15 +++++++++------
+ 3 files changed, 17 insertions(+), 6 deletions(-)
+
+diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c
+index 7df9ad4d8433..41edc09a008e 100644
+--- a/fs/notify/fdinfo.c
++++ b/fs/notify/fdinfo.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/limits.h>
+ #include <linux/file.h>
+ #include <linux/fs.h>
+ #include <linux/fsnotify_backend.h>
+@@ -77,6 +78,8 @@ static void inotify_fdinfo(struct seq_file *m, struct fsnotify_mark *mark)
+ {
+ 	struct inotify_inode_mark *inode_mark;
+ 	struct inode *inode;
++	char *p;
++	char *buf;
+ 
+ 	if (mark->connector->type != FSNOTIFY_OBJ_TYPE_INODE)
+ 		return;
+@@ -84,12 +87,16 @@ static void inotify_fdinfo(struct seq_file *m, struct fsnotify_mark *mark)
+ 	inode_mark = container_of(mark, struct inotify_inode_mark, fsn_mark);
+ 	inode = igrab(fsnotify_conn_inode(mark->connector));
+ 	if (inode) {
++		buf = kmalloc(PATH_MAX, GFP_KERNEL);
++		p = d_path(&inode_mark->path, buf, PATH_MAX);
+ 		seq_printf(m, "inotify wd:%x ino:%lx sdev:%x mask:%x ignored_mask:0 ",
+ 			   inode_mark->wd, inode->i_ino, inode->i_sb->s_dev,
+ 			   inotify_mark_user_mask(mark));
+ 		show_mark_fhandle(m, inode);
++		seq_printf(m, " path:%s", p);
+ 		seq_putc(m, '\n');
+ 		iput(inode);
++		kfree(buf);
+ 	}
+ }
+ 
+diff --git a/fs/notify/inotify/inotify.h b/fs/notify/inotify/inotify.h
+index 8b8bf52dd08b..7af76b545838 100644
+--- a/fs/notify/inotify/inotify.h
++++ b/fs/notify/inotify/inotify.h
+@@ -14,6 +14,7 @@ struct inotify_event_info {
+ 
+ struct inotify_inode_mark {
+ 	struct fsnotify_mark fsn_mark;
++	struct path path;
+ 	int wd;
+ };
+ 
+diff --git a/fs/notify/inotify/inotify_user.c b/fs/notify/inotify/inotify_user.c
+index b949b2c02f4b..86c3ee7a334f 100644
+--- a/fs/notify/inotify/inotify_user.c
++++ b/fs/notify/inotify/inotify_user.c
+@@ -502,7 +502,7 @@ void inotify_ignored_and_remove_idr(struct fsnotify_mark *fsn_mark,
+ 
+ static int inotify_update_existing_watch(struct fsnotify_group *group,
+ 					 struct inode *inode,
+-					 u32 arg)
++					 u32 arg, struct path *path)
+ {
+ 	struct fsnotify_mark *fsn_mark;
+ 	struct inotify_inode_mark *i_mark;
+@@ -547,6 +547,7 @@ static int inotify_update_existing_watch(struct fsnotify_group *group,
+ 
+ 	/* return the wd */
+ 	ret = i_mark->wd;
++	i_mark->path = *path;
+ 
+ out:
+ 	/* match the get from fsnotify_find_mark() */
+@@ -557,7 +558,7 @@ static int inotify_update_existing_watch(struct fsnotify_group *group,
+ 
+ static int inotify_new_watch(struct fsnotify_group *group,
+ 			     struct inode *inode,
+-			     u32 arg)
++			     u32 arg, struct path *path)
+ {
+ 	struct inotify_inode_mark *tmp_i_mark;
+ 	__u32 mask;
+@@ -597,6 +598,7 @@ static int inotify_new_watch(struct fsnotify_group *group,
+ 
+ 	/* return the watch descriptor for this new mark */
+ 	ret = tmp_i_mark->wd;
++	tmp_i_mark->path = *path;
+ 
+ out_err:
+ 	/* match the ref from fsnotify_init_mark() */
+@@ -605,16 +607,17 @@ static int inotify_new_watch(struct fsnotify_group *group,
+ 	return ret;
+ }
+ 
+-static int inotify_update_watch(struct fsnotify_group *group, struct inode *inode, u32 arg)
++static int inotify_update_watch(struct fsnotify_group *group,
++				struct inode *inode, u32 arg, struct path *path)
+ {
+ 	int ret = 0;
+ 
+ 	mutex_lock(&group->mark_mutex);
+ 	/* try to update and existing watch with the new arg */
+-	ret = inotify_update_existing_watch(group, inode, arg);
++	ret = inotify_update_existing_watch(group, inode, arg, path);
+ 	/* no mark present, try to add a new one */
+ 	if (ret == -ENOENT)
+-		ret = inotify_new_watch(group, inode, arg);
++		ret = inotify_new_watch(group, inode, arg, path);
+ 	mutex_unlock(&group->mark_mutex);
+ 
+ 	return ret;
+@@ -752,7 +755,7 @@ SYSCALL_DEFINE3(inotify_add_watch, int, fd, const char __user *, pathname,
+ 	group = f.file->private_data;
+ 
+ 	/* create/update an inode mark */
+-	ret = inotify_update_watch(group, inode, mask);
++	ret = inotify_update_watch(group, inode, mask, &path);
+ 	path_put(&path);
+ fput_and_out:
+ 	fdput(f);
+-- 
+2.20.1
+

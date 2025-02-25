@@ -1,0 +1,30 @@
+From 613f81548e8d8d715713270f317ea45ef2417987 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Wed, 28 Jun 2023 15:19:13 +0800
+Subject: [PATCH 19/36] clone: inherit fpu state from template thread
+
+This patch fixes pstree-fork test case fpu03.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ kernel/fork.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index c665f5d0499e..e3e909daa552 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3081,6 +3081,10 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	copy_thread_tls(args.flags, args.stack, args.stack_size, p,
+ 			args.tls, base_task);
+ 
++	/* copy fpu state */
++	memcpy(&p->thread.fpu.state, &base_task->thread.fpu.state, fpu_kernel_xstate_size);
++	set_tsk_thread_flag(p, TIF_NEED_FPU_LOAD);
++
+ 	/* restart syscall */
+ 	regs = task_pt_regs(p);
+ 	regs->ax = regs->orig_ax;
+-- 
+2.20.1
+

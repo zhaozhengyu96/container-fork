@@ -1,0 +1,73 @@
+From 5852129cd97dc218875c916e33e4ab8d6ca54273 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 25 Feb 2025 17:12:36 +0800
+Subject: [PATCH 18/36] clone: clone thread with the same tid as template
+ thread
+
+Introduce pid dance from criu. If the pidns of current process is different
+than template thread, then let the tid of new thread as the same as template
+thread.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+Signed-off-by: Zhengyu Zhao <zhaozhengyu@bytedance.com>
+---
+ include/linux/sched/task.h | 2 +-
+ kernel/fork.c              | 8 +++++++-
+ kernel/sys.c               | 2 +-
+ 3 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+index 827dcd7c0647..3451292440e3 100644
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -176,7 +176,7 @@ static inline void task_unlock(struct task_struct *p)
+ 	spin_unlock(&p->alloc_lock);
+ }
+ 
+-extern long personalized_clone(struct task_struct *);
++extern long personalized_clone(struct task_struct *base_task, pid_t new_tid);
+ extern long reparent(pid_t);
+ 
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index f8bb6f729e86..c665f5d0499e 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3036,7 +3036,7 @@ int sysctl_max_threads(struct ctl_table *table, int write,
+  * If these rules are broken, the new task may panic just after return from
+  * kernel space.
+  */
+-long personalized_clone(struct task_struct *base_task)
++long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ {
+ 	struct pid *pid;
+ 	struct task_struct *p;
+@@ -3063,6 +3063,12 @@ long personalized_clone(struct task_struct *base_task)
+ 	if (!ptrace_may_access(base_task, PTRACE_MODE_READ_REALCREDS))
+ 		return -EPERM;
+ 
++	/* create thread with specific tid */
++	if (task_active_pid_ns(current) != task_active_pid_ns(base_task)) {
++		args.set_tid = &new_tid;
++		args.set_tid_size = 1;
++	}
++
+ 	/* Clone current task */
+ 	p = copy_process(NULL, 0, 0, &args);
+ 	if (IS_ERR(p))
+diff --git a/kernel/sys.c b/kernel/sys.c
+index e605a5140acd..c7a70c5d1825 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2496,7 +2496,7 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		if (!template)
+ 			return -EINVAL;
+ 
+-		error = personalized_clone(template);
++		error = personalized_clone(template, arg2);
+ 		put_task_struct(template);
+ 		if (error < 0)
+ 			return error;
+-- 
+2.20.1
+

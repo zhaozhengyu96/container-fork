@@ -1,0 +1,55 @@
+From 3663cea2f80b54e962cce9f39845c29d31e08488 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 7 Nov 2023 09:31:25 +0800
+Subject: [PATCH 34/36] prctl: attach current task to cgroup subsystems
+ indicated by pid
+
+This is the fast path to attach current task to cgroup v1 subsystem.
+It only acquires the cgroup_mutex once, and joins to all subsystems
+in batch.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/sys.c               | 13 +++++++++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index cb262155ad54..b30685a0c407 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -250,5 +250,7 @@ struct prctl_mm_map {
+ /* Set process group ID */
+ #define PR_SET_PGID			1007
+ #define PR_SET_CAPS			1008
++/* Attach to cgroup */
++#define PR_ATTACH_CGROUP		1009
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/sys.c b/kernel/sys.c
+index f818a7256d1c..3bbd38ddbf9f 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2648,6 +2648,19 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 			return -EINVAL;
+ 		error = repair_pgid(arg2);
+ 		break;
++	case PR_ATTACH_CGROUP:
++		 /*
++		  * arg2: target cgroup pid;
++		  */
++		if (arg3 || arg4 || arg5)
++			return -EINVAL;
++		template = find_get_task_by_vpid(arg2);
++		if (!template)
++			return -ESRCH;
++
++		error = cgroup_attach_task_all(template, current);
++		put_task_struct(template);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

@@ -1,0 +1,151 @@
+From b0002a3af426719f789acce173076b0db8f88efd Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Wed, 5 Jul 2023 11:10:37 +0800
+Subject: [PATCH 21/36] rewrite reparent()
+
+There are three features added by the new version of reparent():
+1. join the target pidns indicated by pidns_fd;
+2. set the parent of current task as parent_pid;
+3. change pid to new_pid;
+
+Usage:
+    prctl(PR_REPARENT, parent_pid, pidns_fd, new_pid, 0);
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/linux/sched/task.h |  2 +-
+ kernel/fork.c              | 70 +++++++++++++++++++++++++-------------
+ kernel/sys.c               | 10 ++++--
+ 3 files changed, 55 insertions(+), 27 deletions(-)
+
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+index 3451292440e3..aff5c5eaf564 100644
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -177,6 +177,6 @@ static inline void task_unlock(struct task_struct *p)
+ }
+ 
+ extern long personalized_clone(struct task_struct *base_task, pid_t new_tid);
+-extern long reparent(pid_t);
++extern long reparent(pid_t target, int ns_fd, pid_t new_pid);
+ 
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 1a46275815cb..d7c6adb0777d 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3121,42 +3121,66 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 
+ 
+ /*
+- * Change parent of current process
++ * Change parent of current process:
++ * 1. reparent;
++ * 2. join target pidns;
++ * 3. change pid to new_pid;
+  */
+-long reparent(pid_t target)
++long reparent(pid_t target, int ns_fd, pid_t new_pid)
+ {
+ 	struct pid *pid;
+-	struct task_struct *p, *t;
+ 	struct task_struct *parent;
++	struct nsproxy *nsproxy;
++	int tid_size;
++	int ret = 0;
+ 
+-	pid = find_get_pid(target);
+-	if (!pid)
+-		return -ESRCH;
++	if(!ns_capable(current_user_ns(), CAP_SYS_ADMIN))
++		return -EACCES;
+ 
+-	/* Tid is invalid, only the pid is allowed */
+-	rcu_read_lock();
+-	if (!pid_task(pid,PIDTYPE_TGID))
+-	{
+-		rcu_read_unlock();
++	/*
++	 * Disallow to reparent process with multi-thread, for it hard
++	 * to update pidns for threads.
++	 */
++	if (get_nr_threads(current) > 1)
+ 		return -EINVAL;
+-	}
+-	rcu_read_unlock();
+-
+-	parent = get_pid_task(pid, PIDTYPE_PID);
+-	put_pid(pid);
+ 
++	parent = find_task_by_pidns_fd(target, ns_fd);
+ 	if(!parent)
+ 		return -ESRCH;
+ 
+-	p = current;
+-	write_lock_irq(&tasklist_lock);
+-	list_move(&p->sibling, &parent->children);
+-	for_each_thread(p, t) {
+-		t->real_parent = parent;
+-		t->parent = parent;
++	/* only the thread leader (process) is allowed */
++	if (!thread_group_leader(parent)) {
++		ret = -EINVAL;
++		goto err;
++	}
++
++	/* parepare new pid struct and specify the last level pid nr */
++	tid_size = new_pid > 0 ? 1 : 0;
++	pid = alloc_pid(task_active_pid_ns(parent), &new_pid, tid_size);
++	if (IS_ERR(pid)) {
++		ret = PTR_ERR(pid);
++		goto err;
+ 	}
++
++	current->pid = pid_nr(pid);
++	current->tgid = current->pid;
++	change_pid(current, PIDTYPE_PID, pid);
++	change_pid(current, PIDTYPE_TGID, pid);
++	change_pid(current, PIDTYPE_PGID, task_pgrp(parent));
++	change_pid(current, PIDTYPE_SID, task_session(parent));
++
++	/* switch pidns for children */
++	nsproxy = current->nsproxy;
++	put_pid_ns(nsproxy->pid_ns_for_children);
++	nsproxy->pid_ns_for_children = get_pid_ns(parent->nsproxy->pid_ns_for_children);
++
++	write_lock_irq(&tasklist_lock);
++	list_move(&current->sibling, &parent->children);
++	current->real_parent = parent;
++	current->parent = parent;
+ 	write_unlock_irq(&tasklist_lock);
+ 
++err:
+ 	put_task_struct(parent);
+-	return 0;
++	return ret;
+ }
+diff --git a/kernel/sys.c b/kernel/sys.c
+index c7a70c5d1825..270b71f51b08 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2510,10 +2510,14 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		current->isolate_fd = arg2 > 0 ? 1 : 0;
+ 		break;
+ 	case PR_REPARENT:
+-		if (arg3 || arg4 || arg5)
++		if (arg5)
+ 			return -EINVAL;
+-		/* arg2: new parent pid */
+-		error = reparent(arg2);
++		/*
++		 * arg2: new parent pid;
++		 * arg3: pidns fd, -1 means current pidns;
++		 * arg4: change to current pid to new pid;
++		 */
++		error = reparent(arg2, arg3, arg4);
+ 		break;
+ 	case PR_SET_POST_FORK_CB:
+ 		if (arg4 || arg5)
+-- 
+2.20.1
+

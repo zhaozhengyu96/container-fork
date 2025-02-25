@@ -1,0 +1,116 @@
+From 4d7a0fd144c485a985d005fc3a584e4e0c96188a Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Fri, 22 Sep 2023 17:38:19 +0800
+Subject: [PATCH 29/36] prctl: add command to repair process group id for
+ current task
+
+Different from current sys_setpgid, this command allows to specify pgid
+to non-existed process group.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/sys.c               | 68 ++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 70 insertions(+)
+
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 91769078443a..057462b93e4c 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -247,5 +247,7 @@ struct prctl_mm_map {
+ #define PR_CLONE_DROPCAPS		1005
+ /* Set session ID */
+ #define PR_SET_SID			1006
++/* Set process group ID */
++#define PR_SET_PGID			1007
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/sys.c b/kernel/sys.c
+index a86df119af05..f818a7256d1c 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -1074,6 +1074,66 @@ SYSCALL_DEFINE2(setpgid, pid_t, pid, pid_t, pgid)
+ 	return err;
+ }
+ 
++
++/* less sanity checker in repair mode, but require CAP_SYS_ADMIN */
++static int repair_pgid(pid_t pgid)
++{
++	struct task_struct *p = current->group_leader;
++	struct pid *pgrp;
++	pid_t pid;
++	int err;
++
++	if (!ns_capable(current->nsproxy->uts_ns->user_ns, CAP_SYS_ADMIN))
++		return -EPERM;
++
++	pid = task_pid_vnr(p);
++	if (!pgid)
++		pgid = pid;
++	if (pgid < 0)
++		return -EINVAL;
++
++	rcu_read_lock();
++	write_lock_irq(&tasklist_lock);
++
++	err = -EPERM;
++	if (p->signal->leader) {
++		err = -100;
++		goto out;
++	}
++
++	pgrp = task_pid(p);
++	if (pgid != pid) {
++		struct task_struct *g;
++
++		pgrp = find_vpid(pgid);
++		/* loosen limitation: from PIDTYPE_PGID to PIDTYPE_PID in repair mode */
++		g = pid_task(pgrp, PIDTYPE_PID);
++		if (!g) {
++			/* for task who set new pgid and then dead */
++			write_unlock_irq(&tasklist_lock);
++			pgrp = alloc_pid(task_active_pid_ns(current), &pgid, 1);
++			if (IS_ERR(pgrp)) {
++				rcu_read_unlock();
++				return -200;
++				//return PTR_ERR(pgrp);
++			}
++			write_lock_irq(&tasklist_lock);
++		} else if (task_session(g) != task_session(p)) {
++			err = -300;
++			goto out;
++		}
++	}
++
++	if (task_pgrp(p) != pgrp)
++		change_pid(p, PIDTYPE_PGID, pgrp);
++
++	err = 0;
++out:
++	write_unlock_irq(&tasklist_lock);
++	rcu_read_unlock();
++	return err;
++}
++
+ static int do_getpgid(pid_t pid)
+ {
+ 	struct task_struct *p;
+@@ -2580,6 +2640,14 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 			return -EINVAL;
+ 		error = repair_sid(arg2);
+ 		break;
++	case PR_SET_PGID:
++		/*
++		 * arg2: new pgid
++		 */
++		if (arg3 || arg4 || arg5)
++			return -EINVAL;
++		error = repair_pgid(arg2);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

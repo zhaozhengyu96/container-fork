@@ -1,0 +1,90 @@
+From 4f4b6f8bc4cd1d6666a300e5d9309fe8906a9c41 Mon Sep 17 00:00:00 2001
+From: Zeng <zengjin.321@bytedance.com>
+Date: Tue, 19 Sep 2023 19:56:02 +0800
+Subject: [PATCH 28/36] prctl: add command to repair session id for current
+ task
+
+Different from sys_setsid(), this prctl cmd allows user to specify
+which sid to be setted.
+
+Signed-off-by: Zeng <zengjin.321@bytedance.com>
+---
+ include/uapi/linux/prctl.h |  2 ++
+ kernel/sys.c               | 42 ++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 44 insertions(+)
+
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 0a29009bbb27..91769078443a 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -245,5 +245,7 @@ struct prctl_mm_map {
+ #define PR_GET_POST_FORK_CB		1004
+ /* Drop child task's caps during clone */
+ #define PR_CLONE_DROPCAPS		1005
++/* Set session ID */
++#define PR_SET_SID			1006
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 7aec5a2b85f6..a86df119af05 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -1188,6 +1188,42 @@ int ksys_setsid(void)
+ 	return err;
+ }
+ 
++/* don't do sanity checker in repair mode, but require CAP_SYS_ADMIN */
++static int repair_sid(pid_t new_sid)
++{
++	struct task_struct *group_leader = current->group_leader;
++	struct pid *sid = task_pid(group_leader);
++	pid_t pid = pid_vnr(sid);
++
++	if (!ns_capable(current->nsproxy->uts_ns->user_ns, CAP_SYS_ADMIN))
++		return -EPERM;
++
++	rcu_read_lock();
++	write_lock_irq(&tasklist_lock);
++
++	if (new_sid != pid) {
++		sid = find_vpid(new_sid);
++		if (!sid) {
++			/* for task who set new sid and then dead */
++			write_unlock_irq(&tasklist_lock);
++			sid = alloc_pid(task_active_pid_ns(current), &new_sid, 1);
++			if (IS_ERR(sid)) {
++				rcu_read_unlock();
++				return PTR_ERR(sid);
++			}
++			write_lock_irq(&tasklist_lock);
++		}
++	} else {
++		group_leader->signal->leader = 1;
++	}
++
++	set_special_pids(sid);
++	proc_clear_tty(group_leader);
++	write_unlock_irq(&tasklist_lock);
++	rcu_read_unlock();
++	return new_sid;
++}
++
+ SYSCALL_DEFINE0(setsid)
+ {
+ 	return ksys_setsid();
+@@ -2538,6 +2574,12 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
+ 		error = put_user(current->post_fork_cb, (u64 __user *)arg2);
+ 		error |= put_user(current->post_fork_arg, (u64 __user *)arg3);
+ 		break;
++	case PR_SET_SID:
++		/* arg2: new session id */
++		if (arg3 || arg4 || arg5)
++			return -EINVAL;
++		error = repair_sid(arg2);
++		break;
+ 	default:
+ 		error = -EINVAL;
+ 		break;
+-- 
+2.20.1
+

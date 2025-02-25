@@ -1,0 +1,361 @@
+From e86cc9ed04c43b99252f48c875d68b188392d049 Mon Sep 17 00:00:00 2001
+From: Jia Zhu <zhujia.zj@bytedance.com>
+Date: Tue, 11 Jul 2023 10:29:30 +0800
+Subject: [PATCH 31/36] shmem: support tmpfs remap_file_range
+
+Usage: cp --reflink src dst
+
+Signed-off-by: Jia Zhu <zhujia.zj@bytedance.com>
+---
+ fs/ioctl.c               |   8 +-
+ fs/read_write.c          |   4 +-
+ include/linux/shmem_fs.h |   8 ++
+ mm/shmem.c               | 156 ++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 171 insertions(+), 5 deletions(-)
+
+diff --git a/fs/ioctl.c b/fs/ioctl.c
+index 3118da0de158..e7d94d6bd6eb 100644
+--- a/fs/ioctl.c
++++ b/fs/ioctl.c
+@@ -11,6 +11,7 @@
+ #include <linux/compat.h>
+ #include <linux/file.h>
+ #include <linux/fs.h>
++#include <linux/mount.h>
+ #include <linux/security.h>
+ #include <linux/export.h>
+ #include <linux/uaccess.h>
+@@ -230,8 +231,11 @@ static long ioctl_file_clone(struct file *dst_file, unsigned long srcfd,
+ 	if (!src_file.file)
+ 		return -EBADF;
+ 	ret = -EXDEV;
+-	if (src_file.file->f_path.mnt != dst_file->f_path.mnt)
+-		goto fdput;
++	if (src_file.file->f_path.mnt != dst_file->f_path.mnt) {
++		if (src_file.file->f_path.mnt->mnt_sb->s_magic != TMPFS_MAGIC ||
++			dst_file->f_path.mnt->mnt_sb->s_magic != TMPFS_MAGIC)
++			goto fdput;
++	}
+ 	cloned = vfs_clone_file_range(src_file.file, off, dst_file, destoff,
+ 				      olen, 0);
+ 	if (cloned < 0)
+diff --git a/fs/read_write.c b/fs/read_write.c
+index 7458fccc59e1..38d9deac770d 100644
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -2037,7 +2037,9 @@ loff_t do_clone_file_range(struct file *file_in, loff_t pos_in,
+ 	 * the same mount. Practically, they only need to be on the same file
+ 	 * system.
+ 	 */
+-	if (file_inode(file_in)->i_sb != file_inode(file_out)->i_sb)
++	if (file_inode(file_in)->i_sb != file_inode(file_out)->i_sb &&
++		(file_inode(file_in)->i_sb->s_magic != TMPFS_MAGIC ||
++		file_inode(file_out)->i_sb->s_magic != TMPFS_MAGIC))
+ 		return -EXDEV;
+ 
+ 	ret = generic_file_rw_checks(file_in, file_out);
+diff --git a/include/linux/shmem_fs.h b/include/linux/shmem_fs.h
+index de8e4b71e3ba..a4c02fe4aaa2 100644
+--- a/include/linux/shmem_fs.h
++++ b/include/linux/shmem_fs.h
+@@ -11,6 +11,13 @@
+ 
+ /* inode in-kernel data */
+ 
++struct shmem_reflink_meta {
++	struct address_space *master_mapping;
++	struct vfsmount *master_mnt;
++	unsigned long *bitmap;
++	unsigned long nr_pages;
++};
++
+ struct shmem_inode_info {
+ 	spinlock_t		lock;
+ 	unsigned int		seals;		/* shmem seals */
+@@ -23,6 +30,7 @@ struct shmem_inode_info {
+ 	struct simple_xattrs	xattrs;		/* list of xattrs */
+ 	atomic_t		stop_eviction;	/* hold when working on inode */
+ 	struct inode		vfs_inode;
++	void 				*private;
+ };
+ 
+ struct shmem_sb_info {
+diff --git a/mm/shmem.c b/mm/shmem.c
+index aae2f408f905..5ff13666833b 100644
+--- a/mm/shmem.c
++++ b/mm/shmem.c
+@@ -38,6 +38,7 @@
+ #include <linux/hugetlb.h>
+ #include <linux/frontswap.h>
+ #include <linux/fs_parser.h>
++#include <linux/bitmap.h>
+ 
+ #include <asm/tlbflush.h> /* for arch/microblaze update_mmu_cache() */
+ 
+@@ -793,6 +794,83 @@ void shmem_unlock_mapping(struct address_space *mapping)
+ 	}
+ }
+ 
++static inline bool is_reflink_file(struct inode *inode)
++{
++	return !!SHMEM_I(inode)->private;
++}
++
++static inline void shmem_reflink_finish(struct shmem_inode_info *info)
++{
++	struct shmem_reflink_meta *meta = info->private;
++
++		bitmap_free(meta->bitmap);
++		kfree(meta);
++		info->private = NULL;
++		//iput(meta->master_mapping->host);
++		//mntput(meta->master_mnt);
++}
++
++static int shmem_reflink_copy_page(struct inode *inode, pgoff_t index)
++{
++	int err;
++	struct page *src_page, *dst_page;
++	struct shmem_inode_info *info = SHMEM_I(inode);
++	struct shmem_reflink_meta *meta = info->private;
++
++	if (!test_bit(index, meta->bitmap))
++		return 0;
++
++	err = shmem_getpage(meta->master_mapping->host, index,
++				&src_page, SGP_READ);
++	if (err) {
++		WARN(1, "reflink get src page index %lu failed %d\n", index, err);
++		return err;
++	} else if (!src_page) {
++		/* it's a hole */
++		goto out;
++	}
++	err = shmem_getpage(inode, index, &dst_page, SGP_CACHE);
++	if (err) {
++		pr_err("reflink alloc page index %lu failed\n", index);
++		unlock_page(src_page);
++		put_page(src_page);
++		return err;
++	}
++
++	copy_highpage(dst_page, src_page);
++
++	unlock_page(src_page);
++	put_page(src_page);
++	SetPageUptodate(dst_page);
++	set_page_dirty(dst_page);
++	unlock_page(dst_page);
++	put_page(dst_page);
++out:
++	clear_bit(index, meta->bitmap);
++	return 0;
++}
++
++static void shmem_reflink_copy_range(struct inode *inode, pgoff_t start,
++				  pgoff_t end)
++{
++	while (start < end) {
++		shmem_reflink_copy_page(inode, start);
++		start++;
++		cond_resched();
++	}
++}
++
++static void shmem_reflink_undo_range(struct inode *inode, pgoff_t start,
++										pgoff_t end)
++{
++	pgoff_t index;
++	struct shmem_inode_info *info = SHMEM_I(inode);
++	struct shmem_reflink_meta *meta = info->private;
++
++	for (index = start; index < end && index < meta->nr_pages; ++index)
++		clear_bit(index, meta->bitmap);
++}
++
+ /*
+  * Remove range of pages and swap entries from page cache, and free them.
+  * If !unfalloc, truncate or punch hole; if unfalloc, undo failed fallocate.
+@@ -817,6 +895,8 @@ static void shmem_undo_range(struct inode *inode, loff_t lstart, loff_t lend,
+ 
+ 	pagevec_init(&pvec);
+ 	index = start;
++	if (is_reflink_file(inode))
++		shmem_reflink_undo_range(inode, start, end);
+ 	while (index < end) {
+ 		pvec.nr = find_get_entries(mapping, index,
+ 			min(end - index, (pgoff_t)PAGEVEC_SIZE),
+@@ -879,6 +959,8 @@ static void shmem_undo_range(struct inode *inode, loff_t lstart, loff_t lend,
+ 
+ 	if (partial_start) {
+ 		struct page *page = NULL;
++		if (is_reflink_file(inode))
++			shmem_reflink_copy_page(inode, start - 1);
+ 		shmem_getpage(inode, start - 1, &page, SGP_READ);
+ 		if (page) {
+ 			unsigned int top = PAGE_SIZE;
+@@ -894,6 +976,8 @@ static void shmem_undo_range(struct inode *inode, loff_t lstart, loff_t lend,
+ 	}
+ 	if (partial_end) {
+ 		struct page *page = NULL;
++		if (is_reflink_file(inode))
++			shmem_reflink_copy_page(inode, end);
+ 		shmem_getpage(inode, end, &page, SGP_READ);
+ 		if (page) {
+ 			zero_user_segment(page, 0, partial_end);
+@@ -902,10 +986,13 @@ static void shmem_undo_range(struct inode *inode, loff_t lstart, loff_t lend,
+ 			put_page(page);
+ 		}
+ 	}
++
+ 	if (start >= end)
+ 		return;
+ 
+ 	index = start;
++	if (is_reflink_file(inode))
++		shmem_reflink_undo_range(inode, start, end);
+ 	while (index < end) {
+ 		cond_resched();
+ 
+@@ -1115,6 +1202,8 @@ static void shmem_evict_inode(struct inode *inode)
+ 		}
+ 	}
+ 
++	if (is_reflink_file(inode))
++		shmem_reflink_finish(info);
+ 	simple_xattrs_free(&info->xattrs);
+ 	WARN_ON(inode->i_blocks);
+ 	shmem_free_inode(inode->i_sb);
+@@ -2001,6 +2090,9 @@ static vm_fault_t shmem_fault(struct vm_fault *vmf)
+ 	int err;
+ 	vm_fault_t ret = VM_FAULT_LOCKED;
+ 
++	if (is_reflink_file(inode))
++		shmem_reflink_copy_page(inode, vmf->pgoff);
++
+ 	/*
+ 	 * Trinity finds that probing a hole which tmpfs is punching can
+ 	 * prevent the hole-punch from ever completing: which in turn
+@@ -2247,6 +2339,7 @@ static struct inode *shmem_get_inode(struct super_block *sb, const struct inode
+ 		inode->i_atime = inode->i_mtime = inode->i_ctime = current_time(inode);
+ 		inode->i_generation = prandom_u32();
+ 		info = SHMEM_I(inode);
++		info->private = NULL;
+ 		memset(info, 0, (char *)inode - (char *)info);
+ 		spin_lock_init(&info->lock);
+ 		atomic_set(&info->stop_eviction, 0);
+@@ -2475,6 +2568,7 @@ shmem_write_begin(struct file *file, struct address_space *mapping,
+ 			loff_t pos, unsigned len, unsigned flags,
+ 			struct page **pagep, void **fsdata)
+ {
++	int err;
+ 	struct inode *inode = mapping->host;
+ 	struct shmem_inode_info *info = SHMEM_I(inode);
+ 	pgoff_t index = pos >> PAGE_SHIFT;
+@@ -2488,6 +2582,12 @@ shmem_write_begin(struct file *file, struct address_space *mapping,
+ 			return -EPERM;
+ 	}
+ 
++	if (is_reflink_file(inode)) {
++		err = shmem_reflink_copy_page(inode, index);
++		if (err)
++			return err;
++	}
++
+ 	return shmem_getpage(inode, index, pagep, SGP_WRITE);
+ }
+ 
+@@ -2532,6 +2632,8 @@ static ssize_t shmem_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ 	struct file *file = iocb->ki_filp;
+ 	struct inode *inode = file_inode(file);
+ 	struct address_space *mapping = inode->i_mapping;
++	struct shmem_inode_info *info = SHMEM_I(inode);
++	struct shmem_reflink_meta *meta = info->private;
+ 	pgoff_t index;
+ 	unsigned long offset;
+ 	enum sgp_type sgp = SGP_READ;
+@@ -2564,8 +2666,10 @@ static ssize_t shmem_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ 			if (nr <= offset)
+ 				break;
+ 		}
+-
+-		error = shmem_getpage(inode, index, &page, sgp);
++		if (is_reflink_file(inode) && test_bit(index, meta->bitmap))
++			error = shmem_getpage(meta->master_mapping->host, index, &page, sgp);
++		else
++			error = shmem_getpage(inode, index, &page, sgp);
+ 		if (error) {
+ 			if (error == -EINVAL)
+ 				error = 0;
+@@ -2649,6 +2753,9 @@ static pgoff_t shmem_seek_hole_data(struct address_space *mapping,
+ 	bool done = false;
+ 	int i;
+ 
++	if (is_reflink_file(mapping->host))
++		shmem_reflink_copy_range(mapping->host, index, end);
++
+ 	pagevec_init(&pvec);
+ 	pvec.nr = 1;		/* start small: we may be there already */
+ 	while (!done) {
+@@ -2723,6 +2830,50 @@ static loff_t shmem_file_llseek(struct file *file, loff_t offset, int whence)
+ 	return offset;
+ }
+ 
++loff_t shmem_remap_file_range(struct file *src_file, loff_t off,
++		struct file *dst_file, loff_t destoff, loff_t len,
++		unsigned int remap_flags)
++{
++	int ret;
++	unsigned long nr_pages;
++	struct inode *src_inode = file_inode(src_file);
++	struct inode *inode = file_inode(dst_file);
++	struct shmem_inode_info *info = SHMEM_I(inode);
++	struct shmem_reflink_meta *meta;
++
++	if (remap_flags || destoff || len || off)
++		return -EOPNOTSUPP;
++	if (inode == src_inode)
++		return -EOPNOTSUPP;
++
++	lock_two_nondirectories(src_inode, inode);
++	ret = generic_remap_file_range_prep(src_file, off, dst_file,
++							 destoff, &len, remap_flags);
++	if (ret < 0 || len == 0)
++		goto out;
++
++	nr_pages = (len + PAGE_SIZE - 1) >> PAGE_SHIFT;
++	meta = kzalloc(sizeof(struct shmem_reflink_meta), GFP_KERNEL);
++	if (!meta)
++		return -ENOMEM;
++	meta->bitmap = bitmap_alloc(nr_pages, GFP_KERNEL);
++	if (!meta->bitmap)
++		return -ENOMEM;
++	meta->nr_pages = nr_pages;
++	bitmap_fill(meta->bitmap, nr_pages);
++	//ihold(src_inode);
++	//mntget(src_file->f_path.mnt);
++	//info->master_mnt = src_file->f_path.mnt;
++	meta->master_mapping = src_inode->i_mapping;
++	info->private = meta;
++	i_size_write(inode, i_size_read(src_inode));
++	inode->i_ctime = inode->i_mtime = current_time(inode);
++out:
++	unlock_two_nondirectories(src_inode, inode);
++
++	return ret < 0 ? ret : len;
++}
++
+ static long shmem_fallocate(struct file *file, int mode, loff_t offset,
+ 							 loff_t len)
+ {
+@@ -3800,6 +3951,7 @@ static const struct file_operations shmem_file_operations = {
+ 	.splice_read	= generic_file_splice_read,
+ 	.splice_write	= iter_file_splice_write,
+ 	.fallocate	= shmem_fallocate,
++	.remap_file_range = shmem_remap_file_range,
+ #endif
+ };
+ 
+-- 
+2.20.1
+

@@ -1,0 +1,348 @@
+From f84fc8b6609cc30dd3cabdfce12b06da47aecb13 Mon Sep 17 00:00:00 2001
+From: Yunhui Cui <cuiyunhui@bytedance.com>
+Date: Mon, 23 Oct 2023 15:59:08 +0800
+Subject: [PATCH 32/36] capabilities: add PR_SET_CAPS option for sys_prctl
+
+By infecting the container process, the already running container is
+cloned, which means that each process of the container forks
+independently. But the process in the container lacks some permissions
+that cannot be completed.
+
+For a container that is already running, we cannot modify the
+configuration and restart it to complete the permission elevation.
+Since capset() can only complete the setting of a subset of the
+capabilities of the process, it cannot meet the requirements for
+raising permissions. So an option is added to prctl().
+
+This modification only takes effect on the current or processes in
+the __TASK_TRACED state.
+
+Signed-off-by: Yunhui Cui <cuiyunhui@bytedance.com>
+---
+ include/linux/capability.h |   1 +
+ include/linux/cred.h       |   2 +
+ include/uapi/linux/prctl.h |   1 +
+ kernel/capability.c        | 112 ++++++++++++++++++++++++++++++++++
+ kernel/cred.c              | 121 +++++++++++++++++++++++++++++++++++++
+ security/commoncap.c       |   7 +++
+ 6 files changed, 244 insertions(+)
+
+diff --git a/include/linux/capability.h b/include/linux/capability.h
+index ecce0f43c73a..74ba4be6abaf 100644
+--- a/include/linux/capability.h
++++ b/include/linux/capability.h
+@@ -211,6 +211,7 @@ extern bool capable(int cap);
+ extern bool ns_capable(struct user_namespace *ns, int cap);
+ extern bool ns_capable_noaudit(struct user_namespace *ns, int cap);
+ extern bool ns_capable_setid(struct user_namespace *ns, int cap);
++extern int pr_capset(cap_user_header_t header, const cap_user_data_t data, pid_t pid);
+ #else
+ static inline bool has_capability(struct task_struct *t, int cap)
+ {
+diff --git a/include/linux/cred.h b/include/linux/cred.h
+index 18639c069263..4d5d8afc468a 100644
+--- a/include/linux/cred.h
++++ b/include/linux/cred.h
+@@ -160,6 +160,8 @@ extern struct cred *cred_alloc_blank(void);
+ extern struct cred *prepare_creds(void);
+ extern struct cred *prepare_exec_creds(void);
+ extern int commit_creds(struct cred *);
++extern void commit_task_creds(struct cred *, struct task_struct *);
++extern struct cred *prepare_task_creds(struct task_struct *task);
+ extern void abort_creds(struct cred *);
+ extern const struct cred *override_creds(const struct cred *);
+ extern void revert_creds(const struct cred *);
+diff --git a/include/uapi/linux/prctl.h b/include/uapi/linux/prctl.h
+index 057462b93e4c..cb262155ad54 100644
+--- a/include/uapi/linux/prctl.h
++++ b/include/uapi/linux/prctl.h
+@@ -249,5 +249,6 @@ struct prctl_mm_map {
+ #define PR_SET_SID			1006
+ /* Set process group ID */
+ #define PR_SET_PGID			1007
++#define PR_SET_CAPS			1008
+ 
+ #endif /* _LINUX_PRCTL_H */
+diff --git a/kernel/capability.c b/kernel/capability.c
+index 1444f3954d75..3cdf854d7ca7 100644
+--- a/kernel/capability.c
++++ b/kernel/capability.c
+@@ -201,6 +201,118 @@ SYSCALL_DEFINE2(capget, cap_user_header_t, header, cap_user_data_t, dataptr)
+ 	return ret;
+ }
+ 
++static int __capset(struct cred *new,
++	       const kernel_cap_t *effective,
++	       const kernel_cap_t *inheritable,
++	       const kernel_cap_t *permitted)
++{
++	new->cap_effective   = *effective;
++	new->cap_inheritable = *inheritable;
++	new->cap_permitted   = *permitted;
++
++	/*
++	 * Mask off ambient bits that are no longer both permitted and
++	 * inheritable.
++	 */
++	new->cap_ambient = cap_intersect(new->cap_ambient,
++					 cap_intersect(*permitted,
++						       *inheritable));
++	if (WARN_ON(!cap_ambient_invariant_ok(new)))
++		return -EINVAL;
++	return 0;
++}
++
++int pr_capset(cap_user_header_t header, const cap_user_data_t data, pid_t pid)
++{
++	struct task_struct *task;
++	struct __user_cap_data_struct kdata[_KERNEL_CAPABILITY_U32S];
++	unsigned i, tocopy, copybytes;
++	kernel_cap_t inheritable, permitted, effective;
++	struct cred *new;
++	const struct cred *target;
++	int ret;
++
++	if (!ns_capable(current_user_ns(), CAP_SYS_ADMIN) ||
++	    !ns_capable(current_user_ns(), CAP_SETPCAP))
++		return -EPERM;
++
++	ret = cap_validate_magic(header, &tocopy);
++	if (ret != 0)
++		return ret;
++
++	copybytes = tocopy * sizeof(struct __user_cap_data_struct);
++	if (copybytes > sizeof(kdata))
++		return -EFAULT;
++
++	if (copy_from_user(&kdata, data, copybytes))
++		return -EFAULT;
++
++	for (i = 0; i < tocopy; i++) {
++		effective.cap[i] = kdata[i].effective;
++		permitted.cap[i] = kdata[i].permitted;
++		inheritable.cap[i] = kdata[i].inheritable;
++	}
++	while (i < _KERNEL_CAPABILITY_U32S) {
++		effective.cap[i] = 0;
++		permitted.cap[i] = 0;
++		inheritable.cap[i] = 0;
++		i++;
++	}
++
++	effective.cap[CAP_LAST_U32] &= CAP_LAST_U32_VALID_MASK;
++	permitted.cap[CAP_LAST_U32] &= CAP_LAST_U32_VALID_MASK;
++	inheritable.cap[CAP_LAST_U32] &= CAP_LAST_U32_VALID_MASK;
++
++	if (!pid) {
++		task = current;
++		get_task_struct(task);
++		target = current_cred();
++	} else {
++		rcu_read_lock();
++		task = find_task_by_vpid(pid);
++		if (!task) {
++			rcu_read_unlock();
++			return -ESRCH;
++		}
++		get_task_struct(task);
++		rcu_read_unlock();
++
++		if (!task_is_traced(task)) {
++			ret = -EINVAL;
++			goto out;
++		}
++		/*
++		 * Check if this process has the right to modify the specified
++		 * process. Use the regular "ptrace_may_access()" checks.
++		 */
++		if (!ptrace_may_access(task, PTRACE_MODE_READ_REALCREDS)) {
++			ret = -EPERM;
++			goto out;
++		}
++		target = __task_cred(task);
++	}
++
++	new = prepare_task_creds(task);
++	if (!new) {
++		ret = -ENOMEM;
++		goto out;
++	}
++	ret = __capset(new, &effective, &inheritable, &permitted);
++	if (ret < 0)
++		goto error;
++	audit_log_capset(new, target);
++	commit_task_creds(new, task);
++	put_task_struct(task);
++
++	return 0;
++error:
++	abort_creds(new);
++out:
++	put_task_struct(task);
++	return ret;
++}
++EXPORT_SYMBOL(pr_capset);
++
+ /**
+  * sys_capset - set capabilities for a process or (*) a group of processes
+  * @header: pointer to struct that contains capability version and
+diff --git a/kernel/cred.c b/kernel/cred.c
+index bd98d35c0005..0de724e94161 100644
+--- a/kernel/cred.c
++++ b/kernel/cred.c
+@@ -293,6 +293,51 @@ struct cred *prepare_creds(void)
+ }
+ EXPORT_SYMBOL(prepare_creds);
+ 
++struct cred *prepare_task_creds(struct task_struct *task)
++{
++	const struct cred *old;
++	struct cred *new;
++
++	validate_process_creds();
++
++	new = kmem_cache_alloc(cred_jar, GFP_KERNEL);
++	if (!new)
++		return NULL;
++
++	kdebug("prepare_creds() alloc %p", new);
++
++	old = task->cred;
++	memcpy(new, old, sizeof(struct cred));
++
++	new->non_rcu = 0;
++	atomic_set(&new->usage, 1);
++	set_cred_subscribers(new, 0);
++	get_group_info(new->group_info);
++	get_uid(new->user);
++	get_user_ns(new->user_ns);
++
++#ifdef CONFIG_KEYS
++	key_get(new->session_keyring);
++	key_get(new->process_keyring);
++	key_get(new->thread_keyring);
++	key_get(new->request_key_auth);
++#endif
++
++#ifdef CONFIG_SECURITY
++	new->security = NULL;
++#endif
++
++	if (security_prepare_creds(new, old, GFP_KERNEL_ACCOUNT) < 0)
++		goto error;
++	validate_creds(new);
++	return new;
++
++error:
++	abort_creds(new);
++	return NULL;
++}
++EXPORT_SYMBOL(prepare_task_creds);
++
+ /*
+  * Prepare credentials for current to perform an execve()
+  * - The caller must hold ->cred_guard_mutex
+@@ -526,6 +571,82 @@ int commit_creds(struct cred *new)
+ }
+ EXPORT_SYMBOL(commit_creds);
+ 
++void commit_task_creds(struct cred *new, struct task_struct *task)
++{
++	const struct cred *old = task->real_cred;
++
++	kdebug("commit_creds(%p{%d,%d})", new,
++	       atomic_read(&new->usage),
++	       read_cred_subscribers(new));
++
++	BUG_ON(task->cred != old);
++#ifdef CONFIG_DEBUG_CREDENTIALS
++	BUG_ON(read_cred_subscribers(old) < 2);
++	validate_creds(old);
++	validate_creds(new);
++#endif
++	BUG_ON(atomic_read(&new->usage) < 1);
++
++	get_cred(new); /* we will require a ref for the subj creds too */
++
++	/* dumpability changes */
++	if (!uid_eq(old->euid, new->euid) ||
++	    !gid_eq(old->egid, new->egid) ||
++	    !uid_eq(old->fsuid, new->fsuid) ||
++	    !gid_eq(old->fsgid, new->fsgid)) {
++		if (task->mm)
++			set_dumpable(task->mm, suid_dumpable);
++		task->pdeath_signal = 0;
++		/*
++		 * If a task drops privileges and becomes nondumpable,
++		 * the dumpability change must become visible before
++		 * the credential change; otherwise, a __ptrace_may_access()
++		 * racing with this change may be able to attach to a task it
++		 * shouldn't be able to attach to (as if the task had dropped
++		 * privileges without becoming nondumpable).
++		 * Pairs with a read barrier in __ptrace_may_access().
++		 */
++		smp_wmb();
++	}
++
++	/* alter the thread keyring */
++	if (!uid_eq(new->fsuid, old->fsuid))
++		key_fsuid_changed(new);
++	if (!gid_eq(new->fsgid, old->fsgid))
++		key_fsgid_changed(new);
++
++	/* do it
++	 * RLIMIT_NPROC limits on user->processes have already been checked
++	 * in set_user().
++	 */
++	alter_cred_subscribers(new, 2);
++	if (new->user != old->user)
++		atomic_inc(&new->user->processes);
++	rcu_assign_pointer(task->real_cred, new);
++	rcu_assign_pointer(task->cred, new);
++	if (new->user != old->user)
++		atomic_dec(&old->user->processes);
++	alter_cred_subscribers(old, -2);
++
++	/* send notifications */
++	if (!uid_eq(new->uid,   old->uid)  ||
++	    !uid_eq(new->euid,  old->euid) ||
++	    !uid_eq(new->suid,  old->suid) ||
++	    !uid_eq(new->fsuid, old->fsuid))
++		proc_id_connector(task, PROC_EVENT_UID);
++
++	if (!gid_eq(new->gid,   old->gid)  ||
++	    !gid_eq(new->egid,  old->egid) ||
++	    !gid_eq(new->sgid,  old->sgid) ||
++	    !gid_eq(new->fsgid, old->fsgid))
++		proc_id_connector(task, PROC_EVENT_GID);
++
++	/* release the old obj and subj refs both */
++	put_cred(old);
++	put_cred(old);
++}
++EXPORT_SYMBOL(commit_task_creds);
++
+ /**
+  * abort_creds - Discard a set of credentials and unlock the current task
+  * @new: The credentials that were going to be applied
+diff --git a/security/commoncap.c b/security/commoncap.c
+index 482807dec118..79fd89b34472 100644
+--- a/security/commoncap.c
++++ b/security/commoncap.c
+@@ -1266,6 +1266,13 @@ int cap_task_prctl(int option, unsigned long arg2, unsigned long arg3,
+ 			new->securebits &= ~issecure_mask(SECURE_KEEP_CAPS);
+ 		return commit_creds(new);
+ 
++	case PR_SET_CAPS:
++		if (unlikely(!access_ok((void __user *)arg2, sizeof(cap_user_header_t))))
++			return -EFAULT;
++		if (unlikely(!access_ok((void __user *)arg3, sizeof(cap_user_data_t))))
++			return -EFAULT;
++		return pr_capset((cap_user_header_t)arg2, (cap_user_data_t)arg3, (pid_t)arg4);
++
+ 	case PR_CAP_AMBIENT:
+ 		if (arg2 == PR_CAP_AMBIENT_CLEAR_ALL) {
+ 			if (arg3 | arg4 | arg5)
+-- 
+2.20.1
+

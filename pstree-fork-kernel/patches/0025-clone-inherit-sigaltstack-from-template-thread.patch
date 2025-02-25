@@ -1,0 +1,34 @@
+From 74bdb232d74a1b04e4c3f0e9faab518224c6bf9b Mon Sep 17 00:00:00 2001
+From: "maxing.lan" <maxing.lan@bytedance.com>
+Date: Fri, 21 Jul 2023 10:22:10 +0800
+Subject: [PATCH 25/36] clone: inherit sigaltstack from template thread
+
+This patch fixes the following error:
+
+	signal 23 received on thread with no signal stack
+	fatal error: non-Go code disabled sigaltstack
+
+Signed-off-by: maxing.lan <maxing.lan@bytedance.com>
+---
+ kernel/fork.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/kernel/fork.c b/kernel/fork.c
+index e1d12193ea4a..290bf2d78bdf 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -3102,6 +3102,11 @@ long personalized_clone(struct task_struct *base_task, pid_t new_tid)
+ 	/* copy pending signals */
+ 	copy_sigqueue(&p->pending, &base_task->pending);
+ 
++	/* copy sigaltstack */
++	p->sas_ss_sp = base_task->sas_ss_sp;
++	p->sas_ss_size = base_task->sas_ss_size;
++	p->sas_ss_flags = base_task->sas_ss_flags;
++
+ 	/* restart syscall */
+ 	regs = task_pt_regs(p);
+ 	regs->ax = regs->orig_ax;
+-- 
+2.20.1
+
