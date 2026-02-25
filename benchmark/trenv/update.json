@@ -1,0 +1,43 @@
+{
+        "process": {
+                "args": [
+			"/env/criu",
+			"restore",
+			"--shell-job",
+			"--lazy-pages",
+			"-v4",
+			"-o",
+			"/criu.log",
+			"-D",
+			"/image"
+                ],
+                "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "test=use_for_test"
+                ]
+        },
+        "mounts": [
+                {
+                        "destination": "/code",
+                        "type": "bind",
+                        "source": "/run/trenv/code",
+                        "options": [
+                                "rbind",
+                                "ro"
+                        ]
+                },
+                {
+                        "destination": "/image",
+                        "type": "bind",
+                        "source": "/run/trenv/image/FIXME/image",
+                        "options": [
+                                "rbind",
+                                "ro"
+                        ]
+		}
+        ],
+        "linux": {
+                "resources": {
+                }
+        }
+}

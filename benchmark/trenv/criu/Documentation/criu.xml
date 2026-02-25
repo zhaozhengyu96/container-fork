@@ -1,0 +1,1959 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN" "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+<?asciidoc-toc?>
+<?asciidoc-numbered?>
+<refentry lang="en">
+<refentryinfo>
+    <title>CRIU(8)</title>
+</refentryinfo>
+<refmeta>
+<refentrytitle>criu</refentrytitle>
+<manvolnum>8</manvolnum>
+<refmiscinfo class="source">criu</refmiscinfo>
+<refmiscinfo class="manual">CRIU Manual</refmiscinfo>
+<refmiscinfo class="version">3.17</refmiscinfo>
+</refmeta>
+<refnamediv>
+    <refname>criu</refname>
+    <refpurpose>checkpoint/restore in userspace</refpurpose>
+</refnamediv>
+<refsynopsisdiv id="_synopsis">
+<simpara><emphasis role="strong">criu</emphasis> <emphasis>command</emphasis> [<emphasis>option</emphasis> &#8230;]</simpara>
+</refsynopsisdiv>
+<refsect1 id="_description">
+<title>DESCRIPTION</title>
+<simpara><emphasis role="strong">criu</emphasis> is a tool for checkpointing and restoring running applications.
+It does this by saving their state as a collection of files (see the <emphasis role="strong">dump</emphasis>
+command) and creating equivalent processes from those files (see the <emphasis role="strong">restore</emphasis>
+command). The restore operation can be performed at a later time,
+on a different system, or both.</simpara>
+</refsect1>
+<refsect1 id="_options">
+<title>OPTIONS</title>
+<simpara>Most of the long flags can be
+prefixed with <emphasis role="strong">no-</emphasis> to negate the option (example: <emphasis role="strong">--display-stats</emphasis>
+and <emphasis role="strong">--no-display-stats</emphasis>).</simpara>
+<refsect2 id="_common_options">
+<title>Common options</title>
+<simpara>Common options are applicable to any <emphasis>command</emphasis>.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">-v</emphasis>[<emphasis role="strong">v</emphasis>&#8230;], <emphasis role="strong">--verbosity</emphasis>
+</term>
+<listitem>
+<simpara>
+    Increase verbosity up from the default level. In case of short option,
+    multiple <emphasis role="strong">v</emphasis> can be used, each increasing verbosity by one.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-v</emphasis><emphasis>num</emphasis>, <emphasis role="strong">--verbosity=</emphasis><emphasis>num</emphasis>
+</term>
+<listitem>
+<simpara>
+    Set verbosity level to <emphasis>num</emphasis>. The higher the level, the more output
+    is produced.
+   <?asciidoc-br?>
+The following levels are available:
+</simpara>
+<itemizedlist>
+<listitem>
+<simpara>
+<emphasis role="strong">-v0</emphasis>
+        no output;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">-v1</emphasis>
+        only errors;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">-v2</emphasis>
+        above plus warnings (this is the default level);
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">-v3</emphasis>
+        above plus information messages and timestamps;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">-v4</emphasis>
+        above plus lots of debug.
+</simpara>
+</listitem>
+</itemizedlist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--config</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Pass a specific configuration file to criu.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--no-default-config</emphasis>
+</term>
+<listitem>
+<simpara>
+    Disable parsing of default configuration files.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--pidfile</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Write root task, service or page-server pid into a <emphasis>file</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-o</emphasis>, <emphasis role="strong">--log-file</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Write logging messages to a <emphasis>file</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--display-stats</emphasis>
+</term>
+<listitem>
+<simpara>
+    During dump, as well as during restore, <emphasis role="strong">criu</emphasis> collects some statistics,
+    like the time required to dump or restore the process, or the
+    number of pages dumped or restored. This information is always
+    saved to the <emphasis role="strong">stats-dump</emphasis> and <emphasis role="strong">stats-restore</emphasis> files, and can
+    be shown using <emphasis role="strong">crit</emphasis>(1). The option <emphasis role="strong">--display-stats</emphasis>
+    prints out this information on the console at the end
+    of a dump or restore operation.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-D</emphasis>, <emphasis role="strong">--images-dir</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use <emphasis>path</emphasis> as a base directory where to look for sets of image files.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--stream</emphasis>
+</term>
+<listitem>
+<simpara>
+    dump/restore images using criu-image-streamer.
+    See <ulink url="https://github.com/checkpoint-restore/criu-image-streamer">https://github.com/checkpoint-restore/criu-image-streamer</ulink> for detailed
+    usage.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--prev-images-dir</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use <emphasis>path</emphasis> as a parent directory where to look for sets of image files.
+    This option makes sense in case of incremental dumps.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-W</emphasis>, <emphasis role="strong">--work-dir</emphasis> <emphasis>dir</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use directory <emphasis>dir</emphasis> for putting logs, pidfiles and statistics. If not
+    specified, <emphasis>path</emphasis> from <emphasis role="strong">-D</emphasis> option is taken.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--close</emphasis> <emphasis>fd</emphasis>
+</term>
+<listitem>
+<simpara>
+    Close file descriptor <emphasis>fd</emphasis> before performing any actions.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-L</emphasis>, <emphasis role="strong">--libdir</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Path to plugins directory.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--enable-fs</emphasis> [<emphasis>fs</emphasis>[,<emphasis>fs</emphasis>&#8230;]]
+</term>
+<listitem>
+<simpara>
+    Specify a comma-separated list of filesystem names that should
+    be auto-detected. The value <emphasis>all</emphasis> enables auto-detection for
+    all filesystems.
+</simpara>
+<simpara>Note: This option is not safe, use at your own risk.
+Auto-detecting a filesystem mount assumes that the mountpoint can
+be restored with <emphasis role="strong">mount(src, mountpoint, flags, options)</emphasis>. When used,
+<emphasis role="strong">dump</emphasis> is expected to always succeed if a mountpoint is to be
+auto-detected, however <emphasis role="strong">restore</emphasis> may fail (or do something wrong)
+if the assumption for restore logic is incorrect. This option is
+not compatible with <emphasis role="strong">--external</emphasis> <emphasis role="strong">dev</emphasis>.</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--action-script</emphasis> <emphasis>script</emphasis>
+</term>
+<listitem>
+<simpara>
+    Add an external action script to be executed at certain stages.
+    The environment variable <emphasis role="strong">CRTOOLS_SCRIPT_ACTION</emphasis> is available
+    to the script to find out which action is being executed, and
+    its value can be one of the following:
+</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">pre-dump</emphasis>
+</term>
+<listitem>
+<simpara>
+            run prior to beginning a <emphasis role="strong">dump</emphasis>
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">post-dump</emphasis>
+</term>
+<listitem>
+<simpara>
+            run upon <emphasis role="strong">dump</emphasis> completion
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">pre-restore</emphasis>
+</term>
+<listitem>
+<simpara>
+            run prior to beginning a <emphasis role="strong">restore</emphasis>
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">post-restore</emphasis>
+</term>
+<listitem>
+<simpara>
+            run upon <emphasis role="strong">restore</emphasis> completion
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">pre-resume</emphasis>
+</term>
+<listitem>
+<simpara>
+            run when all processes and resources are
+            restored but tasks are stopped waiting for
+            final kick to run. Must not fail.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">post-resume</emphasis>
+</term>
+<listitem>
+<simpara>
+            called at the very end, when everything is
+            restored and processes were resumed
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">network-lock</emphasis>
+</term>
+<listitem>
+<simpara>
+            run to lock network in a target network namespace
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">network-unlock</emphasis>
+</term>
+<listitem>
+<simpara>
+            run to unlock network in a target network namespace
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">setup-namespaces</emphasis>
+</term>
+<listitem>
+<simpara>
+            run once root task has just been created
+            with required namespaces. Note it is an early stage
+            of restore, when nothing is restored yet, except for
+            namespaces themselves
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">post-setup-namespaces</emphasis>
+</term>
+<listitem>
+<simpara>
+            called after the namespaces are configured
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">orphan-pts-master</emphasis>
+</term>
+<listitem>
+<simpara>
+            called after master pty is opened and unlocked. This
+            hook can be used only in the RPC mode, and the
+            notification message contains a file descriptor for
+            the master pty
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--unprivileged</emphasis>
+</term>
+<listitem>
+<simpara>
+    This option tells <emphasis role="strong">criu</emphasis> to accept the limitations when running
+    as non-root. Running as non-root requires <emphasis role="strong">criu</emphasis> at least to have
+    <emphasis role="strong">CAP_SYS_ADMIN</emphasis> or <emphasis role="strong">CAP_CHECKPOINT_RESTORE</emphasis>. For details about running
+    <emphasis role="strong">criu</emphasis> as non-root please consult the <emphasis role="strong">NON-ROOT</emphasis> section.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-V</emphasis>, <emphasis role="strong">--version</emphasis>
+</term>
+<listitem>
+<simpara>
+    Print program version and exit.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-h</emphasis>, <emphasis role="strong">--help</emphasis>
+</term>
+<listitem>
+<simpara>
+    Print some help and exit.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_pre_dump_emphasis">
+<title><emphasis role="strong">pre-dump</emphasis></title>
+<simpara>Performs the pre-dump procedure, during which <emphasis role="strong">criu</emphasis> creates a snapshot of
+memory changes since the previous <emphasis role="strong">pre-dump</emphasis>. Note that during this
+<emphasis role="strong">criu</emphasis> also creates the fsnotify cache which speeds up the <emphasis role="strong">restore</emphasis>
+procedure. <emphasis role="strong">pre-dump</emphasis> requires at least <emphasis role="strong">-t</emphasis> option (see <emphasis role="strong">dump</emphasis> below).
+In addition, <emphasis role="strong">page-server</emphasis> options may be specified.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">--track-mem</emphasis>
+</term>
+<listitem>
+<simpara>
+    Turn on memory changes tracker in the kernel. If the option is
+    not passed the memory tracker get turned on implicitly.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--pre-dump-mode</emphasis>=<emphasis>mode</emphasis>
+</term>
+<listitem>
+<simpara>
+    There are two <emphasis>mode</emphasis> to operate pre-dump algorithm. The <emphasis>splice</emphasis> mode
+    is parasite based, whereas <emphasis>read</emphasis> mode is based on process_vm_readv
+    syscall. The <emphasis>read</emphasis> mode incurs reduced frozen time and reduced
+    memory pressure as compared to <emphasis>splice</emphasis> mode. Default is <emphasis>splice</emphasis> mode.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_dump_emphasis">
+<title><emphasis role="strong">dump</emphasis></title>
+<simpara>Performs a checkpoint procedure.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">-t</emphasis>, <emphasis role="strong">--tree</emphasis> <emphasis>pid</emphasis>
+</term>
+<listitem>
+<simpara>
+    Checkpoint the whole process tree starting from <emphasis>pid</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-R</emphasis>, <emphasis role="strong">--leave-running</emphasis>
+</term>
+<listitem>
+<simpara>
+    Leave tasks in running state after checkpoint, instead of killing. This
+    option is pretty dangerous and should be used only if you understand
+    what you are doing.
+</simpara>
+<simpara>Note if task is about to run after been checkpointed, it can modify
+TCP connections, delete files and do other dangerous actions. Therefore,
+<emphasis role="strong">criu</emphasis> can not guarantee that the next <emphasis role="strong">restore</emphasis> action will succeed.
+Most likely if this option is used, at least the file system snapshot
+must be made with the help of <emphasis role="strong">post-dump</emphasis> action script.</simpara>
+<simpara>In other words, do not use it unless really needed.</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-s</emphasis>, <emphasis role="strong">--leave-stopped</emphasis>
+</term>
+<listitem>
+<simpara>
+    Leave tasks in stopped state after checkpoint, instead of killing.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis>type</emphasis><emphasis role="strong">[</emphasis><emphasis>id</emphasis><emphasis role="strong">]:</emphasis><emphasis>value</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump an instance of an external resource. The generic syntax is
+    <emphasis>type</emphasis> of resource, followed by resource <emphasis>id</emphasis> (enclosed in literal
+    square brackets), and optional <emphasis>value</emphasis> (prepended by a literal colon).
+    The following resource types are currently supported: <emphasis role="strong">mnt</emphasis>, <emphasis role="strong">dev</emphasis>,
+    <emphasis role="strong">file</emphasis>, <emphasis role="strong">tty</emphasis>, <emphasis role="strong">unix</emphasis>. Syntax depends on type.
+    Note to restore external resources, either <emphasis role="strong">--external</emphasis> or <emphasis role="strong">--inherit-fd</emphasis>
+    is used, depending on resource type.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">mnt[</emphasis><emphasis>mountpoint</emphasis><emphasis role="strong">]:</emphasis><emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump an external bind mount referenced by <emphasis>mountpoint</emphasis>, saving it
+    to image under the identifier <emphasis>name</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">mnt[]:</emphasis><emphasis>flags</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump all external bind mounts, autodetecting those. Optional <emphasis>flags</emphasis>
+    can contain <emphasis role="strong">m</emphasis> to also dump external master mounts, <emphasis role="strong">s</emphasis> to also
+    dump external shared mounts (default behavior is to abort dumping
+    if such mounts are found). If <emphasis>flags</emphasis> are not provided, colon
+    is optional.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">dev[</emphasis><emphasis>major</emphasis><emphasis role="strong">/</emphasis><emphasis>minor</emphasis><emphasis role="strong">]:</emphasis><emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Allow to dump a mount namespace having a real block device mounted.
+    A block device is identified by its <emphasis>major</emphasis> and <emphasis>minor</emphasis> numbers,
+    and <emphasis role="strong">criu</emphasis> saves its information to image under the identifier <emphasis>name</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">file[</emphasis><emphasis>mnt_id</emphasis><emphasis role="strong">:</emphasis><emphasis>inode</emphasis><emphasis role="strong">]</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump an external file, i.e. an opened file that is can not be resolved
+    from the current mount namespace, which can not be dumped without using
+    this option. The file is identified by <emphasis>mnt_id</emphasis> (a field obtained from
+    <emphasis role="strong">/proc/</emphasis><emphasis>pid</emphasis><emphasis role="strong">/fdinfo/</emphasis><emphasis>N</emphasis>) and <emphasis>inode</emphasis> (as returned by
+    <emphasis role="strong">stat</emphasis>(2)).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">tty[</emphasis><emphasis>rdev</emphasis><emphasis role="strong">:</emphasis><emphasis>dev</emphasis><emphasis role="strong">]</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump an external TTY, identified by <emphasis role="strong">st_rdev</emphasis> and <emphasis role="strong">st_dev</emphasis> fields
+    returned by <emphasis role="strong">stat</emphasis>(2).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">unix[</emphasis><emphasis>id</emphasis><emphasis role="strong">]</emphasis>
+</term>
+<listitem>
+<simpara>
+    Tell <emphasis role="strong">criu</emphasis> that one end of a pair of UNIX sockets (created by
+    <emphasis role="strong">socketpair</emphasis>(2)) with the given <emphasis>id</emphasis> is OK to be disconnected.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">net[</emphasis><emphasis>inode</emphasis><emphasis role="strong">]:</emphasis><emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Mark a network namespace as external and do not include it in the
+    checkpoint. The label <emphasis>name</emphasis> can be used with <emphasis role="strong">--inherit-fd</emphasis> during
+    restore to specify a file descriptor to a preconfigured network
+    namespace.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">pid[</emphasis><emphasis>inode</emphasis><emphasis role="strong">]:</emphasis><emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Mark a PID namespace as external. This can be later used to restore
+    a process into an existing PID namespace. The label <emphasis>name</emphasis> can be
+    used to assign another PID namespace during restore with the help
+    of <emphasis role="strong">--inherit-fd</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--freeze-cgroup</emphasis>
+</term>
+<listitem>
+<simpara>
+   Use cgroup freezer to collect processes.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--manage-cgroups</emphasis>
+</term>
+<listitem>
+<simpara>
+    Collect cgroups into the image thus they gonna be restored then.
+    Without this option, <emphasis role="strong">criu</emphasis> will not save cgroups configuration
+    associated with a task.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-props</emphasis> <emphasis>spec</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specify controllers and their properties to be saved into the
+    image file. <emphasis role="strong">criu</emphasis> predefines specifications for common controllers,
+    but since the kernel can add new controllers and modify their
+    properties, there should be a way to specify ones matched the kernel.
+</simpara>
+<simpara><emphasis>spec</emphasis> argument describes the controller and properties specification in
+a simplified YAML form:</simpara>
+<screen>"c1":
+ - "strategy": "merge"
+ - "properties": ["a", "b"]
+"c2":
+ - "strategy": "replace"
+ - "properties": ["c", "d"]</screen>
+<simpara>where <emphasis>c1</emphasis> and <emphasis>c2</emphasis> are controllers names, and <emphasis>a</emphasis>, <emphasis>b</emphasis>, <emphasis>c</emphasis>, <emphasis>d</emphasis> are
+their properties.</simpara>
+<simpara>Note the format: double quotes, spaces and new lines are required.
+The <emphasis>strategy</emphasis> specifies what to do if a controller specified already
+exists as a built-in one: <emphasis role="strong">criu</emphasis> can either <emphasis role="strong">merge</emphasis> or <emphasis role="strong">replace</emphasis> such.</simpara>
+<simpara>For example, the command line for the above example should look like this:</simpara>
+<screen>--cgroup-props "\"c1\":\n - \"strategy\": \"merge\"\n - \"properties\": [\"a\", \"b\"]\n \"c2\":\n - \"strategy\": \"replace\"\n - \"properties\": [\"c\", \"d\"]"</screen>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-props-file</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Same as <emphasis role="strong">--cgroup-props</emphasis>, except the specification is read from
+    the <emphasis>file</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-dump-controller</emphasis> <emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump a controller with <emphasis>name</emphasis> only, skipping anything else that was
+    discovered automatically (usually via <emphasis role="strong">/proc</emphasis>). This option is
+    useful when one needs <emphasis role="strong">criu</emphasis> to skip some controllers.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-yard</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Instead of trying to mount cgroups in CRIU, provide a path to a directory
+    with already created cgroup yard. Useful if you don&#8217;t want to grant
+    CAP_SYS_ADMIN to CRIU. For every cgroup mount there should be exactly one
+    directory. If there is only one controller in this mount, the dir&#8217;s name
+    should be just the name of the controller. If there are multiple controllers
+    comounted, the directory name should have them be separated by a comma.
+</simpara>
+<simpara>For example, if <emphasis role="strong">/proc/cgroups</emphasis> looks like this:</simpara>
+<screen>#subsys_name hierarchy num_cgroups enabled
+cpu          1         1           1
+devices      2         2           1
+freezer      2         2           1</screen>
+<simpara>then you can create the cgroup yard by the following commands:</simpara>
+<screen>mkdir private_yard
+cd private_yard
+mkdir cpu
+mount -t cgroup -o cpu none cpu
+mkdir devices,freezer
+mount -t cgroup -o devices,freezer none devices,freezer</screen>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tcp-established</emphasis>
+</term>
+<listitem>
+<simpara>
+    Checkpoint established TCP connections.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tcp-close</emphasis>
+</term>
+<listitem>
+<simpara>
+    Don&#8217;t dump the state of, or block, established tcp connections
+    (including the connection is once established but now closed).
+    This is useful when tcp connections are not going to be restored.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--skip-in-flight</emphasis>
+</term>
+<listitem>
+<simpara>
+    This option skips in-flight TCP connections. If any TCP connections
+    that are not yet completely established are found, <emphasis role="strong">criu</emphasis> ignores
+    these connections, rather than errors out.
+    The TCP stack on the client side is expected to handle the
+    re-connect gracefully.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--evasive-devices</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use any path to a device file if the original one is inaccessible.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--page-server</emphasis>
+</term>
+<listitem>
+<simpara>
+    Send pages to a page server (see the <emphasis role="strong">page-server</emphasis> command).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--force-irmap</emphasis>
+</term>
+<listitem>
+<simpara>
+    Force resolving names for inotify and fsnotify watches.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--auto-dedup</emphasis>
+</term>
+<listitem>
+<simpara>
+    Deduplicate "old" data in pages images of previous <emphasis role="strong">dump</emphasis>. This option
+    implies incremental <emphasis role="strong">dump</emphasis> mode (see the <emphasis role="strong">pre-dump</emphasis> command).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-l</emphasis>, <emphasis role="strong">--file-locks</emphasis>
+</term>
+<listitem>
+<simpara>
+    Dump file locks. It is necessary to make sure that all file lock users
+    are taken into dump, so it is only safe to use this for enclosed containers
+    where locks are not held by any processes outside of dumped process tree.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--link-remap</emphasis>
+</term>
+<listitem>
+<simpara>
+    Allows to link unlinked files back, if possible (modifies filesystem
+    during <emphasis role="strong">restore</emphasis>).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--timeout</emphasis> <emphasis>number</emphasis>
+</term>
+<listitem>
+<simpara>
+    Set a time limit in seconds for collecting tasks during the
+    dump operation. The timeout is 10 seconds by default.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--ghost-limit</emphasis> <emphasis>size</emphasis>
+</term>
+<listitem>
+<simpara>
+    Set the maximum size of deleted file to be carried inside image.
+    By default, up to 1M file is allowed. Using this
+    option allows to not put big deleted files inside images. Argument
+    <emphasis>size</emphasis> may be postfixed with a <emphasis role="strong">K</emphasis>, <emphasis role="strong">M</emphasis> or <emphasis role="strong">G</emphasis>, which stands for kilo-,
+    mega, and gigabytes, accordingly.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--ghost-fiemap</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable an optimization based on fiemap ioctl that can reduce the
+    number of system calls used when checkpointing highly sparse ghost
+    files. This option is enabled by default, and it can be disabled
+    with <emphasis role="strong">--no-ghost-fiemap</emphasis>. An automatic fallback to SEEK_HOLE/SEEK_DATA
+    is used when fiemap is not supported.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-j</emphasis>, <emphasis role="strong">--shell-job</emphasis>
+</term>
+<listitem>
+<simpara>
+    Allow one to dump shell jobs. This implies the restored task will
+    inherit session and process group ID from the <emphasis role="strong">criu</emphasis> itself.
+    This option also allows to migrate a single external tty connection,
+    to migrate applications like <emphasis role="strong">top</emphasis>. If used with <emphasis role="strong">dump</emphasis> command,
+    it must be specified with <emphasis role="strong">restore</emphasis> as well.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cpu-cap</emphasis> [<emphasis>cap</emphasis>[,<emphasis>cap</emphasis>&#8230;]]
+</term>
+<listitem>
+<simpara>
+    Specify CPU capabilities to write to an image file. The argument is a
+    comma-separated list of:
+</simpara>
+<itemizedlist>
+<listitem>
+<simpara>
+<emphasis role="strong">none</emphasis> to ignore capabilities at all; the image will not be produced
+      on dump, neither any check performed on restore;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">fpu</emphasis> to check if FPU module is compatible;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">ins</emphasis> to check if CPU supports all instructions required;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">cpu</emphasis> to check if CPU capabilities are exactly matching;
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">all</emphasis> for all above set.
+</simpara>
+</listitem>
+</itemizedlist>
+<simpara>By default the option is set to <emphasis role="strong">fpu</emphasis> and <emphasis role="strong">ins</emphasis>.</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-root</emphasis> [<emphasis>controller</emphasis>:]/<emphasis>newroot</emphasis>
+</term>
+<listitem>
+<simpara>
+    Change the root for the controller that will be dumped. By default, <emphasis role="strong">criu</emphasis>
+    simply dumps everything below where any of the tasks live. However, if a
+    container moves all of its tasks into a cgroup directory below the container
+    engine&#8217;s default directory for tasks, permissions will not be preserved on
+    the upper directories with no tasks in them, which may cause problems.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--lazy-pages</emphasis>
+</term>
+<listitem>
+<simpara>
+    Perform the dump procedure without writing memory pages into the
+    image files and prepare to service page requests over the
+    network. When <emphasis role="strong">dump</emphasis> runs in this mode it presumes that
+    <emphasis role="strong">lazy-pages</emphasis> daemon will connect to it and fetch memory pages to
+    lazily inject them into the restored process address space. This
+    option is intended for post-copy (lazy) migration and should be
+    used in conjunction with <emphasis role="strong">restore</emphasis> with appropriate options.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--file-validation</emphasis> [<emphasis>mode</emphasis>]
+</term>
+<listitem>
+<simpara>
+    Set the method to be used to validate open files. Validation is done
+    to ensure that the version of the file being restored is the same
+    version when it was dumped.
+</simpara>
+<simpara>The <emphasis>mode</emphasis> may be one of the following:</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">filesize</emphasis>
+</term>
+<listitem>
+<simpara>
+                To explicitly use only the file size check all the time.
+                This is the fastest and least intensive check.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">buildid</emphasis>
+</term>
+<listitem>
+<simpara>
+                To validate ELF files with their build-ID. If the
+                build-ID cannot be obtained, <emphasis>chksm-first</emphasis> method will be
+                used. This is the default if mode is unspecified.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--network-lock</emphasis> [<emphasis>mode</emphasis>]
+</term>
+<listitem>
+<simpara>
+    Set the method to be used for network locking/unlocking. Locking is done
+    to ensure that tcp packets are dropped between dump and restore. This is
+    done to avoid the kernel sending RST when a packet arrives destined for
+    the dumped process.
+</simpara>
+<simpara>The <emphasis>mode</emphasis> may be one of the following:</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">iptables</emphasis>
+</term>
+<listitem>
+<simpara>
+Use iptables rules to drop the packets.
+    This is the default if <emphasis>mode</emphasis> is not specified.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">nftables</emphasis>
+</term>
+<listitem>
+<simpara>
+Use nftables rules to drop the packets.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_restore_emphasis">
+<title><emphasis role="strong">restore</emphasis></title>
+<simpara>Restores previously checkpointed processes.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">--inherit-fd</emphasis> <emphasis role="strong">fd[</emphasis><emphasis>N</emphasis><emphasis role="strong">]:</emphasis><emphasis>resource</emphasis>
+</term>
+<listitem>
+<simpara>
+    Inherit a file descriptor. This option lets <emphasis role="strong">criu</emphasis> use an already opened
+    file descriptor <emphasis>N</emphasis> for restoring a file identified by <emphasis>resource</emphasis>.
+    This option can be used to restore an external resource dumped
+    with the help of <emphasis role="strong">--external</emphasis> <emphasis role="strong">file</emphasis>, <emphasis role="strong">tty</emphasis>, <emphasis role="strong">pid</emphasis> and <emphasis role="strong">unix</emphasis> options.
+</simpara>
+<simpara>The <emphasis>resource</emphasis> argument can be one of the following:</simpara>
+<itemizedlist>
+<listitem>
+<simpara>
+<emphasis role="strong">tty[</emphasis><emphasis>rdev</emphasis><emphasis role="strong">:</emphasis><emphasis>dev</emphasis><emphasis role="strong">]</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">pipe[</emphasis><emphasis>inode</emphasis><emphasis role="strong">]</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">socket[</emphasis><emphasis>inode</emphasis>*]*
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">file[</emphasis><emphasis>mnt_id</emphasis><emphasis role="strong">:</emphasis><emphasis>inode</emphasis><emphasis role="strong">]</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis>path/to/file</emphasis>
+</simpara>
+</listitem>
+</itemizedlist>
+<simpara>Note that square brackets used in this option arguments are literals and
+usually need to be escaped from shell.</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-d</emphasis>, <emphasis role="strong">--restore-detached</emphasis>
+</term>
+<listitem>
+<simpara>
+    Detach <emphasis role="strong">criu</emphasis> itself once restore is complete.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-s</emphasis>, <emphasis role="strong">--leave-stopped</emphasis>
+</term>
+<listitem>
+<simpara>
+    Leave tasks in stopped state after restore (rather than resuming
+    their execution).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-S</emphasis>, <emphasis role="strong">--restore-sibling</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore root task as a sibling (makes sense only with
+    <emphasis role="strong">--restore-detached</emphasis>).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--log-pid</emphasis>
+</term>
+<listitem>
+<simpara>
+    Write separate logging files per each pid.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-r</emphasis>, <emphasis role="strong">--root</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Change the root filesystem to <emphasis>path</emphasis> (when run in a mount namespace).
+    This option is required to restore a mount namespace. The directory
+    <emphasis>path</emphasis> must be a mount point and its parent must not be overmounted.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis>type</emphasis><emphasis role="strong">[</emphasis><emphasis>id</emphasis><emphasis role="strong">]:</emphasis><emphasis>value</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore an instance of an external resource. The generic syntax is
+    <emphasis>type</emphasis> of resource, followed by resource <emphasis>id</emphasis> (enclosed in literal
+    square brackets), and optional <emphasis>value</emphasis> (prepended by a literal colon).
+    The following resource types are currently supported: <emphasis role="strong">mnt</emphasis>, <emphasis role="strong">dev</emphasis>,
+    <emphasis role="strong">veth</emphasis>, <emphasis role="strong">macvlan</emphasis>. Syntax depends on type. Note to restore external
+    resources dealing with opened file descriptors (such as dumped with
+    the help of <emphasis role="strong">--external</emphasis> <emphasis role="strong">file</emphasis>, <emphasis role="strong">tty</emphasis>, and <emphasis role="strong">unix</emphasis> options), option
+    <emphasis role="strong">--inherit-fd</emphasis> should be used.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">mnt[</emphasis><emphasis>name</emphasis><emphasis role="strong">]:</emphasis><emphasis>mountpoint</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore an external bind mount referenced in the image by <emphasis>name</emphasis>,
+    bind-mounting it from the host <emphasis>mountpoint</emphasis> to a proper mount point.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external mnt[]</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore all external bind mounts (dumped with the help of
+    <emphasis role="strong">--external mnt[]</emphasis> auto-detection).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">dev[</emphasis><emphasis>name</emphasis><emphasis role="strong">]:</emphasis><emphasis>/dev/path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore an external mount device, identified in the image by <emphasis>name</emphasis>,
+    using the existing block device <emphasis>/dev/path</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">veth[</emphasis><emphasis>inner_dev</emphasis><emphasis role="strong">]:</emphasis><emphasis>outer_dev</emphasis><emphasis role="strong">@</emphasis><emphasis>bridge</emphasis>
+</term>
+<listitem>
+<simpara>
+    Set the outer VETH device name (corresponding to <emphasis>inner_dev</emphasis> being
+    restored) to <emphasis>outer_dev</emphasis>. If optional <emphasis role="strong">@</emphasis><emphasis>bridge</emphasis> is specified,
+    <emphasis>outer_dev</emphasis> is added to that bridge. If the option is not used,
+    <emphasis>outer_dev</emphasis> will be autogenerated by the kernel.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--external</emphasis> <emphasis role="strong">macvlan[</emphasis><emphasis>inner_dev</emphasis><emphasis role="strong">]:</emphasis><emphasis>outer_dev</emphasis>
+</term>
+<listitem>
+<simpara>
+    When restoring an image that have a MacVLAN device in it, this option
+    must be used to specify to which <emphasis>outer_dev</emphasis> (an existing network device
+    in CRIU namespace) the restored <emphasis>inner_dev</emphasis> should be bound to.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-J</emphasis>, <emphasis role="strong">--join-ns</emphasis> <emphasis role="strong">NS</emphasis>:{<emphasis role="strong">PID</emphasis>|<emphasis role="strong">NS_FILE</emphasis>}[,<emphasis role="strong">EXTRA_OPTS</emphasis>]
+</term>
+<listitem>
+<simpara>
+    Restore process tree inside an existing namespace. The namespace can
+    be specified in <emphasis>PID</emphasis> or <emphasis>NS_FILE</emphasis> path format (example:
+    <emphasis role="strong">--join-ns net:12345</emphasis> or <emphasis role="strong">--join-ns net:/foo/bar</emphasis>). Currently supported
+    values for <emphasis role="strong">NS</emphasis> are: <emphasis role="strong">ipc</emphasis>, <emphasis role="strong">net</emphasis>, <emphasis role="strong">time</emphasis>, <emphasis role="strong">user</emphasis>, and <emphasis role="strong">uts</emphasis>.
+    This option doesn&#8217;t support joining a PID namespace, however, this is
+    possible using <emphasis role="strong">--external</emphasis> and <emphasis role="strong">--inheritfd</emphasis>. <emphasis>EXTRA_OPTS</emphasis> is optional
+    and can be used to specify UID and GID for user namespace (e.g.,
+    <emphasis role="strong">--join-ns user:PID,UID,GID</emphasis>).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--manage-cgroups</emphasis> [<emphasis>mode</emphasis>]
+</term>
+<listitem>
+<simpara>
+    Restore cgroups configuration associated with a task from the image.
+    Controllers are always restored in an optimistic way&#8201;&#8212;&#8201;if already present
+    in system, <emphasis role="strong">criu</emphasis> reuses it, otherwise it will be created.
+</simpara>
+<simpara>The <emphasis>mode</emphasis> may be one of the following:</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">none</emphasis>
+</term>
+<listitem>
+<simpara>
+Do not restore cgroup properties but require cgroup to
+                pre-exist at the moment of <emphasis role="strong">restore</emphasis> procedure.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">props</emphasis>
+</term>
+<listitem>
+<simpara>
+Restore cgroup properties and require cgroup to pre-exist.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">soft</emphasis>
+</term>
+<listitem>
+<simpara>
+Restore cgroup properties if only cgroup has been created
+                by <emphasis role="strong">criu</emphasis>, otherwise do not restore properties. This is the
+                default if mode is unspecified.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">full</emphasis>
+</term>
+<listitem>
+<simpara>
+Always restore all cgroups and their properties.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">strict</emphasis>
+</term>
+<listitem>
+<simpara>
+Restore all cgroups and their properties from the scratch,
+                requiring them to not present in the system.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">ignore</emphasis>
+</term>
+<listitem>
+<simpara>
+Don&#8217;t deal with cgroups and pretend that they don&#8217;t exist.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-yard</emphasis> <emphasis>path</emphasis>
+</term>
+<listitem>
+<simpara>
+    Instead of trying to mount cgroups in CRIU, provide a path to a directory
+    with already created cgroup yard. For more information look in the <emphasis role="strong">dump</emphasis>
+    section.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cgroup-root</emphasis> [<emphasis>controller</emphasis><emphasis role="strong">:</emphasis>]/<emphasis>newroot</emphasis>
+</term>
+<listitem>
+<simpara>
+    Change the root cgroup the controller will be installed into. No controller
+    means that root is the default for all controllers not specified.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tcp-established</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore previously dumped established TCP connections. This implies that
+    the network has been locked between <emphasis role="strong">dump</emphasis> and <emphasis role="strong">restore</emphasis> phases so other
+    side of a connection simply notice a kind of lag.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tcp-close</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore connected TCP sockets in closed state.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--veth-pair</emphasis> <emphasis>IN</emphasis><emphasis role="strong">=</emphasis><emphasis>OUT</emphasis>
+</term>
+<listitem>
+<simpara>
+    Correspondence between outside and inside names of veth devices.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-l</emphasis>, <emphasis role="strong">--file-locks</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore file locks from the image.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--lsm-profile</emphasis> <emphasis>type</emphasis><emphasis role="strong">:</emphasis><emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specify an LSM profile to be used during restore. The <emphasis>type</emphasis> can be
+    either <emphasis role="strong">apparmor</emphasis> or <emphasis role="strong">selinux</emphasis>.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--lsm-mount-context</emphasis> <emphasis>context</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specify a new mount context to be used during restore.
+</simpara>
+<simpara>This option will only replace existing mount context information
+with the one specified with this option. Mounts without the
+<emphasis>context=</emphasis> option will not be changed.</simpara>
+<simpara>If a mountpoint has been checkpointed with an option like</simpara>
+<literallayout class="monospaced">context="system_u:object_r:container_file_t:s0:c82,c137"</literallayout>
+<simpara>it is possible to change this option using</simpara>
+<literallayout class="monospaced">--lsm-mount-context "system_u:object_r:container_file_t:s0:c204,c495"</literallayout>
+<simpara>which will result that the mountpoint will be restored
+with the new <emphasis>context=</emphasis>.</simpara>
+<simpara>This option is useful if using <emphasis role="strong">selinux</emphasis> and if the <emphasis role="strong">selinux</emphasis>
+labels need to be changed on restore like if a container is
+restored into an existing Pod.</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--auto-dedup</emphasis>
+</term>
+<listitem>
+<simpara>
+    As soon as a page is restored it get punched out from image.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">-j</emphasis>, <emphasis role="strong">--shell-job</emphasis>
+</term>
+<listitem>
+<simpara>
+    Restore shell jobs, in other words inherit session and process group
+    ID from the criu itself.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--cpu-cap</emphasis> [<emphasis>cap</emphasis>[,<emphasis>cap</emphasis>&#8230;]]
+</term>
+<listitem>
+<simpara>
+    Specify CPU capabilities to be present on the CPU the process is
+    restoring. To inverse a capability, prefix it with <emphasis role="strong">^</emphasis>. This option implies
+    that <emphasis role="strong">--cpu-cap</emphasis> has been passed on <emphasis role="strong">dump</emphasis> as well, except <emphasis role="strong">fpu</emphasis> option
+    case. The <emphasis>cap</emphasis> argument can be the following (or a set of comma-separated
+    values):
+</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">all</emphasis>
+</term>
+<listitem>
+<simpara>
+Require all capabilities. This is <emphasis role="strong">default</emphasis> mode if <emphasis role="strong">--cpu-cap</emphasis>
+                is passed without arguments. Most safe mode.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">cpu</emphasis>
+</term>
+<listitem>
+<simpara>
+Require the CPU to have all capabilities in image to match
+                runtime CPU.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">fpu</emphasis>
+</term>
+<listitem>
+<simpara>
+Require the CPU to have compatible FPU. For example the process
+                might be dumped with xsave capability but attempted to restore
+                without it present on target CPU. In such case we refuse to
+                proceed. This is <emphasis role="strong">default</emphasis> mode if <emphasis role="strong">--cpu-cap</emphasis> is not present
+                in command line. Note this argument might be passed even if
+                on the <emphasis role="strong">dump</emphasis> no <emphasis role="strong">--cpu-cap</emphasis> have been specified because FPU
+                frames are always encoded into images.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">ins</emphasis>
+</term>
+<listitem>
+<simpara>
+Require CPU compatibility on instructions level.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">none</emphasis>
+</term>
+<listitem>
+<simpara>
+Ignore capabilities. Most dangerous mode. The behaviour is
+                implementation dependent. Try to not use it until really
+                required.
+</simpara>
+<simpara>For example, this option can be used in case <emphasis role="strong">--cpu-cap=cpu</emphasis> was used
+during <emphasis role="strong">dump</emphasis>, and images are migrated to a less capable CPU and are
+to be restored. By default, <emphasis role="strong">criu</emphasis> shows an error that CPU capabilities
+are not adequate, but this can be suppressed by using <emphasis role="strong">--cpu-cap=none</emphasis>.</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--weak-sysctls</emphasis>
+</term>
+<listitem>
+<simpara>
+   Silently skip restoring sysctls that are not available. This allows
+   to restore on an older kernel, or a kernel configured without some
+   options.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--lazy-pages</emphasis>
+</term>
+<listitem>
+<simpara>
+   Restore the processes without filling out the entire memory
+   contents. When this option is used, <emphasis role="strong">restore</emphasis> sets up the
+   infrastructure required to fill memory pages either on demand when
+   the process accesses them or in the background without stopping the
+   restored process.
+   This option requires running <emphasis role="strong">lazy-pages</emphasis> daemon.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--file-validation</emphasis> [<emphasis>mode</emphasis>]
+</term>
+<listitem>
+<simpara>
+    Set the method to be used to validate open files. Validation is done
+    to ensure that the version of the file being restored is the same
+    version when it was dumped.
+</simpara>
+<simpara>The <emphasis>mode</emphasis> may be one of the following:</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">filesize</emphasis>
+</term>
+<listitem>
+<simpara>
+                To explicitly use only the file size check all the time.
+                This is the fastest and least intensive check.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">buildid</emphasis>
+</term>
+<listitem>
+<simpara>
+                To validate ELF files with their build-ID. If the
+                build-ID cannot be obtained, <emphasis>chksm-first</emphasis> method will be
+                used. This is the default if mode is unspecified.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--skip-file-rwx-check</emphasis>
+</term>
+<listitem>
+<simpara>
+    Skip checking file permissions (r/w/x for u/g/o) on restore.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_check_emphasis">
+<title><emphasis role="strong">check</emphasis></title>
+<simpara>Checks whether the kernel supports the features needed by <emphasis role="strong">criu</emphasis> to
+dump and restore a process tree.</simpara>
+<simpara>There are three categories of kernel support, as described below. <emphasis role="strong">criu
+check</emphasis> always checks Category 1 features unless <emphasis role="strong">--feature</emphasis> is specified
+which only checks a specified feature.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">Category 1</emphasis>
+</term>
+<listitem>
+<simpara>
+Absolutely required. These are features like support for
+        <emphasis role="strong">/proc/PID/map_files</emphasis>, <emphasis role="strong">NETLINK_SOCK_DIAG</emphasis> socket
+        monitoring, <emphasis role="strong">/proc/sys/kernel/ns_last_pid</emphasis> etc.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">Category 2</emphasis>
+</term>
+<listitem>
+<simpara>
+Required only for specific cases. These are features
+        like AIO remap, <emphasis role="strong">/dev/net/tun</emphasis> and others that are only
+        required if a process being dumped or restored
+        is using those.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">Category 3</emphasis>
+</term>
+<listitem>
+<simpara>
+Experimental. These are features like <emphasis role="strong">task-diag</emphasis> that
+        are used for experimental purposes (mostly
+        during development).
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+<simpara>If there are no errors or warnings, <emphasis role="strong">criu</emphasis> prints "Looks good." and its
+exit code is 0.</simpara>
+<simpara>A missing Category 1 feature causes <emphasis role="strong">criu</emphasis> to print "Does not look good."
+and its exit code is non-zero.</simpara>
+<simpara>Missing Category 2 and 3 features cause <emphasis role="strong">criu</emphasis> to print "Looks good but
+&#8230;" and its exit code is be non-zero.</simpara>
+<simpara>Without any options, <emphasis role="strong">criu check</emphasis> checks Category 1 features. This
+behavior can be changed by using the following options:</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">--extra</emphasis>
+</term>
+<listitem>
+<simpara>
+    Check kernel support for Category 2 features.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--experimental</emphasis>
+</term>
+<listitem>
+<simpara>
+    Check kernel support for Category 3 features.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--all</emphasis>
+</term>
+<listitem>
+<simpara>
+    Check kernel support for Category 1, 2, and 3 features.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--feature</emphasis> <emphasis>name</emphasis>
+</term>
+<listitem>
+<simpara>
+    Check a specific feature.  If <emphasis>name</emphasis> is <emphasis role="strong">list</emphasis>, a list of valid
+    kernel feature names that can be checked will be printed.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_page_server_emphasis">
+<title><emphasis role="strong">page-server</emphasis></title>
+<simpara>Launches <emphasis role="strong">criu</emphasis> in page server mode.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">--daemon</emphasis>
+</term>
+<listitem>
+<simpara>
+    Runs page server as a daemon (background process).
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--status-fd</emphasis>
+</term>
+<listitem>
+<simpara>
+    Write \0 to the FD and close it once page-server is ready to handle
+    requests. The status-fd allows to not daemonize a process and get its
+    exit code at the end.
+    It isn&#8217;t supposed to use --daemon and --status-fd together.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--address</emphasis> <emphasis>address</emphasis>
+</term>
+<listitem>
+<simpara>
+    Page server IP address or hostname.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--port</emphasis> <emphasis>number</emphasis>
+</term>
+<listitem>
+<simpara>
+    Page server port number.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--ps-socket</emphasis> <emphasis>fd</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use provided file descriptor as socket for incoming connection.
+    In this case --address and --port are ignored.
+    Useful for intercepting page-server traffic e.g. to add encryption
+    or authentication.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--lazy-pages</emphasis>
+</term>
+<listitem>
+<simpara>
+    Serve local memory dump to a remote <emphasis role="strong">lazy-pages</emphasis> daemon. In this
+    mode the <emphasis role="strong">page-server</emphasis> reads local memory dump and allows the
+    remote <emphasis role="strong">lazy-pages</emphasis> daemon to request memory pages in random
+    order.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tls-cacert</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specifies the path to a trusted Certificate Authority (CA) certificate
+    file to be used for verification of a client or server certificate.
+    The <emphasis>file</emphasis> must be in PEM format. When this option is used only the
+    specified CA is used for verification. Otherwise, the system&#8217;s trusted CAs
+    and, if present, <emphasis>/etc/pki/CA/cacert.pem</emphasis> will be used.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tls-cacrl</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specifies a path to a Certificate Revocation List (CRL) <emphasis>file</emphasis> which
+    contains a list of revoked certificates that should no longer be trusted.
+    The <emphasis>file</emphasis> must be in PEM format. When this option is not specified, the
+    file, if present, <emphasis>/etc/pki/CA/cacrl.pem</emphasis> will be used.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tls-cert</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specifies a path to a file that contains a X.509 certificate to present
+    to the remote entity. The <emphasis>file</emphasis> must be in PEM format. When this option
+    is not specified, the default location (<emphasis>/etc/pki/criu/cert.pem</emphasis>) will be
+    used.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tls-key</emphasis> <emphasis>file</emphasis>
+</term>
+<listitem>
+<simpara>
+    Specifies a path to a file that contains TLS private key. The <emphasis>file</emphasis> must
+    be in PEM format. When this option is not the default location
+    (<emphasis>/etc/pki/criu/private/key.pem</emphasis>) will be used.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">--tls</emphasis>
+</term>
+<listitem>
+<simpara>
+    Use TLS to secure remote connections.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_lazy_pages_emphasis">
+<title><emphasis role="strong">lazy-pages</emphasis></title>
+<simpara>Launches <emphasis role="strong">criu</emphasis> in lazy-pages daemon mode.</simpara>
+<simpara>The <emphasis role="strong">lazy-pages</emphasis> daemon is responsible for managing user-level demand
+paging for the restored processes. It gets information required to
+fill the process memory pages from the <emphasis role="strong">restore</emphasis> and from the
+checkpoint directory. When a restored process access certain memory
+page for the first time, the <emphasis role="strong">lazy-pages</emphasis> daemon injects its contents
+into the process address space. The memory pages that are not yet
+requested by the restored processes are injected in the background.</simpara>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_exec_emphasis">
+<title><emphasis role="strong">exec</emphasis></title>
+<simpara>Executes a system call inside a destination task's context. This functionality
+is deprecated; please use <emphasis role="strong">Compel</emphasis> instead.</simpara>
+</refsect2>
+<refsect2 id="_emphasis_role_strong_service_emphasis">
+<title><emphasis role="strong">service</emphasis></title>
+<simpara>Launches <emphasis role="strong">criu</emphasis> in RPC daemon mode, where <emphasis role="strong">criu</emphasis> is listening for
+RPC commands over socket to perform. This is convenient for a
+case where daemon itself is running in a privileged (superuser) mode
+but clients are not.</simpara>
+</refsect2>
+<refsect2 id="_dedup">
+<title>dedup</title>
+<simpara>Starts pagemap data deduplication procedure, where <emphasis role="strong">criu</emphasis> scans over all
+pagemap files and tries to minimize the number of pagemap entries by
+obtaining the references from a parent pagemap image.</simpara>
+</refsect2>
+<refsect2 id="_cpuinfo_dump">
+<title>cpuinfo dump</title>
+<simpara>Fetches current CPU features and write them into an image file.</simpara>
+</refsect2>
+<refsect2 id="_cpuinfo_check">
+<title>cpuinfo check</title>
+<simpara>Fetches current CPU features (i.e. CPU the <emphasis role="strong">criu</emphasis> is running on) and test if
+they are compatible with the ones present in an image file.</simpara>
+</refsect2>
+</refsect1>
+<refsect1 id="_configuration_files">
+<title>CONFIGURATION FILES</title>
+<simpara><emphasis role="strong">Criu</emphasis> supports usage of configuration files to avoid the need of writing every
+option on command line, which is useful especially with repeated usage of
+same options. A specific configuration file can be passed with
+the "<emphasis role="strong">--config</emphasis> <emphasis>file</emphasis>" option. If no file is passed, the default configuration
+files <emphasis>/etc/criu/default.conf</emphasis> and <emphasis>$HOME/.criu/default.conf</emphasis> are parsed (if
+present on the system). If the environment variable CRIU_CONFIG_FILE is set,
+it will also be parsed.</simpara>
+<simpara>The options passed to CRIU via CLI, RPC or configuration file are evaluated
+in the following order:</simpara>
+<itemizedlist>
+<listitem>
+<simpara>
+apply_config(/etc/criu/default.conf)
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+apply_config($HOME/.criu/default.conf)
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+apply_config(CRIU_CONFIG_FILE)
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+apply_config(<emphasis role="strong">--config</emphasis> <emphasis>file</emphasis>)
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+apply_config(CLI) or apply_config(RPC)
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+apply_config(RPC configuration file) (only for RPC mode)
+</simpara>
+</listitem>
+</itemizedlist>
+<simpara>Default configuration file parsing can be deactivated
+with "<emphasis role="strong">--no-default-config</emphasis>" if needed. Parsed configuration files are merged
+with command line options, which allows overriding boolean options.</simpara>
+<refsect2 id="_configuration_file_syntax">
+<title>Configuration file syntax</title>
+<simpara>Comments are supported using '#' sign. The rest of the line is ignored.
+Options are the same as command line options without the '--' prefix, use
+one option per line (with corresponding argument if applicable, divided by
+whitespaces). If needed, the argument can be provided in double quotes (this
+should be needed only if the argument contains whitespaces). In case this type
+of argument contains a literal double quote as well, it can be escaped using
+the '\' sign. Usage of commands is disallowed and all other escape sequences
+are interpreted literally.</simpara>
+<simpara>Example of configuration file to illustrate syntax:</simpara>
+<screen>$ cat ~/.criu/default.conf
+tcp-established
+work-dir "/home/USERNAME/criu/my \"work\" directory"
+#this is a comment
+no-restore-sibling   # this is another comment</screen>
+</refsect2>
+<refsect2 id="_configuration_files_in_rpc_mode">
+<title>Configuration files in RPC mode</title>
+<simpara>Not only does <emphasis role="strong">criu</emphasis> evaluate configuration files in CLI mode, it also
+evaluates configuration files in RPC mode. Just as in CLI mode the
+configuration file values are evaluated first. This means that any option
+set via RPC will overwrite the configuration file setting. The user can
+thus change <emphasis role="strong">criu</emphasis>'s default behavior but it is not possible to change
+settings which are explicitly set by the RPC client.</simpara>
+<simpara>The RPC client can, however, specify an additional configuration file
+which will be evaluated after the RPC options (see above for option evaluation
+order). The RPC client can specify this additional configuration file
+via "req.opts.config_file = <emphasis>/path/to/file</emphasis>". The values from this
+configuration file will overwrite all other configuration file settings
+or RPC options. <emphasis role="strong">This can lead to undesired behavior of criu and
+should only be used carefully.</emphasis></simpara>
+</refsect2>
+</refsect1>
+<refsect1 id="_non_root">
+<title>NON-ROOT</title>
+<simpara><emphasis role="strong">criu</emphasis> can be used as non-root with either the <emphasis role="strong">CAP_SYS_ADMIN</emphasis> capability
+or with the <emphasis role="strong">CAP_CHECKPOINT_RESTORE</emphasis> capability introduces in Linux kernel 5.9.
+<emphasis role="strong">CAP_CHECKPOINT_RESTORE</emphasis> is the minimum that is required.</simpara>
+<simpara><emphasis role="strong">criu</emphasis> also needs either <emphasis role="strong">CAP_SYS_PTRACE</emphasis> or a value of 0 in
+<emphasis role="strong">/proc/sys/kernel/yama/ptrace_scope</emphasis> (see <emphasis role="strong">ptrace</emphasis>(2)) to be able to interrupt
+the process for dumping.</simpara>
+<simpara>Running <emphasis role="strong">criu</emphasis> as non-root has many limitations and depending on the process
+to checkpoint and restore it may not be possible.</simpara>
+<simpara>In addition to <emphasis role="strong">CAP_CHECKPOINT_RESTORE</emphasis> it is possible to give <emphasis role="strong">criu</emphasis> additional
+capabilities to enable additional features in non-root mode.</simpara>
+<simpara>Currently <emphasis role="strong">criu</emphasis> can benefit from the following additional capabilities:</simpara>
+<itemizedlist>
+<listitem>
+<simpara>
+<emphasis role="strong">CAP_NET_ADMIN</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">CAP_SYS_CHROOT</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">CAP_SETUID</emphasis>
+</simpara>
+</listitem>
+<listitem>
+<simpara>
+<emphasis role="strong">CAP_SYS_RESOURCE</emphasis>
+</simpara>
+</listitem>
+</itemizedlist>
+<simpara>Note that for some operations, having a capability in a namespace other than
+the init namespace (i.e. the default/root namespace) is not sufficient. For
+example, in order to read symlinks in proc/[pid]/map_files CRIU requires
+CAP_CHECKPOINT_RESTORE in the init namespace; having CAP_CHECKPOINT_RESTORE
+while running in another user namespace (e.g. in a container) does not allow
+CRIU to read symlinks in /proc/[pid]/map_files.</simpara>
+<simpara>Without access to /proc/[pid]/map_files checkpointing/restoring processes
+that have mapped deleted files may not be possible.</simpara>
+<simpara>Independent of the capabilities it is always necessary to use "<emphasis role="strong">--unprivileged</emphasis>" to
+accept <emphasis role="strong">criu</emphasis>'s limitation in non-root mode.</simpara>
+</refsect1>
+<refsect1 id="_examples">
+<title>EXAMPLES</title>
+<simpara>To checkpoint a program with pid of <emphasis role="strong">1234</emphasis> and write all image files into
+directory <emphasis role="strong">checkpoint</emphasis>:</simpara>
+<screen>    criu dump -D checkpoint -t 1234</screen>
+<simpara>To restore this program detaching criu itself:</simpara>
+<screen>    criu restore -d -D checkpoint</screen>
+</refsect1>
+<refsect1 id="_author">
+<title>AUTHOR</title>
+<simpara>The CRIU team.</simpara>
+</refsect1>
+<refsect1 id="_copyright">
+<title>COPYRIGHT</title>
+<simpara>Copyright (C) 2011-2016, Parallels Holdings, Inc.</simpara>
+</refsect1>
+</refentry>

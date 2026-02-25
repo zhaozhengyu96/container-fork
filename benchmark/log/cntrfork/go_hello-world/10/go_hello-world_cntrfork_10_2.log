@@ -1,0 +1,127 @@
+2301631
+11:hugetlb:/
+10:pids:/
+9:cpu,cpuacct:/
+8:devices:/user.slice
+7:freezer:/
+6:net_cls,net_prio:/
+5:perf_event:/
+4:memory:/
+3:cpuset:/
+2:blkio:/user.slice
+1:name=systemd:/user.slice/user-0.slice/session-60.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =10
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3456      
+fork_children spent us:	850       
+isolate_tasks spent us:	1327      
+dump_tasks spent us:	3456      
+fork_children spent us:	577       
+isolate_tasks spent us:	1518      
+dump_tasks spent us:	3456      
+fork_children spent us:	437       
+isolate_tasks spent us:	2134      
+dump_tasks spent us:	3456      
+fork_children spent us:	687       
+isolate_tasks spent us:	1764      
+dump_tasks spent us:	3456      
+fork_children spent us:	989       
+isolate_tasks spent us:	1768      
+dump_tasks spent us:	3456      
+fork_children spent us:	1264      
+isolate_tasks spent us:	1928      
+dump_tasks spent us:	3456      
+fork_children spent us:	1480      
+isolate_tasks spent us:	1901      
+dump_tasks spent us:	3456      
+fork_children spent us:	1489      
+isolate_tasks spent us:	1706      
+dump_tasks spent us:	3456      
+fork_children spent us:	1649      
+isolate_tasks spent us:	1714      
+dump_tasks spent us:	3456      
+fork_children spent us:	1384      
+isolate_tasks spent us:	1579      
+Time spent of [dst_ppid:2304424]: 31490 us
+
+Time spent of [dst_ppid:2304328]: 32821 us
+
+Time spent of [dst_ppid:2304520]: 32879 us
+
+Time spent of [dst_ppid:2304191]: 33385 us
+
+Time spent of [dst_ppid:2304615]: 33642 us
+
+Time spent of [dst_ppid:2304714]: 34171 us
+
+Time spent of [dst_ppid:2305171]: 33869 us
+
+Time spent of [dst_ppid:2304904]: 34256 us
+
+Time spent of [dst_ppid:2305046]: 34664 us
+
+Time spent of [dst_ppid:2304808]: 35388 us
+
+Total Time spent: 36162 us
+
+
+dumb-init(2304970)---python(2304976)---sh(2304980)---hello-world(2304981)-+-{hello-world}(2304982)
+                                                                          |-{hello-world}(2304983)
+                                                                          |-{hello-world}(2304984)
+                                                                          `-{hello-world}(2304985)
+init(2304328)---python(2305755)---sh(2305746)---hello-world(2305752)-+-{hello-world}(2305836)
+                                                                     |-{hello-world}(2305841)
+                                                                     |-{hello-world}(2305842)
+                                                                     `-{hello-world}(2305846)
+init(2304520)---python(2305741)---sh(2305735)---hello-world(2305739)-+-{hello-world}(2305845)
+                                                                     |-{hello-world}(2305848)
+                                                                     |-{hello-world}(2305851)
+                                                                     `-{hello-world}(2305853)
+init(2304714)---python(2305847)---sh(2305827)---hello-world(2305828)-+-{hello-world}(2305924)
+                                                                     |-{hello-world}(2305927)
+                                                                     |-{hello-world}(2305930)
+                                                                     `-{hello-world}(2305932)
+init(2304808)---python(2305934)---sh(2305890)---hello-world(2305893)-+-{hello-world}(2305970)
+                                                                     |-{hello-world}(2305971)
+                                                                     |-{hello-world}(2305972)
+                                                                     `-{hello-world}(2305973)
+init(2304191)---python(2305780)---sh(2305754)---hello-world(2305763)-+-{hello-world}(2305861)
+                                                                     |-{hello-world}(2305863)
+                                                                     |-{hello-world}(2305869)
+                                                                     `-{hello-world}(2305870)
+init(2305171)---python(2305864)---sh(2305815)---hello-world(2305817)-+-{hello-world}(2305937)
+                                                                     |-{hello-world}(2305938)
+                                                                     |-{hello-world}(2305941)
+                                                                     `-{hello-world}(2305943)
+init(2304424)---python(2305713)---sh(2305710)---hello-world(2305711)-+-{hello-world}(2305765)
+                                                                     |-{hello-world}(2305767)
+                                                                     |-{hello-world}(2305768)
+                                                                     `-{hello-world}(2305770)
+init(2304615)---python(2305819)---sh(2305788)---hello-world(2305795)-+-{hello-world}(2305898)
+                                                                     |-{hello-world}(2305902)
+                                                                     |-{hello-world}(2305906)
+                                                                     `-{hello-world}(2305909)
+init(2304904)---python(2305883)---sh(2305849)---hello-world(2305854)-+-{hello-world}(2305946)
+                                                                     |-{hello-world}(2305948)
+                                                                     |-{hello-world}(2305950)
+                                                                     `-{hello-world}(2305953)
+init(2305046)---python(2305915)---sh(2305875)---hello-world(2305866)-+-{hello-world}(2305966)
+                                                                     |-{hello-world}(2305967)
+                                                                     |-{hello-world}(2305968)
+                                                                     `-{hello-world}(2305969)

@@ -1,0 +1,684 @@
+772137
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =40
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3353      
+fork_children spent us:	2687      
+isolate_tasks spent us:	10999     
+dump_tasks spent us:	3353      
+fork_children spent us:	3581      
+isolate_tasks spent us:	9523      
+dump_tasks spent us:	3353      
+fork_children spent us:	2781      
+isolate_tasks spent us:	10702     
+dump_tasks spent us:	3353      
+fork_children spent us:	3536      
+isolate_tasks spent us:	11145     
+dump_tasks spent us:	3353      
+fork_children spent us:	2474      
+isolate_tasks spent us:	4412      
+dump_tasks spent us:	3353      
+fork_children spent us:	6774      
+isolate_tasks spent us:	10538     
+dump_tasks spent us:	3353      
+fork_children spent us:	4481      
+isolate_tasks spent us:	11237     
+dump_tasks spent us:	3353      
+fork_children spent us:	4279      
+isolate_tasks spent us:	10291     
+dump_tasks spent us:	3353      
+fork_children spent us:	2012      
+isolate_tasks spent us:	6479      
+dump_tasks spent us:	3353      
+fork_children spent us:	4202      
+isolate_tasks spent us:	9679      
+dump_tasks spent us:	3353      
+fork_children spent us:	4572      
+isolate_tasks spent us:	8830      
+dump_tasks spent us:	3353      
+fork_children spent us:	1361      
+isolate_tasks spent us:	5219      
+dump_tasks spent us:	3353      
+fork_children spent us:	866       
+isolate_tasks spent us:	3950      
+dump_tasks spent us:	3353      
+fork_children spent us:	1037      
+isolate_tasks spent us:	4077      
+dump_tasks spent us:	3353      
+fork_children spent us:	1734      
+isolate_tasks spent us:	11380     
+dump_tasks spent us:	3353      
+fork_children spent us:	1960      
+isolate_tasks spent us:	10328     
+dump_tasks spent us:	3353      
+fork_children spent us:	1381      
+isolate_tasks spent us:	5382      
+dump_tasks spent us:	3353      
+fork_children spent us:	1499      
+isolate_tasks spent us:	5007      
+dump_tasks spent us:	3353      
+fork_children spent us:	1701      
+isolate_tasks spent us:	4839      
+dump_tasks spent us:	3353      
+fork_children spent us:	1973      
+isolate_tasks spent us:	4275      
+dump_tasks spent us:	3353      
+fork_children spent us:	2533      
+isolate_tasks spent us:	3460      
+dump_tasks spent us:	3353      
+fork_children spent us:	2667      
+isolate_tasks spent us:	3756      
+dump_tasks spent us:	3353      
+fork_children spent us:	3104      
+isolate_tasks spent us:	3321      
+dump_tasks spent us:	3353      
+fork_children spent us:	2732      
+isolate_tasks spent us:	2944      
+dump_tasks spent us:	3353      
+fork_children spent us:	3075      
+isolate_tasks spent us:	3483      
+dump_tasks spent us:	3353      
+fork_children spent us:	3543      
+isolate_tasks spent us:	2740      
+dump_tasks spent us:	3353      
+fork_children spent us:	3766      
+isolate_tasks spent us:	3035      
+dump_tasks spent us:	3353      
+fork_children spent us:	3812      
+isolate_tasks spent us:	2599      
+dump_tasks spent us:	3353      
+fork_children spent us:	3976      
+isolate_tasks spent us:	2459      
+dump_tasks spent us:	3353      
+fork_children spent us:	4116      
+isolate_tasks spent us:	2353      
+dump_tasks spent us:	3353      
+fork_children spent us:	4547      
+isolate_tasks spent us:	2352      
+dump_tasks spent us:	3353      
+fork_children spent us:	4564      
+isolate_tasks spent us:	2398      
+dump_tasks spent us:	3353      
+fork_children spent us:	4796      
+isolate_tasks spent us:	2247      
+dump_tasks spent us:	3353      
+fork_children spent us:	4668      
+isolate_tasks spent us:	3076      
+dump_tasks spent us:	3353      
+fork_children spent us:	4659      
+isolate_tasks spent us:	2785      
+dump_tasks spent us:	3353      
+fork_children spent us:	4674      
+isolate_tasks spent us:	2433      
+dump_tasks spent us:	3353      
+fork_children spent us:	4872      
+isolate_tasks spent us:	2858      
+dump_tasks spent us:	3353      
+fork_children spent us:	5033      
+isolate_tasks spent us:	2424      
+dump_tasks spent us:	3353      
+fork_children spent us:	5170      
+isolate_tasks spent us:	2490      
+dump_tasks spent us:	3353      
+fork_children spent us:	5378      
+isolate_tasks spent us:	2355      
+Time spent of [dst_ppid:773589]: 54383 us
+
+Time spent of [dst_ppid:773262]: 55600 us
+
+Time spent of [dst_ppid:773808]: 54885 us
+
+Time spent of [dst_ppid:772776]: 59850 us
+
+Time spent of [dst_ppid:775690]: 57475 us
+
+Time spent of [dst_ppid:773162]: 60276 us
+
+Time spent of [dst_ppid:773686]: 60184 us
+
+Time spent of [dst_ppid:772871]: 61627 us
+
+Time spent of [dst_ppid:773464]: 60950 us
+
+Time spent of [dst_ppid:772970]: 61628 us
+
+Time spent of [dst_ppid:775252]: 59560 us
+
+Time spent of [dst_ppid:773065]: 61683 us
+
+Time spent of [dst_ppid:775598]: 59202 us
+
+Time spent of [dst_ppid:776539]: 58179 us
+
+Time spent of [dst_ppid:774842]: 63020 us
+
+Time spent of [dst_ppid:774463]: 63253 us
+
+Time spent of [dst_ppid:774189]: 63820 us
+
+Time spent of [dst_ppid:775452]: 62875 us
+
+Time spent of [dst_ppid:777289]: 58555 us
+
+Time spent of [dst_ppid:776102]: 61802 us
+
+Time spent of [dst_ppid:777578]: 57119 us
+
+Time spent of [dst_ppid:777865]: 56943 us
+
+Time spent of [dst_ppid:776201]: 63040 us
+
+Time spent of [dst_ppid:776299]: 62755 us
+
+Time spent of [dst_ppid:776430]: 63363 us
+
+Time spent of [dst_ppid:776000]: 65359 us
+
+Time spent of [dst_ppid:777190]: 62692 us
+
+Time spent of [dst_ppid:775790]: 66581 us
+
+Time spent of [dst_ppid:775123]: 68166 us
+
+Time spent of [dst_ppid:775345]: 68126 us
+
+Time spent of [dst_ppid:773946]: 69839 us
+
+Time spent of [dst_ppid:773363]: 71310 us
+
+Time spent of [dst_ppid:776994]: 66236 us
+
+Time spent of [dst_ppid:775900]: 69397 us
+
+Time spent of [dst_ppid:776777]: 67883 us
+
+Time spent of [dst_ppid:777769]: 64074 us
+
+Time spent of [dst_ppid:777093]: 68088 us
+
+Time spent of [dst_ppid:777389]: 66732 us
+
+Time spent of [dst_ppid:777483]: 66801 us
+
+Time spent of [dst_ppid:777676]: 66266 us
+
+Total Time spent: 75502 us
+
+
+dumb-init(772551)---python(772559)---sh(772589)---json(772590)-+-{json}(772591)
+                                                               |-{json}(772592)
+                                                               |-{json}(772593)
+                                                               |-{json}(772594)
+                                                               |-{json}(772595)
+                                                               |-{json}(772596)
+                                                               |-{json}(772597)
+                                                               |-{json}(772600)
+                                                               |-{json}(772601)
+                                                               |-{json}(772613)
+                                                               `-{json}(772614)
+init(773589)---python(779609)---sh(779603)---json(779614)-+-{json}(779765)
+                                                          |-{json}(779773)
+                                                          |-{json}(779780)
+                                                          |-{json}(779791)
+                                                          |-{json}(779798)
+                                                          |-{json}(779802)
+                                                          |-{json}(779808)
+                                                          |-{json}(779815)
+                                                          |-{json}(779821)
+                                                          |-{json}(779826)
+                                                          `-{json}(779830)
+init(775790)---python(780511)---sh(780311)---json(780534)-+-{json}(780644)
+                                                          |-{json}(780646)
+                                                          |-{json}(780650)
+                                                          |-{json}(780654)
+                                                          |-{json}(780656)
+                                                          |-{json}(780662)
+                                                          |-{json}(780665)
+                                                          |-{json}(780668)
+                                                          |-{json}(780670)
+                                                          |-{json}(780674)
+                                                          `-{json}(780676)
+init(776000)---python(780464)---sh(780290)---json(780442)-+-{json}(780602)
+                                                          |-{json}(780604)
+                                                          |-{json}(780608)
+                                                          |-{json}(780611)
+                                                          |-{json}(780614)
+                                                          |-{json}(780617)
+                                                          |-{json}(780619)
+                                                          |-{json}(780622)
+                                                          |-{json}(780623)
+                                                          |-{json}(780625)
+                                                          `-{json}(780628)
+init(776299)---python(780317)---sh(780224)---json(780341)-+-{json}(780502)
+                                                          |-{json}(780506)
+                                                          |-{json}(780510)
+                                                          |-{json}(780513)
+                                                          |-{json}(780516)
+                                                          |-{json}(780517)
+                                                          |-{json}(780519)
+                                                          |-{json}(780520)
+                                                          |-{json}(780523)
+                                                          |-{json}(780525)
+                                                          `-{json}(780527)
+init(776994)---python(780716)---sh(780480)---json(780721)-+-{json}(780801)
+                                                          |-{json}(780802)
+                                                          |-{json}(780806)
+                                                          |-{json}(780807)
+                                                          |-{json}(780809)
+                                                          |-{json}(780811)
+                                                          |-{json}(780812)
+                                                          |-{json}(780814)
+                                                          |-{json}(780816)
+                                                          |-{json}(780821)
+                                                          `-{json}(780825)
+init(777093)---python(780789)---sh(780547)---json(780792)-+-{json}(780909)
+                                                          |-{json}(780911)
+                                                          |-{json}(780913)
+                                                          |-{json}(780915)
+                                                          |-{json}(780917)
+                                                          |-{json}(780921)
+                                                          |-{json}(780924)
+                                                          |-{json}(780926)
+                                                          |-{json}(780929)
+                                                          |-{json}(780933)
+                                                          `-{json}(780935)
+init(772776)---python(779658)---sh(779642)---json(779672)-+-{json}(779969)
+                                                          |-{json}(779971)
+                                                          |-{json}(779975)
+                                                          |-{json}(779978)
+                                                          |-{json}(779981)
+                                                          |-{json}(779986)
+                                                          |-{json}(779989)
+                                                          |-{json}(779997)
+                                                          |-{json}(780002)
+                                                          |-{json}(780010)
+                                                          `-{json}(780015)
+init(773162)---python(779640)---sh(779634)---json(779688)-+-{json}(779992)
+                                                          |-{json}(779996)
+                                                          |-{json}(780003)
+                                                          |-{json}(780009)
+                                                          |-{json}(780016)
+                                                          |-{json}(780023)
+                                                          |-{json}(780030)
+                                                          |-{json}(780038)
+                                                          |-{json}(780041)
+                                                          |-{json}(780050)
+                                                          `-{json}(780055)
+init(777190)---python(780434)---sh(780267)---json(780483)-+-{json}(780629)
+                                                          |-{json}(780632)
+                                                          |-{json}(780636)
+                                                          |-{json}(780639)
+                                                          |-{json}(780641)
+                                                          |-{json}(780642)
+                                                          |-{json}(780645)
+                                                          |-{json}(780647)
+                                                          |-{json}(780651)
+                                                          |-{json}(780655)
+                                                          `-{json}(780657)
+init(774463)---python(779853)---sh(779810)---json(779854)-+-{json}(780266)
+                                                          |-{json}(780273)
+                                                          |-{json}(780278)
+                                                          |-{json}(780283)
+                                                          |-{json}(780288)
+                                                          |-{json}(780296)
+                                                          |-{json}(780305)
+                                                          |-{json}(780309)
+                                                          |-{json}(780318)
+                                                          |-{json}(780328)
+                                                          `-{json}(780339)
+init(775900)---python(780688)---sh(780451)---json(780672)-+-{json}(780815)
+                                                          |-{json}(780817)
+                                                          |-{json}(780822)
+                                                          |-{json}(780826)
+                                                          |-{json}(780831)
+                                                          |-{json}(780834)
+                                                          |-{json}(780836)
+                                                          |-{json}(780838)
+                                                          |-{json}(780840)
+                                                          |-{json}(780842)
+                                                          `-{json}(780845)
+init(777578)---python(780212)---sh(780140)---json(780219)-+-{json}(780379)
+                                                          |-{json}(780384)
+                                                          |-{json}(780390)
+                                                          |-{json}(780401)
+                                                          |-{json}(780406)
+                                                          |-{json}(780409)
+                                                          |-{json}(780411)
+                                                          |-{json}(780415)
+                                                          |-{json}(780420)
+                                                          |-{json}(780422)
+                                                          `-{json}(780425)
+init(777865)---python(780253)---sh(780181)---json(780268)-+-{json}(780454)
+                                                          |-{json}(780458)
+                                                          |-{json}(780461)
+                                                          |-{json}(780463)
+                                                          |-{json}(780467)
+                                                          |-{json}(780469)
+                                                          |-{json}(780473)
+                                                          |-{json}(780477)
+                                                          |-{json}(780486)
+                                                          |-{json}(780488)
+                                                          `-{json}(780490)
+init(773808)---python(779630)---sh(779623)---json(779638)-+-{json}(779814)
+                                                          |-{json}(779816)
+                                                          |-{json}(779825)
+                                                          |-{json}(779831)
+                                                          |-{json}(779835)
+                                                          |-{json}(779843)
+                                                          |-{json}(779846)
+                                                          |-{json}(779850)
+                                                          |-{json}(779856)
+                                                          |-{json}(779861)
+                                                          `-{json}(779864)
+init(773946)---python(780635)---sh(780419)---json(780613)-+-{json}(780731)
+                                                          |-{json}(780733)
+                                                          |-{json}(780734)
+                                                          |-{json}(780737)
+                                                          |-{json}(780739)
+                                                          |-{json}(780741)
+                                                          |-{json}(780745)
+                                                          |-{json}(780749)
+                                                          |-{json}(780750)
+                                                          |-{json}(780753)
+                                                          `-{json}(780754)
+init(777769)---python(780757)---sh(780533)---json(780759)-+-{json}(780868)
+                                                          |-{json}(780870)
+                                                          |-{json}(780875)
+                                                          |-{json}(780877)
+                                                          |-{json}(780879)
+                                                          |-{json}(780882)
+                                                          |-{json}(780884)
+                                                          |-{json}(780886)
+                                                          |-{json}(780888)
+                                                          |-{json}(780891)
+                                                          `-{json}(780892)
+init(773464)---python(779733)---sh(779689)---json(779730)-+-{json}(780042)
+                                                          |-{json}(780047)
+                                                          |-{json}(780059)
+                                                          |-{json}(780064)
+                                                          |-{json}(780070)
+                                                          |-{json}(780074)
+                                                          |-{json}(780086)
+                                                          |-{json}(780096)
+                                                          |-{json}(780101)
+                                                          |-{json}(780106)
+                                                          `-{json}(780113)
+init(775123)---python(780549)---sh(780349)---json(780554)-+-{json}(780663)
+                                                          |-{json}(780664)
+                                                          |-{json}(780669)
+                                                          |-{json}(780671)
+                                                          |-{json}(780675)
+                                                          |-{json}(780677)
+                                                          |-{json}(780678)
+                                                          |-{json}(780680)
+                                                          |-{json}(780681)
+                                                          |-{json}(780683)
+                                                          `-{json}(780686)
+init(777389)---python(780803)---sh(780564)---json(780819)-+-{json}(780919)
+                                                          |-{json}(780920)
+                                                          |-{json}(780923)
+                                                          |-{json}(780925)
+                                                          |-{json}(780928)
+                                                          |-{json}(780930)
+                                                          |-{json}(780931)
+                                                          |-{json}(780934)
+                                                          |-{json}(780936)
+                                                          |-{json}(780937)
+                                                          `-{json}(780938)
+init(776201)---python(780272)---sh(780196)---json(780294)-+-{json}(780453)
+                                                          |-{json}(780457)
+                                                          |-{json}(780460)
+                                                          |-{json}(780462)
+                                                          |-{json}(780466)
+                                                          |-{json}(780468)
+                                                          |-{json}(780472)
+                                                          |-{json}(780478)
+                                                          |-{json}(780485)
+                                                          |-{json}(780489)
+                                                          `-{json}(780491)
+init(776430)---python(780383)---sh(780251)---json(780417)-+-{json}(780555)
+                                                          |-{json}(780557)
+                                                          |-{json}(780562)
+                                                          |-{json}(780563)
+                                                          |-{json}(780568)
+                                                          |-{json}(780571)
+                                                          |-{json}(780574)
+                                                          |-{json}(780578)
+                                                          |-{json}(780581)
+                                                          |-{json}(780588)
+                                                          `-{json}(780591)
+init(777676)---python(780853)---sh(780600)---json(780873)-+-{json}(780950)
+                                                          |-{json}(780951)
+                                                          |-{json}(780952)
+                                                          |-{json}(780953)
+                                                          |-{json}(780954)
+                                                          |-{json}(780955)
+                                                          |-{json}(780956)
+                                                          |-{json}(780957)
+                                                          |-{json}(780958)
+                                                          |-{json}(780959)
+                                                          `-{json}(780960)
+init(775690)---python(779897)---sh(779868)---json(779894)-+-{json}(779984)
+                                                          |-{json}(779985)
+                                                          |-{json}(779990)
+                                                          |-{json}(779998)
+                                                          |-{json}(780004)
+                                                          |-{json}(780011)
+                                                          |-{json}(780017)
+                                                          |-{json}(780024)
+                                                          |-{json}(780031)
+                                                          |-{json}(780035)
+                                                          `-{json}(780044)
+init(777483)---python(780828)---sh(780582)---json(780844)-+-{json}(780939)
+                                                          |-{json}(780940)
+                                                          |-{json}(780941)
+                                                          |-{json}(780942)
+                                                          |-{json}(780943)
+                                                          |-{json}(780944)
+                                                          |-{json}(780945)
+                                                          |-{json}(780946)
+                                                          |-{json}(780947)
+                                                          |-{json}(780948)
+                                                          `-{json}(780949)
+init(773065)---python(779919)---sh(779902)---json(779914)-+-{json}(780133)
+                                                          |-{json}(780138)
+                                                          |-{json}(780146)
+                                                          |-{json}(780151)
+                                                          |-{json}(780157)
+                                                          |-{json}(780163)
+                                                          |-{json}(780165)
+                                                          |-{json}(780169)
+                                                          |-{json}(780172)
+                                                          |-{json}(780174)
+                                                          `-{json}(780176)
+init(773262)---python(779619)---sh(779613)---json(779624)-+-{json}(779787)
+                                                          |-{json}(779790)
+                                                          |-{json}(779801)
+                                                          |-{json}(779811)
+                                                          |-{json}(779817)
+                                                          |-{json}(779823)
+                                                          |-{json}(779827)
+                                                          |-{json}(779832)
+                                                          |-{json}(779836)
+                                                          |-{json}(779842)
+                                                          `-{json}(779847)
+init(773363)---python(780659)---sh(780439)---json(780648)-+-{json}(780762)
+                                                          |-{json}(780764)
+                                                          |-{json}(780766)
+                                                          |-{json}(780768)
+                                                          |-{json}(780771)
+                                                          |-{json}(780772)
+                                                          |-{json}(780775)
+                                                          |-{json}(780778)
+                                                          |-{json}(780780)
+                                                          |-{json}(780782)
+                                                          `-{json}(780783)
+init(773686)---python(779686)---sh(779655)---json(779648)-+-{json}(780014)
+                                                          |-{json}(780019)
+                                                          |-{json}(780025)
+                                                          |-{json}(780032)
+                                                          |-{json}(780034)
+                                                          |-{json}(780045)
+                                                          |-{json}(780052)
+                                                          |-{json}(780060)
+                                                          |-{json}(780068)
+                                                          |-{json}(780075)
+                                                          `-{json}(780085)
+init(774189)---python(780067)---sh(780013)---json(780058)-+-{json}(780284)
+                                                          |-{json}(780289)
+                                                          |-{json}(780297)
+                                                          |-{json}(780303)
+                                                          |-{json}(780310)
+                                                          |-{json}(780320)
+                                                          |-{json}(780331)
+                                                          |-{json}(780338)
+                                                          |-{json}(780346)
+                                                          |-{json}(780354)
+                                                          `-{json}(780365)
+init(775452)---python(780092)---sh(780039)---json(780097)-+-{json}(780326)
+                                                          |-{json}(780330)
+                                                          |-{json}(780336)
+                                                          |-{json}(780344)
+                                                          |-{json}(780351)
+                                                          |-{json}(780362)
+                                                          |-{json}(780366)
+                                                          |-{json}(780371)
+                                                          |-{json}(780377)
+                                                          |-{json}(780382)
+                                                          `-{json}(780389)
+init(772871)---python(779700)---sh(779671)---json(779704)-+-{json}(780029)
+                                                          |-{json}(780036)
+                                                          |-{json}(780043)
+                                                          |-{json}(780049)
+                                                          |-{json}(780057)
+                                                          |-{json}(780063)
+                                                          |-{json}(780072)
+                                                          |-{json}(780080)
+                                                          |-{json}(780083)
+                                                          |-{json}(780087)
+                                                          `-{json}(780094)
+init(772970)---python(779761)---sh(779699)---json(779743)-+-{json}(780056)
+                                                          |-{json}(780062)
+                                                          |-{json}(780071)
+                                                          |-{json}(780081)
+                                                          |-{json}(780084)
+                                                          |-{json}(780088)
+                                                          |-{json}(780095)
+                                                          |-{json}(780102)
+                                                          |-{json}(780108)
+                                                          |-{json}(780112)
+                                                          `-{json}(780118)
+init(776102)---python(780191)---sh(780109)---json(780189)-+-{json}(780348)
+                                                          |-{json}(780350)
+                                                          |-{json}(780359)
+                                                          |-{json}(780361)
+                                                          |-{json}(780364)
+                                                          |-{json}(780370)
+                                                          |-{json}(780375)
+                                                          |-{json}(780381)
+                                                          |-{json}(780386)
+                                                          |-{json}(780391)
+                                                          `-{json}(780396)
+init(776777)---python(780736)---sh(780507)---json(780740)-+-{json}(780848)
+                                                          |-{json}(780851)
+                                                          |-{json}(780854)
+                                                          |-{json}(780857)
+                                                          |-{json}(780862)
+                                                          |-{json}(780864)
+                                                          |-{json}(780866)
+                                                          |-{json}(780869)
+                                                          |-{json}(780874)
+                                                          |-{json}(780878)
+                                                          `-{json}(780883)
+init(775598)---python(779964)---sh(779954)---json(779961)-+-{json}(780125)
+                                                          |-{json}(780132)
+                                                          |-{json}(780141)
+                                                          |-{json}(780149)
+                                                          |-{json}(780158)
+                                                          |-{json}(780161)
+                                                          |-{json}(780164)
+                                                          |-{json}(780170)
+                                                          |-{json}(780173)
+                                                          |-{json}(780177)
+                                                          `-{json}(780183)
+init(775345)---python(780586)---sh(780376)---json(780584)-+-{json}(780693)
+                                                          |-{json}(780696)
+                                                          |-{json}(780697)
+                                                          |-{json}(780699)
+                                                          |-{json}(780701)
+                                                          |-{json}(780703)
+                                                          |-{json}(780704)
+                                                          |-{json}(780706)
+                                                          |-{json}(780708)
+                                                          |-{json}(780710)
+                                                          `-{json}(780713)
+init(776539)---python(780022)---sh(779991)---json(780018)-+-{json}(780207)
+                                                          |-{json}(780209)
+                                                          |-{json}(780215)
+                                                          |-{json}(780222)
+                                                          |-{json}(780226)
+                                                          |-{json}(780229)
+                                                          |-{json}(780230)
+                                                          |-{json}(780233)
+                                                          |-{json}(780236)
+                                                          |-{json}(780238)
+                                                          `-{json}(780246)
+init(777289)---python(780144)---sh(780079)---json(780145)-+-{json}(780325)
+                                                          |-{json}(780327)
+                                                          |-{json}(780342)
+                                                          |-{json}(780352)
+                                                          |-{json}(780363)
+                                                          |-{json}(780372)
+                                                          |-{json}(780380)
+                                                          |-{json}(780387)
+                                                          |-{json}(780395)
+                                                          |-{json}(780397)
+                                                          `-{json}(780404)
+init(774842)---python(779804)---sh(779754)---json(779769)-+-{json}(780271)
+                                                          |-{json}(780277)
+                                                          |-{json}(780285)
+                                                          |-{json}(780291)
+                                                          |-{json}(780299)
+                                                          |-{json}(780308)
+                                                          |-{json}(780312)
+                                                          |-{json}(780319)
+                                                          |-{json}(780329)
+                                                          |-{json}(780337)
+                                                          `-{json}(780347)
+init(775252)---python(779874)---sh(779855)---json(779879)-+-{json}(780103)
+                                                          |-{json}(780107)
+                                                          |-{json}(780114)
+                                                          |-{json}(780117)
+                                                          |-{json}(780119)
+                                                          |-{json}(780123)
+                                                          |-{json}(780130)
+                                                          |-{json}(780131)
+                                                          |-{json}(780139)
+                                                          |-{json}(780148)
+                                                          `-{json}(780155)

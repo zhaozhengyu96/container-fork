@@ -1,0 +1,582 @@
+(00.000063) Version: 3.17 (gitid v3.16-525-g5a09123d1)
+(00.000093) Running on n131-130-028 Linux 5.4.210.bsk.e0e08d6efd34 #5.4.210.bsk.e0e08d6efd34 SMP Fri Jan 10 17:13:06 CST 2025 x86_64
+(00.000114) Loaded kdat cache from /run/criu.kdat
+(00.000138) Hugetlb size 2 Mb is supported but cannot get dev's number
+(00.000153) Hugetlb size 1024 Mb is supported but cannot get dev's number
+(00.000477) ptrace(PTRACE_GET_RSEQ_CONFIGURATION) is not supported
+(00.000801) Reading image tree
+(00.000825) Add mnt ns 6 pid 3359
+(00.000828) Add net ns 2 pid 3359
+(00.000830) Add pid ns 1 pid 3359
+(00.000838) Will restore in 0 namespaces
+(00.000863) Collecting 51/56 (flags 3)
+(00.000868) No memfd.img image
+(00.000871) Collecting 40/54 (flags 2)
+(00.000882) Collected [data00/paper_perf_test/trenv/tmp/big_array_write] ID 0x1
+(00.000886) Collected [usr/lib/x86_64-linux-gnu/libc-2.28.so] ID 0x2
+(00.000889) Collected [usr/lib/x86_64-linux-gnu/ld-2.28.so] ID 0x3
+(00.000892) Collected [dev/pts/4] ID 0x5
+(00.000899) Collected [data00/paper_perf_test/trenv/tmp] ID 0x6
+(00.000902) Collected [.] ID 0x7
+(00.000906) Collecting 46/68 (flags 0)
+(00.000911) No remap-fpath.img image
+(00.000928) No apparmor.img image
+(00.001853) cg: Preparing cgroups yard (cgroups restore mode 0x4)
+(00.002358) cg: Determined cgroup dir pids/user.slice/user-0.slice/session-25096.scope already exist
+(00.002363) cg: Skip restoring properties on cgroup dir pids/user.slice/user-0.slice/session-25096.scope
+(00.002508) cg: Determined cgroup dir perf_event/ already exist
+(00.002511) cg: Skip restoring properties on cgroup dir perf_event/
+(00.002520) cg: Determined cgroup dir perf_event//clamav_mem already exist
+(00.002522) cg: Skip restoring properties on cgroup dir perf_event//clamav_mem
+(00.002530) cg: Determined cgroup dir perf_event//etrace_cpu already exist
+(00.002532) cg: Skip restoring properties on cgroup dir perf_event//etrace_cpu
+(00.002540) cg: Determined cgroup dir perf_event//docker already exist
+(00.002541) cg: Skip restoring properties on cgroup dir perf_event//docker
+(00.002550) cg: Determined cgroup dir perf_event//docker/buildkit already exist
+(00.002552) cg: Skip restoring properties on cgroup dir perf_event//docker/buildkit
+(00.002559) cg: Determined cgroup dir perf_event//clamav_cpu already exist
+(00.002561) cg: Skip restoring properties on cgroup dir perf_event//clamav_cpu
+(00.002571) cg: Determined cgroup dir perf_event//tiger already exist
+(00.002572) cg: Skip restoring properties on cgroup dir perf_event//tiger
+(00.002581) cg: Determined cgroup dir perf_event//default already exist
+(00.002583) cg: Skip restoring properties on cgroup dir perf_event//default
+(00.002590) cg: Determined cgroup dir perf_event//default/tmpl_big_array_write.cntr already exist
+(00.002592) cg: Skip restoring properties on cgroup dir perf_event//default/tmpl_big_array_write.cntr
+(00.002600) cg: Determined cgroup dir perf_event//default/fork_big_array_write.cntr1 already exist
+(00.002601) cg: Skip restoring properties on cgroup dir perf_event//default/fork_big_array_write.cntr1
+(00.002609) cg: Determined cgroup dir perf_event//juno already exist
+(00.002611) cg: Skip restoring properties on cgroup dir perf_event//juno
+(00.002619) cg: Determined cgroup dir perf_event//juno/bae already exist
+(00.002621) cg: Skip restoring properties on cgroup dir perf_event//juno/bae
+(00.002629) cg: Determined cgroup dir perf_event//juno/perf-probe already exist
+(00.002630) cg: Skip restoring properties on cgroup dir perf_event//juno/perf-probe
+(00.002639) cg: Determined cgroup dir perf_event//juno/vendorsmart already exist
+(00.002640) cg: Skip restoring properties on cgroup dir perf_event//juno/vendorsmart
+(00.002648) cg: Determined cgroup dir perf_event//juno/spdk already exist
+(00.002650) cg: Skip restoring properties on cgroup dir perf_event//juno/spdk
+(00.002658) cg: Determined cgroup dir perf_event//juno/kdump already exist
+(00.002660) cg: Skip restoring properties on cgroup dir perf_event//juno/kdump
+(00.002668) cg: Determined cgroup dir perf_event//juno/autotuning already exist
+(00.002670) cg: Skip restoring properties on cgroup dir perf_event//juno/autotuning
+(00.002687) cg: Determined cgroup dir perf_event//juno/pallas-agent already exist
+(00.002689) cg: Skip restoring properties on cgroup dir perf_event//juno/pallas-agent
+(00.002697) cg: Determined cgroup dir perf_event//juno/healthd2_log_push already exist
+(00.002699) cg: Skip restoring properties on cgroup dir perf_event//juno/healthd2_log_push
+(00.002708) cg: Determined cgroup dir perf_event//juno/bootindex already exist
+(00.002709) cg: Skip restoring properties on cgroup dir perf_event//juno/bootindex
+(00.002717) cg: Determined cgroup dir perf_event//juno/apt already exist
+(00.002719) cg: Skip restoring properties on cgroup dir perf_event//juno/apt
+(00.002727) cg: Determined cgroup dir perf_event//juno/crash already exist
+(00.002729) cg: Skip restoring properties on cgroup dir perf_event//juno/crash
+(00.002736) cg: Determined cgroup dir perf_event//juno/saos already exist
+(00.002738) cg: Skip restoring properties on cgroup dir perf_event//juno/saos
+(00.002746) cg: Determined cgroup dir perf_event//juno/agents-control already exist
+(00.002748) cg: Skip restoring properties on cgroup dir perf_event//juno/agents-control
+(00.002756) cg: Determined cgroup dir perf_event//juno/systemd already exist
+(00.002758) cg: Skip restoring properties on cgroup dir perf_event//juno/systemd
+(00.002765) cg: Determined cgroup dir perf_event//juno/systemd/unit already exist
+(00.002767) cg: Skip restoring properties on cgroup dir perf_event//juno/systemd/unit
+(00.002773) cg: Determined cgroup dir perf_event//juno/systemd/unit already exist
+(00.002775) cg: Skip restoring properties on cgroup dir perf_event//juno/systemd/unit
+(00.002782) cg: Determined cgroup dir perf_event//juno/firmware already exist
+(00.002784) cg: Skip restoring properties on cgroup dir perf_event//juno/firmware
+(00.002793) cg: Determined cgroup dir perf_event//juno/atop already exist
+(00.002795) cg: Skip restoring properties on cgroup dir perf_event//juno/atop
+(00.002804) cg: Determined cgroup dir perf_event//juno/jemalloc-tools already exist
+(00.002806) cg: Skip restoring properties on cgroup dir perf_event//juno/jemalloc-tools
+(00.002814) cg: Determined cgroup dir perf_event//juno/perf-top-down already exist
+(00.002816) cg: Skip restoring properties on cgroup dir perf_event//juno/perf-top-down
+(00.002824) cg: Determined cgroup dir perf_event//juno/_DUMMY_PLUGIN already exist
+(00.002825) cg: Skip restoring properties on cgroup dir perf_event//juno/_DUMMY_PLUGIN
+(00.002833) cg: Determined cgroup dir perf_event//juno/bdaa-agent already exist
+(00.002835) cg: Skip restoring properties on cgroup dir perf_event//juno/bdaa-agent
+(00.002842) cg: Determined cgroup dir perf_event//juno/cgroup already exist
+(00.002844) cg: Skip restoring properties on cgroup dir perf_event//juno/cgroup
+(00.002851) cg: Determined cgroup dir perf_event//juno/profiling-java already exist
+(00.002853) cg: Skip restoring properties on cgroup dir perf_event//juno/profiling-java
+(00.002861) cg: Determined cgroup dir perf_event//k8s.io already exist
+(00.002863) cg: Skip restoring properties on cgroup dir perf_event//k8s.io
+(00.002870) cg: Determined cgroup dir perf_event//k8s.io/trenv1 already exist
+(00.002872) cg: Skip restoring properties on cgroup dir perf_event//k8s.io/trenv1
+(00.002881) cg: Determined cgroup dir perf_event//k8s.io/test already exist
+(00.002883) cg: Skip restoring properties on cgroup dir perf_event//k8s.io/test
+(00.002890) cg: Determined cgroup dir perf_event//elkeid_rasp already exist
+(00.002892) cg: Skip restoring properties on cgroup dir perf_event//elkeid_rasp
+(00.002899) cg: Determined cgroup dir perf_event//etrace_mem already exist
+(00.002901) cg: Skip restoring properties on cgroup dir perf_event//etrace_mem
+(00.003051) cg: Determined cgroup dir cpuset/ already exist
+(00.003054) cg: Skip restoring properties on cgroup dir cpuset/
+(00.003063) cg: Determined cgroup dir cpuset//clamav_mem already exist
+(00.003065) cg: Skip restoring properties on cgroup dir cpuset//clamav_mem
+(00.003072) cg: Determined cgroup dir cpuset//etrace_cpu already exist
+(00.003087) cg: Skip restoring properties on cgroup dir cpuset//etrace_cpu
+(00.003095) cg: Determined cgroup dir cpuset//docker already exist
+(00.003097) cg: Skip restoring properties on cgroup dir cpuset//docker
+(00.003105) cg: Determined cgroup dir cpuset//docker/buildkit already exist
+(00.003107) cg: Skip restoring properties on cgroup dir cpuset//docker/buildkit
+(00.003115) cg: Determined cgroup dir cpuset//clamav_cpu already exist
+(00.003117) cg: Skip restoring properties on cgroup dir cpuset//clamav_cpu
+(00.003126) cg: Determined cgroup dir cpuset//tiger already exist
+(00.003128) cg: Skip restoring properties on cgroup dir cpuset//tiger
+(00.003137) cg: Determined cgroup dir cpuset//tiger/http2p.agent.service already exist
+(00.003138) cg: Skip restoring properties on cgroup dir cpuset//tiger/http2p.agent.service
+(00.003147) cg: Determined cgroup dir cpuset//default already exist
+(00.003149) cg: Skip restoring properties on cgroup dir cpuset//default
+(00.003158) cg: Determined cgroup dir cpuset//default/tmpl_big_array_write.cntr already exist
+(00.003159) cg: Skip restoring properties on cgroup dir cpuset//default/tmpl_big_array_write.cntr
+(00.003169) cg: Determined cgroup dir cpuset//default/fork_big_array_write.cntr1 already exist
+(00.003171) cg: Skip restoring properties on cgroup dir cpuset//default/fork_big_array_write.cntr1
+(00.003179) cg: Determined cgroup dir cpuset//juno already exist
+(00.003181) cg: Skip restoring properties on cgroup dir cpuset//juno
+(00.003189) cg: Determined cgroup dir cpuset//juno/bae already exist
+(00.003191) cg: Skip restoring properties on cgroup dir cpuset//juno/bae
+(00.003200) cg: Determined cgroup dir cpuset//juno/perf-probe already exist
+(00.003202) cg: Skip restoring properties on cgroup dir cpuset//juno/perf-probe
+(00.003210) cg: Determined cgroup dir cpuset//juno/vendorsmart already exist
+(00.003212) cg: Skip restoring properties on cgroup dir cpuset//juno/vendorsmart
+(00.003219) cg: Determined cgroup dir cpuset//juno/spdk already exist
+(00.003221) cg: Skip restoring properties on cgroup dir cpuset//juno/spdk
+(00.003230) cg: Determined cgroup dir cpuset//juno/kdump already exist
+(00.003232) cg: Skip restoring properties on cgroup dir cpuset//juno/kdump
+(00.003241) cg: Determined cgroup dir cpuset//juno/autotuning already exist
+(00.003243) cg: Skip restoring properties on cgroup dir cpuset//juno/autotuning
+(00.003256) cg: Determined cgroup dir cpuset//juno/pallas-agent already exist
+(00.003258) cg: Skip restoring properties on cgroup dir cpuset//juno/pallas-agent
+(00.003273) cg: Determined cgroup dir cpuset//juno/healthd2_log_push already exist
+(00.003275) cg: Skip restoring properties on cgroup dir cpuset//juno/healthd2_log_push
+(00.003289) cg: Determined cgroup dir cpuset//juno/bootindex already exist
+(00.003291) cg: Skip restoring properties on cgroup dir cpuset//juno/bootindex
+(00.003304) cg: Determined cgroup dir cpuset//juno/apt already exist
+(00.003306) cg: Skip restoring properties on cgroup dir cpuset//juno/apt
+(00.003317) cg: Determined cgroup dir cpuset//juno/crash already exist
+(00.003319) cg: Skip restoring properties on cgroup dir cpuset//juno/crash
+(00.003329) cg: Determined cgroup dir cpuset//juno/saos already exist
+(00.003331) cg: Skip restoring properties on cgroup dir cpuset//juno/saos
+(00.003358) cg: Determined cgroup dir cpuset//juno/agents-control already exist
+(00.003360) cg: Skip restoring properties on cgroup dir cpuset//juno/agents-control
+(00.003377) cg: Determined cgroup dir cpuset//juno/systemd already exist
+(00.003379) cg: Skip restoring properties on cgroup dir cpuset//juno/systemd
+(00.003399) cg: Determined cgroup dir cpuset//juno/systemd/unit already exist
+(00.003400) cg: Skip restoring properties on cgroup dir cpuset//juno/systemd/unit
+(00.003410) cg: Determined cgroup dir cpuset//juno/systemd/unit already exist
+(00.003412) cg: Skip restoring properties on cgroup dir cpuset//juno/systemd/unit
+(00.003420) cg: Determined cgroup dir cpuset//juno/firmware already exist
+(00.003422) cg: Skip restoring properties on cgroup dir cpuset//juno/firmware
+(00.003435) cg: Determined cgroup dir cpuset//juno/atop already exist
+(00.003437) cg: Skip restoring properties on cgroup dir cpuset//juno/atop
+(00.003456) cg: Determined cgroup dir cpuset//juno/jemalloc-tools already exist
+(00.003458) cg: Skip restoring properties on cgroup dir cpuset//juno/jemalloc-tools
+(00.003467) cg: Determined cgroup dir cpuset//juno/perf-top-down already exist
+(00.003469) cg: Skip restoring properties on cgroup dir cpuset//juno/perf-top-down
+(00.003477) cg: Determined cgroup dir cpuset//juno/_DUMMY_PLUGIN already exist
+(00.003479) cg: Skip restoring properties on cgroup dir cpuset//juno/_DUMMY_PLUGIN
+(00.003488) cg: Determined cgroup dir cpuset//juno/bdaa-agent already exist
+(00.003490) cg: Skip restoring properties on cgroup dir cpuset//juno/bdaa-agent
+(00.003498) cg: Determined cgroup dir cpuset//juno/cgroup already exist
+(00.003500) cg: Skip restoring properties on cgroup dir cpuset//juno/cgroup
+(00.003508) cg: Determined cgroup dir cpuset//juno/profiling-java already exist
+(00.003510) cg: Skip restoring properties on cgroup dir cpuset//juno/profiling-java
+(00.003518) cg: Determined cgroup dir cpuset//k8s.io already exist
+(00.003520) cg: Skip restoring properties on cgroup dir cpuset//k8s.io
+(00.003528) cg: Determined cgroup dir cpuset//k8s.io/trenv1 already exist
+(00.003530) cg: Skip restoring properties on cgroup dir cpuset//k8s.io/trenv1
+(00.003538) cg: Determined cgroup dir cpuset//k8s.io/test already exist
+(00.003540) cg: Skip restoring properties on cgroup dir cpuset//k8s.io/test
+(00.003550) cg: Determined cgroup dir cpuset//elkeid_rasp already exist
+(00.003552) cg: Skip restoring properties on cgroup dir cpuset//elkeid_rasp
+(00.003561) cg: Determined cgroup dir cpuset//etrace_mem already exist
+(00.003563) cg: Skip restoring properties on cgroup dir cpuset//etrace_mem
+(00.003690) cg: Determined cgroup dir memory/user.slice/user-0.slice/session-25096.scope already exist
+(00.003692) cg: Skip restoring properties on cgroup dir memory/user.slice/user-0.slice/session-25096.scope
+(00.003808) cg: Determined cgroup dir blkio/user.slice already exist
+(00.003810) cg: Skip restoring properties on cgroup dir blkio/user.slice
+(00.003819) cg: Determined cgroup dir blkio/user.slice/user-0.slice already exist
+(00.003821) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice
+(00.003830) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service already exist
+(00.003832) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service
+(00.003842) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service/tao_agent.service already exist
+(00.003844) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service/tao_agent.service
+(00.003853) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service/sys_log_monitor.service already exist
+(00.003855) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service/sys_log_monitor.service
+(00.003864) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service/init.scope already exist
+(00.003866) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service/init.scope
+(00.003874) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service/agents.slice already exist
+(00.003876) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service/agents.slice
+(00.003885) cg: Determined cgroup dir blkio/user.slice/user-0.slice/user@0.service/dbus.service already exist
+(00.003887) cg: Skip restoring properties on cgroup dir blkio/user.slice/user-0.slice/user@0.service/dbus.service
+(00.004002) cg: Determined cgroup dir hugetlb/ already exist
+(00.004004) cg: Skip restoring properties on cgroup dir hugetlb/
+(00.004012) cg: Determined cgroup dir hugetlb//clamav_mem already exist
+(00.004014) cg: Skip restoring properties on cgroup dir hugetlb//clamav_mem
+(00.004022) cg: Determined cgroup dir hugetlb//etrace_cpu already exist
+(00.004025) cg: Skip restoring properties on cgroup dir hugetlb//etrace_cpu
+(00.004037) cg: Determined cgroup dir hugetlb//docker already exist
+(00.004039) cg: Skip restoring properties on cgroup dir hugetlb//docker
+(00.004047) cg: Determined cgroup dir hugetlb//docker/buildkit already exist
+(00.004049) cg: Skip restoring properties on cgroup dir hugetlb//docker/buildkit
+(00.004057) cg: Determined cgroup dir hugetlb//clamav_cpu already exist
+(00.004059) cg: Skip restoring properties on cgroup dir hugetlb//clamav_cpu
+(00.004066) cg: Determined cgroup dir hugetlb//default already exist
+(00.004068) cg: Skip restoring properties on cgroup dir hugetlb//default
+(00.004082) cg: Determined cgroup dir hugetlb//default/tmpl_big_array_write.cntr already exist
+(00.004085) cg: Skip restoring properties on cgroup dir hugetlb//default/tmpl_big_array_write.cntr
+(00.004092) cg: Determined cgroup dir hugetlb//default/fork_big_array_write.cntr1 already exist
+(00.004094) cg: Skip restoring properties on cgroup dir hugetlb//default/fork_big_array_write.cntr1
+(00.004103) cg: Determined cgroup dir hugetlb//juno already exist
+(00.004104) cg: Skip restoring properties on cgroup dir hugetlb//juno
+(00.004113) cg: Determined cgroup dir hugetlb//juno/bae already exist
+(00.004115) cg: Skip restoring properties on cgroup dir hugetlb//juno/bae
+(00.004124) cg: Determined cgroup dir hugetlb//juno/perf-probe already exist
+(00.004126) cg: Skip restoring properties on cgroup dir hugetlb//juno/perf-probe
+(00.004134) cg: Determined cgroup dir hugetlb//juno/vendorsmart already exist
+(00.004136) cg: Skip restoring properties on cgroup dir hugetlb//juno/vendorsmart
+(00.004144) cg: Determined cgroup dir hugetlb//juno/spdk already exist
+(00.004146) cg: Skip restoring properties on cgroup dir hugetlb//juno/spdk
+(00.004154) cg: Determined cgroup dir hugetlb//juno/kdump already exist
+(00.004155) cg: Skip restoring properties on cgroup dir hugetlb//juno/kdump
+(00.004164) cg: Determined cgroup dir hugetlb//juno/autotuning already exist
+(00.004165) cg: Skip restoring properties on cgroup dir hugetlb//juno/autotuning
+(00.004173) cg: Determined cgroup dir hugetlb//juno/pallas-agent already exist
+(00.004175) cg: Skip restoring properties on cgroup dir hugetlb//juno/pallas-agent
+(00.004183) cg: Determined cgroup dir hugetlb//juno/healthd2_log_push already exist
+(00.004185) cg: Skip restoring properties on cgroup dir hugetlb//juno/healthd2_log_push
+(00.004193) cg: Determined cgroup dir hugetlb//juno/bootindex already exist
+(00.004195) cg: Skip restoring properties on cgroup dir hugetlb//juno/bootindex
+(00.004203) cg: Determined cgroup dir hugetlb//juno/apt already exist
+(00.004205) cg: Skip restoring properties on cgroup dir hugetlb//juno/apt
+(00.004215) cg: Determined cgroup dir hugetlb//juno/crash already exist
+(00.004216) cg: Skip restoring properties on cgroup dir hugetlb//juno/crash
+(00.004225) cg: Determined cgroup dir hugetlb//juno/saos already exist
+(00.004226) cg: Skip restoring properties on cgroup dir hugetlb//juno/saos
+(00.004235) cg: Determined cgroup dir hugetlb//juno/agents-control already exist
+(00.004236) cg: Skip restoring properties on cgroup dir hugetlb//juno/agents-control
+(00.004245) cg: Determined cgroup dir hugetlb//juno/systemd already exist
+(00.004247) cg: Skip restoring properties on cgroup dir hugetlb//juno/systemd
+(00.004255) cg: Determined cgroup dir hugetlb//juno/systemd/unit already exist
+(00.004256) cg: Skip restoring properties on cgroup dir hugetlb//juno/systemd/unit
+(00.004263) cg: Determined cgroup dir hugetlb//juno/systemd/unit already exist
+(00.004265) cg: Skip restoring properties on cgroup dir hugetlb//juno/systemd/unit
+(00.004273) cg: Determined cgroup dir hugetlb//juno/firmware already exist
+(00.004275) cg: Skip restoring properties on cgroup dir hugetlb//juno/firmware
+(00.004282) cg: Determined cgroup dir hugetlb//juno/atop already exist
+(00.004284) cg: Skip restoring properties on cgroup dir hugetlb//juno/atop
+(00.004292) cg: Determined cgroup dir hugetlb//juno/jemalloc-tools already exist
+(00.004293) cg: Skip restoring properties on cgroup dir hugetlb//juno/jemalloc-tools
+(00.004308) cg: Determined cgroup dir hugetlb//juno/perf-top-down already exist
+(00.004310) cg: Skip restoring properties on cgroup dir hugetlb//juno/perf-top-down
+(00.004318) cg: Determined cgroup dir hugetlb//juno/_DUMMY_PLUGIN already exist
+(00.004320) cg: Skip restoring properties on cgroup dir hugetlb//juno/_DUMMY_PLUGIN
+(00.004328) cg: Determined cgroup dir hugetlb//juno/bdaa-agent already exist
+(00.004330) cg: Skip restoring properties on cgroup dir hugetlb//juno/bdaa-agent
+(00.004338) cg: Determined cgroup dir hugetlb//juno/cgroup already exist
+(00.004339) cg: Skip restoring properties on cgroup dir hugetlb//juno/cgroup
+(00.004348) cg: Determined cgroup dir hugetlb//juno/profiling-java already exist
+(00.004349) cg: Skip restoring properties on cgroup dir hugetlb//juno/profiling-java
+(00.004357) cg: Determined cgroup dir hugetlb//k8s.io already exist
+(00.004359) cg: Skip restoring properties on cgroup dir hugetlb//k8s.io
+(00.004368) cg: Determined cgroup dir hugetlb//k8s.io/trenv1 already exist
+(00.004370) cg: Skip restoring properties on cgroup dir hugetlb//k8s.io/trenv1
+(00.004378) cg: Determined cgroup dir hugetlb//k8s.io/test already exist
+(00.004380) cg: Skip restoring properties on cgroup dir hugetlb//k8s.io/test
+(00.004388) cg: Determined cgroup dir hugetlb//elkeid_rasp already exist
+(00.004390) cg: Skip restoring properties on cgroup dir hugetlb//elkeid_rasp
+(00.004397) cg: Determined cgroup dir hugetlb//etrace_mem already exist
+(00.004399) cg: Skip restoring properties on cgroup dir hugetlb//etrace_mem
+(00.004517) cg: Determined cgroup dir devices/user.slice already exist
+(00.004519) cg: Skip restoring properties on cgroup dir devices/user.slice
+(00.004527) cg: Determined cgroup dir devices/user.slice/user-0.slice already exist
+(00.004529) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice
+(00.004539) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service already exist
+(00.004541) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service
+(00.004551) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service/tao_agent.service already exist
+(00.004553) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service/tao_agent.service
+(00.004562) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service/sys_log_monitor.service already exist
+(00.004564) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service/sys_log_monitor.service
+(00.004573) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service/init.scope already exist
+(00.004575) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service/init.scope
+(00.004584) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service/agents.slice already exist
+(00.004586) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service/agents.slice
+(00.004596) cg: Determined cgroup dir devices/user.slice/user-0.slice/user@0.service/dbus.service already exist
+(00.004598) cg: Skip restoring properties on cgroup dir devices/user.slice/user-0.slice/user@0.service/dbus.service
+(00.004717) cg: Determined cgroup dir freezer/ already exist
+(00.004719) cg: Skip restoring properties on cgroup dir freezer/
+(00.004726) cg: Determined cgroup dir freezer//clamav_mem already exist
+(00.004728) cg: Skip restoring properties on cgroup dir freezer//clamav_mem
+(00.004738) cg: Determined cgroup dir freezer//etrace_cpu already exist
+(00.004740) cg: Skip restoring properties on cgroup dir freezer//etrace_cpu
+(00.004747) cg: Determined cgroup dir freezer//docker already exist
+(00.004749) cg: Skip restoring properties on cgroup dir freezer//docker
+(00.004757) cg: Determined cgroup dir freezer//docker/buildkit already exist
+(00.004759) cg: Skip restoring properties on cgroup dir freezer//docker/buildkit
+(00.004768) cg: Determined cgroup dir freezer//clamav_cpu already exist
+(00.004769) cg: Skip restoring properties on cgroup dir freezer//clamav_cpu
+(00.004781) cg: Determined cgroup dir freezer//tiger already exist
+(00.004783) cg: Skip restoring properties on cgroup dir freezer//tiger
+(00.004791) cg: Determined cgroup dir freezer//default already exist
+(00.004793) cg: Skip restoring properties on cgroup dir freezer//default
+(00.004800) cg: Determined cgroup dir freezer//default/tmpl_big_array_write.cntr already exist
+(00.004802) cg: Skip restoring properties on cgroup dir freezer//default/tmpl_big_array_write.cntr
+(00.004810) cg: Determined cgroup dir freezer//default/fork_big_array_write.cntr1 already exist
+(00.004812) cg: Skip restoring properties on cgroup dir freezer//default/fork_big_array_write.cntr1
+(00.004820) cg: Determined cgroup dir freezer//juno already exist
+(00.004822) cg: Skip restoring properties on cgroup dir freezer//juno
+(00.004830) cg: Determined cgroup dir freezer//juno/bae already exist
+(00.004832) cg: Skip restoring properties on cgroup dir freezer//juno/bae
+(00.004840) cg: Determined cgroup dir freezer//juno/perf-probe already exist
+(00.004842) cg: Skip restoring properties on cgroup dir freezer//juno/perf-probe
+(00.004849) cg: Determined cgroup dir freezer//juno/vendorsmart already exist
+(00.004851) cg: Skip restoring properties on cgroup dir freezer//juno/vendorsmart
+(00.004861) cg: Determined cgroup dir freezer//juno/spdk already exist
+(00.004863) cg: Skip restoring properties on cgroup dir freezer//juno/spdk
+(00.004872) cg: Determined cgroup dir freezer//juno/kdump already exist
+(00.004873) cg: Skip restoring properties on cgroup dir freezer//juno/kdump
+(00.004881) cg: Determined cgroup dir freezer//juno/autotuning already exist
+(00.004883) cg: Skip restoring properties on cgroup dir freezer//juno/autotuning
+(00.004891) cg: Determined cgroup dir freezer//juno/pallas-agent already exist
+(00.004893) cg: Skip restoring properties on cgroup dir freezer//juno/pallas-agent
+(00.004901) cg: Determined cgroup dir freezer//juno/healthd2_log_push already exist
+(00.004902) cg: Skip restoring properties on cgroup dir freezer//juno/healthd2_log_push
+(00.004910) cg: Determined cgroup dir freezer//juno/bootindex already exist
+(00.004912) cg: Skip restoring properties on cgroup dir freezer//juno/bootindex
+(00.004919) cg: Determined cgroup dir freezer//juno/apt already exist
+(00.004921) cg: Skip restoring properties on cgroup dir freezer//juno/apt
+(00.004929) cg: Determined cgroup dir freezer//juno/crash already exist
+(00.004931) cg: Skip restoring properties on cgroup dir freezer//juno/crash
+(00.004938) cg: Determined cgroup dir freezer//juno/saos already exist
+(00.004940) cg: Skip restoring properties on cgroup dir freezer//juno/saos
+(00.004947) cg: Determined cgroup dir freezer//juno/agents-control already exist
+(00.004949) cg: Skip restoring properties on cgroup dir freezer//juno/agents-control
+(00.004956) cg: Determined cgroup dir freezer//juno/systemd already exist
+(00.004958) cg: Skip restoring properties on cgroup dir freezer//juno/systemd
+(00.004967) cg: Determined cgroup dir freezer//juno/systemd/unit already exist
+(00.004969) cg: Skip restoring properties on cgroup dir freezer//juno/systemd/unit
+(00.004976) cg: Determined cgroup dir freezer//juno/systemd/unit already exist
+(00.004978) cg: Skip restoring properties on cgroup dir freezer//juno/systemd/unit
+(00.004985) cg: Determined cgroup dir freezer//juno/firmware already exist
+(00.004987) cg: Skip restoring properties on cgroup dir freezer//juno/firmware
+(00.004994) cg: Determined cgroup dir freezer//juno/atop already exist
+(00.004996) cg: Skip restoring properties on cgroup dir freezer//juno/atop
+(00.005004) cg: Determined cgroup dir freezer//juno/jemalloc-tools already exist
+(00.005005) cg: Skip restoring properties on cgroup dir freezer//juno/jemalloc-tools
+(00.005013) cg: Determined cgroup dir freezer//juno/perf-top-down already exist
+(00.005015) cg: Skip restoring properties on cgroup dir freezer//juno/perf-top-down
+(00.005023) cg: Determined cgroup dir freezer//juno/_DUMMY_PLUGIN already exist
+(00.005024) cg: Skip restoring properties on cgroup dir freezer//juno/_DUMMY_PLUGIN
+(00.005036) cg: Determined cgroup dir freezer//juno/bdaa-agent already exist
+(00.005038) cg: Skip restoring properties on cgroup dir freezer//juno/bdaa-agent
+(00.005046) cg: Determined cgroup dir freezer//juno/cgroup already exist
+(00.005047) cg: Skip restoring properties on cgroup dir freezer//juno/cgroup
+(00.005056) cg: Determined cgroup dir freezer//juno/profiling-java already exist
+(00.005057) cg: Skip restoring properties on cgroup dir freezer//juno/profiling-java
+(00.005065) cg: Determined cgroup dir freezer//k8s.io already exist
+(00.005067) cg: Skip restoring properties on cgroup dir freezer//k8s.io
+(00.005081) cg: Determined cgroup dir freezer//k8s.io/trenv1 already exist
+(00.005083) cg: Skip restoring properties on cgroup dir freezer//k8s.io/trenv1
+(00.005091) cg: Determined cgroup dir freezer//k8s.io/test already exist
+(00.005093) cg: Skip restoring properties on cgroup dir freezer//k8s.io/test
+(00.005101) cg: Determined cgroup dir freezer//elkeid_rasp already exist
+(00.005103) cg: Skip restoring properties on cgroup dir freezer//elkeid_rasp
+(00.005110) cg: Determined cgroup dir freezer//etrace_mem already exist
+(00.005112) cg: Skip restoring properties on cgroup dir freezer//etrace_mem
+(00.005234) cg: Determined cgroup dir cpu,cpuacct/user.slice/user-0.slice/session-25096.scope already exist
+(00.005237) cg: Skip restoring properties on cgroup dir cpu,cpuacct/user.slice/user-0.slice/session-25096.scope
+(00.005354) cg: Determined cgroup dir net_cls,net_prio/ already exist
+(00.005357) cg: Skip restoring properties on cgroup dir net_cls,net_prio/
+(00.005365) cg: Determined cgroup dir net_cls,net_prio//clamav_mem already exist
+(00.005366) cg: Skip restoring properties on cgroup dir net_cls,net_prio//clamav_mem
+(00.005374) cg: Determined cgroup dir net_cls,net_prio//etrace_cpu already exist
+(00.005377) cg: Skip restoring properties on cgroup dir net_cls,net_prio//etrace_cpu
+(00.005385) cg: Determined cgroup dir net_cls,net_prio//docker already exist
+(00.005386) cg: Skip restoring properties on cgroup dir net_cls,net_prio//docker
+(00.005394) cg: Determined cgroup dir net_cls,net_prio//docker/buildkit already exist
+(00.005396) cg: Skip restoring properties on cgroup dir net_cls,net_prio//docker/buildkit
+(00.005405) cg: Determined cgroup dir net_cls,net_prio//clamav_cpu already exist
+(00.005407) cg: Skip restoring properties on cgroup dir net_cls,net_prio//clamav_cpu
+(00.005416) cg: Determined cgroup dir net_cls,net_prio//tiger already exist
+(00.005418) cg: Skip restoring properties on cgroup dir net_cls,net_prio//tiger
+(00.005426) cg: Determined cgroup dir net_cls,net_prio//tiger/http2p.agent.service already exist
+(00.005428) cg: Skip restoring properties on cgroup dir net_cls,net_prio//tiger/http2p.agent.service
+(00.005435) cg: Determined cgroup dir net_cls,net_prio//default already exist
+(00.005437) cg: Skip restoring properties on cgroup dir net_cls,net_prio//default
+(00.005445) cg: Determined cgroup dir net_cls,net_prio//default/tmpl_big_array_write.cntr already exist
+(00.005447) cg: Skip restoring properties on cgroup dir net_cls,net_prio//default/tmpl_big_array_write.cntr
+(00.005454) cg: Determined cgroup dir net_cls,net_prio//default/fork_big_array_write.cntr1 already exist
+(00.005456) cg: Skip restoring properties on cgroup dir net_cls,net_prio//default/fork_big_array_write.cntr1
+(00.005463) cg: Determined cgroup dir net_cls,net_prio//juno already exist
+(00.005464) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno
+(00.005471) cg: Determined cgroup dir net_cls,net_prio//juno/bae already exist
+(00.005473) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/bae
+(00.005481) cg: Determined cgroup dir net_cls,net_prio//juno/perf-probe already exist
+(00.005483) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/perf-probe
+(00.005490) cg: Determined cgroup dir net_cls,net_prio//juno/vendorsmart already exist
+(00.005492) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/vendorsmart
+(00.005499) cg: Determined cgroup dir net_cls,net_prio//juno/spdk already exist
+(00.005505) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/spdk
+(00.005513) cg: Determined cgroup dir net_cls,net_prio//juno/kdump already exist
+(00.005515) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/kdump
+(00.005522) cg: Determined cgroup dir net_cls,net_prio//juno/autotuning already exist
+(00.005523) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/autotuning
+(00.005531) cg: Determined cgroup dir net_cls,net_prio//juno/pallas-agent already exist
+(00.005533) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/pallas-agent
+(00.005541) cg: Determined cgroup dir net_cls,net_prio//juno/healthd2_log_push already exist
+(00.005543) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/healthd2_log_push
+(00.005550) cg: Determined cgroup dir net_cls,net_prio//juno/bootindex already exist
+(00.005552) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/bootindex
+(00.005560) cg: Determined cgroup dir net_cls,net_prio//juno/apt already exist
+(00.005562) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/apt
+(00.005570) cg: Determined cgroup dir net_cls,net_prio//juno/crash already exist
+(00.005572) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/crash
+(00.005580) cg: Determined cgroup dir net_cls,net_prio//juno/saos already exist
+(00.005582) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/saos
+(00.005589) cg: Determined cgroup dir net_cls,net_prio//juno/agents-control already exist
+(00.005591) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/agents-control
+(00.005598) cg: Determined cgroup dir net_cls,net_prio//juno/systemd already exist
+(00.005600) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/systemd
+(00.005608) cg: Determined cgroup dir net_cls,net_prio//juno/systemd/unit already exist
+(00.005610) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/systemd/unit
+(00.005616) cg: Determined cgroup dir net_cls,net_prio//juno/systemd/unit already exist
+(00.005618) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/systemd/unit
+(00.005625) cg: Determined cgroup dir net_cls,net_prio//juno/firmware already exist
+(00.005627) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/firmware
+(00.005635) cg: Determined cgroup dir net_cls,net_prio//juno/atop already exist
+(00.005636) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/atop
+(00.005644) cg: Determined cgroup dir net_cls,net_prio//juno/jemalloc-tools already exist
+(00.005646) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/jemalloc-tools
+(00.005654) cg: Determined cgroup dir net_cls,net_prio//juno/perf-top-down already exist
+(00.005655) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/perf-top-down
+(00.005663) cg: Determined cgroup dir net_cls,net_prio//juno/_DUMMY_PLUGIN already exist
+(00.005665) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/_DUMMY_PLUGIN
+(00.005673) cg: Determined cgroup dir net_cls,net_prio//juno/bdaa-agent already exist
+(00.005675) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/bdaa-agent
+(00.005682) cg: Determined cgroup dir net_cls,net_prio//juno/cgroup already exist
+(00.005683) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/cgroup
+(00.005691) cg: Determined cgroup dir net_cls,net_prio//juno/profiling-java already exist
+(00.005693) cg: Skip restoring properties on cgroup dir net_cls,net_prio//juno/profiling-java
+(00.005699) cg: Determined cgroup dir net_cls,net_prio//k8s.io already exist
+(00.005701) cg: Skip restoring properties on cgroup dir net_cls,net_prio//k8s.io
+(00.005712) cg: Determined cgroup dir net_cls,net_prio//k8s.io/trenv1 already exist
+(00.005714) cg: Skip restoring properties on cgroup dir net_cls,net_prio//k8s.io/trenv1
+(00.005723) cg: Determined cgroup dir net_cls,net_prio//k8s.io/test already exist
+(00.005724) cg: Skip restoring properties on cgroup dir net_cls,net_prio//k8s.io/test
+(00.005735) cg: Determined cgroup dir net_cls,net_prio//elkeid_rasp already exist
+(00.005737) cg: Skip restoring properties on cgroup dir net_cls,net_prio//elkeid_rasp
+(00.005744) cg: Determined cgroup dir net_cls,net_prio//etrace_mem already exist
+(00.005746) cg: Skip restoring properties on cgroup dir net_cls,net_prio//etrace_mem
+(00.005875) cg: Determined cgroup dir systemd/user.slice/user-0.slice/session-25096.scope already exist
+(00.005878) cg: Skip restoring properties on cgroup dir systemd/user.slice/user-0.slice/session-25096.scope
+(00.006203) No pidns-1.img image
+(00.006176) cg: cgroud: Daemon started
+(00.006495) Forking task with 3359 pid (flags 0x0)
+(00.006826)   3359: cg: Move into 2
+(00.007015)   3359: Calling restore_sid() for init
+(00.007029)   3359: Collecting 44/37 (flags 2)
+(00.007105)   3359: tty: Collected tty ID 0x4 (pts)
+(00.007123)   3359: Collecting 45/51 (flags 0)
+(00.007127)   3359: No tty-data.img image
+(00.007132)   3359: Restoring namespaces 3359 flags 0x0
+(00.007148)   3359: Preparing info about shared resources
+(00.007161)   3359: Collecting 48/38 (flags 0)
+(00.007166)   3359: No filelocks.img image
+(00.007169)   3359: Collecting 42/27 (flags 0)
+(00.007172)   3359: No pipes-data.img image
+(00.007175)   3359: Collecting 43/27 (flags 0)
+(00.007178)   3359: No fifo-data.img image
+(00.007180)   3359: Collecting 41/69 (flags 0)
+(00.007184)   3359: No sk-queues.img image
+(00.007219)   3359: vma 0x55d5d624f000 0x55d5d6250000
+(00.007222)   3359: vma 0x55d5d6250000 0x55d5d6251000
+(00.007224)   3359: vma 0x55d5d6251000 0x55d5d6252000
+(00.007226)   3359: vma 0x55d5d6252000 0x55d5d6253000
+(00.007228)   3359: vma 0x55d5d6253000 0x55d5d6254000
+(00.007230)   3359: vma 0x55d5d79d4000 0x55d5d79f5000
+(00.007232)   3359: vma 0x7f00b4c27000 0x7f00cc9a0000
+(00.007234)   3359: vma 0x7f00cc9a0000 0x7f00cc9c2000
+(00.007236)   3359: vma 0x7f00cc9c2000 0x7f00ccb09000
+(00.007238)   3359: vma 0x7f00ccb09000 0x7f00ccb55000
+(00.007240)   3359: vma 0x7f00ccb55000 0x7f00ccb56000
+(00.007242)   3359: vma 0x7f00ccb56000 0x7f00ccb5a000
+(00.007244)   3359: vma 0x7f00ccb5a000 0x7f00ccb5c000
+(00.007246)   3359: vma 0x7f00ccb5c000 0x7f00ccb60000
+(00.007248)   3359: vma 0x7f00ccb72000 0x7f00ccb74000
+(00.007255)   3359: vma 0x7f00ccb74000 0x7f00ccb75000
+(00.007257)   3359: vma 0x7f00ccb75000 0x7f00ccb93000
+(00.007259)   3359: vma 0x7f00ccb93000 0x7f00ccb9b000
+(00.007261)   3359: vma 0x7f00ccb9b000 0x7f00ccb9c000
+(00.007263)   3359: vma 0x7f00ccb9c000 0x7f00ccb9d000
+(00.007265)   3359: vma 0x7f00ccb9d000 0x7f00ccb9e000
+(00.007266)   3359: vma 0x7ffd01a5c000 0x7ffd01a7d000
+(00.007268)   3359: vma 0x7ffd01b9c000 0x7ffd01b9f000
+(00.007270)   3359: vma 0x7ffd01b9f000 0x7ffd01ba0000
+(00.007278)   3359: Collect fdinfo pid=3359 fd=0 id=0x4
+(00.007281)   3359: Collect fdinfo pid=3359 fd=1 id=0x4
+(00.007285)   3359: Collect fdinfo pid=3359 fd=2 id=0x4
+(00.007359)   3359: skqueue: Preparing SCMs
+(00.007362)   3359: tty: Inherit terminal for id 0x4
+(00.007365)   3359: tty: head driver pts id 0x4 index 4 (master 0 sid 3946707 pgrp 3359 inherit 1)
+(00.007368)   3359: File descs:
+(00.007370)   3359:  `- type 1 ID 0x1
+(00.007372)   3359:  `- type 1 ID 0x2
+(00.007374)   3359:  `- type 1 ID 0x3
+(00.007375)   3359:  `- type 11 ID 0x4
+(00.007377)   3359:    `- FD 0 pid 3359
+(00.007379)   3359:    `- FD 1 pid 3359
+(00.007381)   3359:    `- FD 2 pid 3359
+(00.007383)   3359:  `- type 1 ID 0x5
+(00.007407)   3359:  `- type 1 ID 0x6
+(00.007409)   3359:  `- type 1 ID 0x7
+(00.007593)   3359: nr_restored_pages: 97679
+(00.007596)   3359: nr_shared_pages:   0
+(00.007598)   3359: nr_dropped_pages:   0
+(00.007600)   3359: nr_lazy:           0
+(00.007609)   3359: Shrunk premap area to 0x7fa8c7e65000(0)
+(00.007612)   3359: Restore on-core sigactions for 3359
+(00.007658)   3359: Restoring children in alien sessions:
+(00.007661)   3359: Restoring children in our session:
+(00.007673)   3359: Restoring 3359 to 3359 pgid
+(00.007678)   3359: 	will call setpgid, mine pgid is 303525
+(00.007685)   3359: Restoring resources
+(00.007692)   3359: Opening fdinfo-s
+(00.007695)   3359: tty: open driver pts id 0x4 index 4 (master 0 sid 3946707 pgrp 3359 inherit 1)
+(00.007715)   3359: tty: Migrated slave peer 0x4 -> to fd 0
+(00.007731)   3359: 		Create fd for 0
+(00.007733)   3359: 			Going to dup 0 into 1
+(00.007737)   3359: 			Going to dup 0 into 2
+(00.007739)   3359: 	Receive fd for 1
+(00.007742)   3359: 	Receive fd for 2
+(00.007744)   3359: Opening 0x0055d5d624f000-0x0055d5d6250000 0000000000000000 (41) vma
+(00.007768)   3359: Opening 0x0055d5d6250000-0x0055d5d6251000 0x00000000001000 (41) vma
+(00.007771)   3359: Opening 0x0055d5d6251000-0x0055d5d6252000 0x00000000002000 (41) vma
+(00.007773)   3359: Opening 0x0055d5d6252000-0x0055d5d6253000 0x00000000002000 (41) vma
+(00.007775)   3359: Opening 0x0055d5d6253000-0x0055d5d6254000 0x00000000003000 (41) vma
+(00.007777)   3359: Opening 0x007f00cc9a0000-0x007f00cc9c2000 0000000000000000 (20000041) vma
+(00.007798)   3359: Opening 0x007f00cc9c2000-0x007f00ccb09000 0x00000000022000 (20000041) vma
+(00.007801)   3359: Opening 0x007f00ccb09000-0x007f00ccb55000 0x00000000169000 (20000041) vma
+(00.007803)   3359: Opening 0x007f00ccb55000-0x007f00ccb56000 0x000000001b5000 (41) vma
+(00.007805)   3359: Opening 0x007f00ccb56000-0x007f00ccb5a000 0x000000001b5000 (41) vma
+(00.007808)   3359: Opening 0x007f00ccb5a000-0x007f00ccb5c000 0x000000001b9000 (41) vma
+(00.007810)   3359: Opening 0x007f00ccb74000-0x007f00ccb75000 0000000000000000 (20000041) vma
+(00.007826)   3359: Opening 0x007f00ccb75000-0x007f00ccb93000 0x00000000001000 (20000041) vma
+(00.007828)   3359: Opening 0x007f00ccb93000-0x007f00ccb9b000 0x0000000001f000 (41) vma
+(00.007830)   3359: Opening 0x007f00ccb9b000-0x007f00ccb9c000 0x00000000026000 (41) vma
+(00.007832)   3359: Opening 0x007f00ccb9c000-0x007f00ccb9d000 0x00000000027000 (41) vma
+(00.007855)   3359: `- render 10 iovs (0x55d5d6250000:4096...)
+(00.007859)   3359: Restore via sigreturn
+(00.007969)   3359: 1 threads require 104K of memory
+(00.007972)   3359: Found bootstrap VMA hint at: 0x10000 (needs ~120K)
+(00.008032)   3359: Thread    0 stack  0x1b080 rt_sigframe  0x23080
+(00.008091)   3359: Restoring umask to 22
+(00.008107)   3359: task_args: 0x25000
+task_args->pid: 3359
+task_args->nr_threads: 1
+task_args->clone_restore_fn: 0x11d70
+task_args->thread_args: 0x25580
+(00.008112) pie: 3359: Switched to the restorer 3359
+(00.008316) pie: 3359: vdso: Using gettimeofday() on vdso at 0x2d860
+(00.264422) pie: 3359: vdso: Runtime vdso/vvar matches dumpee, remap inplace
+(00.264455) pie: 3359: vdso: Using gettimeofday() on vdso at 0x7ffd01b9f860
+(00.264499) pie: 3359: Restoring scheduler params 0.0.0
+(00.264515) pie: 3359: 3359: Restored
+(00.264882) net: Unlock network
+(00.265102) Run late stage hook from criu master for external devices
+(00.265109) Restore finished successfully. Tasks resumed.
+(00.265111) Writing stats

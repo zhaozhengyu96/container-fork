@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN" "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+<?asciidoc-toc?>
+<?asciidoc-numbered?>
+<refentry lang="en">
+<refentryinfo>
+    <title>ROCM Support(1)</title>
+</refentryinfo>
+<refmeta>
+<refentrytitle>ROCM Support</refentrytitle>
+<manvolnum>1</manvolnum>
+<refmiscinfo class="source">&#160;</refmiscinfo>
+<refmiscinfo class="manual">&#160;</refmiscinfo>
+</refmeta>
+<refnamediv>
+    <refname>amdgpu_plugin</refname>
+    <refpurpose>A plugin extension to CRIU to support checkpoint/restore in userspace for AMD GPUs.</refpurpose>
+</refnamediv>
+<refsect1 id="_current_support">
+<title>CURRENT SUPPORT</title>
+<simpara>Single and Multi GPU systems (Gfx9)
+Checkpoint / Restore on different system
+Checkpoint / Restore inside a docker container
+Pytorch
+Tensorflow
+Using CRIU Image Streamer</simpara>
+</refsect1>
+<refsect1 id="_description">
+<title>DESCRIPTION</title>
+<simpara>Though <emphasis role="strong">criu</emphasis> is a great tool for checkpointing and restoring running
+applications, it has certain limitations such as it cannot handle
+applications that have device files open. In order to support <emphasis role="strong">ROCm</emphasis> based
+workloads with <emphasis role="strong">criu</emphasis> we need to augment criu&#8217;s core functionality with a
+plugin based extension mechanism. <emphasis role="strong">amdgpu_plugin</emphasis> provides the necessary support
+to criu to allow Checkpoint / Restore with ROCm.</simpara>
+<refsect2 id="_dependencies">
+<title>Dependencies</title>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">amdkfd support</emphasis>
+</term>
+<listitem>
+<simpara>
+    In order to snapshot the <emphasis role="strong">VRAM</emphasis> and other <emphasis role="strong">GPU</emphasis> device states, we require
+    an updated version of amdkfd(amdgpu) driver. The kernel patches are under
+    review currently.
+</simpara>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">criu 3.16</emphasis>
+</term>
+<listitem>
+<simpara>
+    This work is rebased on latest criu release available at this time.
+</simpara>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect2>
+</refsect1>
+<refsect1 id="_options">
+<title>OPTIONS</title>
+<simpara>Optional parameters can be passed in as environment variables before
+executing criu command.</simpara>
+<variablelist>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_FW_VER_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable firmware version check.
+    If enabled, firmware version on restored gpu needs to be greater than or
+    equal firmware version on checkpointed GPU. Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_FW_VER_CHECK=0</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_SDMA_FW_VER_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable SDMA firmware version check.
+    If enabled, SDMA firmware version on restored gpu needs to be greater than or
+    equal firmware version on checkpointed GPU. Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_SDMA_FW_VER_CHECK=0</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_CACHES_COUNT_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable caches count check. If enabled, the caches count on
+    restored GPU needs to be greater than or equal caches count on checkpointed
+    GPU. Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_CACHES_COUNT_CHECK=0</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_NUM_GWS_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable num_gws check. If enabled, the num_gws on
+    restored GPU needs to be greater than or equal num_gws on checkpointed
+    GPU. Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_NUM_GWS_CHECK=0</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_VRAM_SIZE_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable VRAM size check. If enabled, the VRAM size on
+    restored GPU needs to be greater than or equal VRAM size on checkpointed
+    GPU. Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_VRAM_SIZE_CHECK=0</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_NUMA_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable NUMA CPU region check. If enabled, the plugin will restore
+    GPUs that belong to one CPU NUMA region to the same CPU NUMA region.
+    Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_NUMA_CHECK=1</literallayout>
+</listitem>
+</varlistentry>
+<varlistentry>
+<term>
+<emphasis role="strong">KFD_CAPABILITY_CHECK</emphasis>
+</term>
+<listitem>
+<simpara>
+    Enable or disable capability check. If enabled, the capability on
+    restored GPU needs to be equal to the capability on the checkpointed GPU.
+    Default:Enabled
+</simpara>
+<literallayout class="monospaced">E.g:
+KFD_CAPABILITY_CHECK=1</literallayout>
+</listitem>
+</varlistentry>
+</variablelist>
+</refsect1>
+<refsect1 id="_author">
+<title>AUTHOR</title>
+<simpara>The AMDKFD team.</simpara>
+</refsect1>
+<refsect1 id="_copyright">
+<title>COPYRIGHT</title>
+<simpara>Copyright (C) 2020-2021, Advanced Micro Devices, Inc. (AMD)</simpara>
+</refsect1>
+</refentry>

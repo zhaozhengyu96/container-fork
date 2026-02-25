@@ -1,0 +1,577 @@
+3173533
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =60
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3281      
+fork_children spent us:	3289      
+isolate_tasks spent us:	24001     
+dump_tasks spent us:	3281      
+fork_children spent us:	4430      
+isolate_tasks spent us:	22486     
+dump_tasks spent us:	3281      
+fork_children spent us:	3317      
+isolate_tasks spent us:	18269     
+dump_tasks spent us:	3281      
+fork_children spent us:	3668      
+isolate_tasks spent us:	23116     
+dump_tasks spent us:	3281      
+fork_children spent us:	2702      
+isolate_tasks spent us:	24841     
+dump_tasks spent us:	3281      
+fork_children spent us:	6150      
+isolate_tasks spent us:	16078     
+dump_tasks spent us:	3281      
+fork_children spent us:	3987      
+isolate_tasks spent us:	19536     
+dump_tasks spent us:	3281      
+fork_children spent us:	8863      
+isolate_tasks spent us:	12659     
+dump_tasks spent us:	3281      
+fork_children spent us:	6312      
+isolate_tasks spent us:	16027     
+dump_tasks spent us:	3281      
+fork_children spent us:	9728      
+isolate_tasks spent us:	13116     
+dump_tasks spent us:	3281      
+fork_children spent us:	3582      
+isolate_tasks spent us:	26098     
+dump_tasks spent us:	3281      
+fork_children spent us:	8525      
+isolate_tasks spent us:	13745     
+dump_tasks spent us:	3281      
+fork_children spent us:	7782      
+isolate_tasks spent us:	11387     
+dump_tasks spent us:	3281      
+fork_children spent us:	7556      
+isolate_tasks spent us:	10464     
+dump_tasks spent us:	3281      
+fork_children spent us:	6570      
+isolate_tasks spent us:	10042     
+dump_tasks spent us:	3281      
+fork_children spent us:	8583      
+isolate_tasks spent us:	14465     
+dump_tasks spent us:	3281      
+fork_children spent us:	6830      
+isolate_tasks spent us:	13734     
+dump_tasks spent us:	3281      
+fork_children spent us:	6859      
+isolate_tasks spent us:	10497     
+dump_tasks spent us:	3281      
+fork_children spent us:	6851      
+isolate_tasks spent us:	10154     
+dump_tasks spent us:	3281      
+fork_children spent us:	6158      
+isolate_tasks spent us:	9862      
+dump_tasks spent us:	3281      
+fork_children spent us:	7440      
+isolate_tasks spent us:	9799      
+dump_tasks spent us:	3281      
+fork_children spent us:	6677      
+isolate_tasks spent us:	9720      
+dump_tasks spent us:	3281      
+fork_children spent us:	6623      
+isolate_tasks spent us:	9468      
+dump_tasks spent us:	3281      
+fork_children spent us:	3547      
+isolate_tasks spent us:	9856      
+dump_tasks spent us:	3281      
+fork_children spent us:	4024      
+isolate_tasks spent us:	9305      
+dump_tasks spent us:	3281      
+fork_children spent us:	4172      
+isolate_tasks spent us:	9291      
+dump_tasks spent us:	3281      
+fork_children spent us:	4778      
+isolate_tasks spent us:	8701      
+dump_tasks spent us:	3281      
+fork_children spent us:	5020      
+isolate_tasks spent us:	8226      
+dump_tasks spent us:	3281      
+fork_children spent us:	5206      
+isolate_tasks spent us:	8243      
+dump_tasks spent us:	3281      
+fork_children spent us:	5643      
+isolate_tasks spent us:	8003      
+dump_tasks spent us:	3281      
+fork_children spent us:	6290      
+isolate_tasks spent us:	7498      
+dump_tasks spent us:	3281      
+fork_children spent us:	6827      
+isolate_tasks spent us:	6386      
+dump_tasks spent us:	3281      
+fork_children spent us:	6631      
+isolate_tasks spent us:	7116      
+dump_tasks spent us:	3281      
+fork_children spent us:	6949      
+isolate_tasks spent us:	6679      
+dump_tasks spent us:	3281      
+fork_children spent us:	7054      
+isolate_tasks spent us:	6086      
+dump_tasks spent us:	3281      
+fork_children spent us:	6966      
+isolate_tasks spent us:	6211      
+dump_tasks spent us:	3281      
+fork_children spent us:	6679      
+isolate_tasks spent us:	5837      
+dump_tasks spent us:	3281      
+fork_children spent us:	7146      
+isolate_tasks spent us:	5452      
+dump_tasks spent us:	3281      
+fork_children spent us:	6082      
+isolate_tasks spent us:	4817      
+dump_tasks spent us:	3281      
+fork_children spent us:	6545      
+isolate_tasks spent us:	4429      
+dump_tasks spent us:	3281      
+fork_children spent us:	6360      
+isolate_tasks spent us:	4861      
+dump_tasks spent us:	3281      
+fork_children spent us:	6326      
+isolate_tasks spent us:	4047      
+dump_tasks spent us:	3281      
+fork_children spent us:	6445      
+isolate_tasks spent us:	4610      
+dump_tasks spent us:	3281      
+fork_children spent us:	6473      
+isolate_tasks spent us:	3814      
+dump_tasks spent us:	3281      
+fork_children spent us:	6762      
+isolate_tasks spent us:	3310      
+dump_tasks spent us:	3281      
+fork_children spent us:	7187      
+isolate_tasks spent us:	3155      
+dump_tasks spent us:	3281      
+fork_children spent us:	6768      
+isolate_tasks spent us:	3032      
+dump_tasks spent us:	3281      
+fork_children spent us:	7521      
+isolate_tasks spent us:	2504      
+dump_tasks spent us:	3281      
+fork_children spent us:	7398      
+isolate_tasks spent us:	2388      
+dump_tasks spent us:	3281      
+fork_children spent us:	8083      
+isolate_tasks spent us:	2816      
+dump_tasks spent us:	3281      
+fork_children spent us:	7450      
+isolate_tasks spent us:	2638      
+dump_tasks spent us:	3281      
+fork_children spent us:	7399      
+isolate_tasks spent us:	2274      
+dump_tasks spent us:	3281      
+fork_children spent us:	7326      
+isolate_tasks spent us:	2810      
+dump_tasks spent us:	3281      
+fork_children spent us:	7443      
+isolate_tasks spent us:	2483      
+dump_tasks spent us:	3281      
+fork_children spent us:	7462      
+isolate_tasks spent us:	2227      
+dump_tasks spent us:	3281      
+fork_children spent us:	7652      
+isolate_tasks spent us:	2251      
+dump_tasks spent us:	3281      
+fork_children spent us:	8140      
+isolate_tasks spent us:	1840      
+dump_tasks spent us:	3281      
+fork_children spent us:	8194      
+isolate_tasks spent us:	1917      
+dump_tasks spent us:	3281      
+fork_children spent us:	8089      
+isolate_tasks spent us:	2075      
+dump_tasks spent us:	3281      
+fork_children spent us:	8369      
+isolate_tasks spent us:	1660      
+Time spent of [dst_ppid:3174491]: 77310 us
+
+Time spent of [dst_ppid:3174202]: 78139 us
+
+Time spent of [dst_ppid:3175090]: 77561 us
+
+Time spent of [dst_ppid:3174587]: 85335 us
+
+Time spent of [dst_ppid:3174396]: 85913 us
+
+Time spent of [dst_ppid:3176196]: 84230 us
+
+Time spent of [dst_ppid:3176487]: 83476 us
+
+Time spent of [dst_ppid:3174300]: 88002 us
+
+Time spent of [dst_ppid:3174682]: 87685 us
+
+Time spent of [dst_ppid:3176006]: 88124 us
+
+Time spent of [dst_ppid:3174103]: 91912 us
+
+Time spent of [dst_ppid:3176998]: 87702 us
+
+Time spent of [dst_ppid:3177630]: 87308 us
+
+Time spent of [dst_ppid:3176293]: 90529 us
+
+Time spent of [dst_ppid:3176098]: 91347 us
+
+Time spent of [dst_ppid:3174780]: 93163 us
+
+Time spent of [dst_ppid:3175183]: 92835 us
+
+Time spent of [dst_ppid:3175713]: 93097 us
+
+Time spent of [dst_ppid:3175905]: 92799 us
+
+Time spent of [dst_ppid:3178299]: 89239 us
+
+Time spent of [dst_ppid:3179899]: 83966 us
+
+Time spent of [dst_ppid:3175288]: 94924 us
+
+Time spent of [dst_ppid:3180094]: 84034 us
+
+Time spent of [dst_ppid:3177342]: 92084 us
+
+Time spent of [dst_ppid:3177103]: 92569 us
+
+Time spent of [dst_ppid:3179468]: 88467 us
+
+Time spent of [dst_ppid:3175614]: 96305 us
+
+Time spent of [dst_ppid:3175511]: 96557 us
+
+Time spent of [dst_ppid:3178094]: 92705 us
+
+Time spent of [dst_ppid:3179565]: 89463 us
+
+Time spent of [dst_ppid:3179171]: 90810 us
+
+Time spent of [dst_ppid:3179666]: 88639 us
+
+Time spent of [dst_ppid:3175811]: 97735 us
+
+Time spent of [dst_ppid:3176389]: 97187 us
+
+Time spent of [dst_ppid:3175386]: 99080 us
+
+Time spent of [dst_ppid:3178533]: 94517 us
+
+Time spent of [dst_ppid:3176872]: 97570 us
+
+Time spent of [dst_ppid:3180389]: 88017 us
+
+Time spent of [dst_ppid:3181993]: 82200 us
+
+Time spent of [dst_ppid:3179073]: 94195 us
+
+Time spent of [dst_ppid:3181794]: 84390 us
+
+Time spent of [dst_ppid:3181888]: 83531 us
+
+Time spent of [dst_ppid:3179997]: 91315 us
+
+Time spent of [dst_ppid:3180580]: 88751 us
+
+Time spent of [dst_ppid:3181200]: 87111 us
+
+Time spent of [dst_ppid:3176631]: 100351 us
+
+Time spent of [dst_ppid:3181534]: 87211 us
+
+Time spent of [dst_ppid:3180191]: 91661 us
+
+Time spent of [dst_ppid:3178775]: 98376 us
+
+Time spent of [dst_ppid:3181635]: 87979 us
+
+Time spent of [dst_ppid:3178870]: 98645 us
+
+Time spent of [dst_ppid:3179794]: 94680 us
+
+Time spent of [dst_ppid:3178980]: 99107 us
+
+Time spent of [dst_ppid:3180286]: 93678 us
+
+Time spent of [dst_ppid:3180677]: 92147 us
+
+Time spent of [dst_ppid:3178433]: 101464 us
+
+Time spent of [dst_ppid:3180873]: 91891 us
+
+Time spent of [dst_ppid:3180483]: 94931 us
+
+Time spent of [dst_ppid:3180773]: 93572 us
+
+Time spent of [dst_ppid:3178627]: 102997 us
+
+Total Time spent: 109937 us
+
+
+dumb-init(3173993)---python(3173999)---sh(3174001)---hello-world(3174002)-+-{hello-world}(3174003)
+                                                                          |-{hello-world}(3174004)
+                                                                          |-{hello-world}(3174005)
+                                                                          `-{hello-world}(3174006)
+init(3174587)---python(3184486)---sh(3184484)---hello-world(3184490)-+-{hello-world}(3184907)
+                                                                     |-{hello-world}(3184909)
+                                                                     |-{hello-world}(3184914)
+                                                                     `-{hello-world}(3184921)
+init(3175614)---python(3185089)---sh(3185065)---hello-world(3184997)-+-{hello-world}(3185484)
+                                                                     |-{hello-world}(3185491)
+                                                                     |-{hello-world}(3185499)
+                                                                     `-{hello-world}(3185504)
+init(3176196)---python(3184560)---sh(3184559)---hello-world(3184557)-+-{hello-world}(3184952)
+                                                                     |-{hello-world}(3184958)
+                                                                     |-{hello-world}(3184972)
+                                                                     `-{hello-world}(3184976)
+init(3176293)---python(3184783)---sh(3184767)---hello-world(3184773)-+-{hello-world}(3185249)
+                                                                     |-{hello-world}(3185252)
+                                                                     |-{hello-world}(3185256)
+                                                                     `-{hello-world}(3185264)
+init(3177103)---python(3185042)---sh(3184920)---hello-world(3184951)-+-{hello-world}(3185447)
+                                                                     |-{hello-world}(3185458)
+                                                                     |-{hello-world}(3185464)
+                                                                     `-{hello-world}(3185470)
+init(3179666)---python(3185278)---sh(3185105)---hello-world(3185172)-+-{hello-world}(3185599)
+                                                                     |-{hello-world}(3185600)
+                                                                     |-{hello-world}(3185601)
+                                                                     `-{hello-world}(3185605)
+init(3174103)---python(3184507)---sh(3184506)---hello-world(3184513)-+-{hello-world}(3185140)
+                                                                     |-{hello-world}(3185145)
+                                                                     |-{hello-world}(3185153)
+                                                                     `-{hello-world}(3185164)
+init(3176098)---python(3184814)---sh(3184775)---hello-world(3184782)-+-{hello-world}(3185259)
+                                                                     |-{hello-world}(3185268)
+                                                                     |-{hello-world}(3185279)
+                                                                     `-{hello-world}(3185289)
+init(3174396)---python(3184473)---sh(3184472)---hello-world(3184477)-+-{hello-world}(3184919)
+                                                                     |-{hello-world}(3184924)
+                                                                     |-{hello-world}(3184932)
+                                                                     `-{hello-world}(3184937)
+init(3179468)---python(3185060)---sh(3184943)---hello-world(3184974)-+-{hello-world}(3185472)
+                                                                     |-{hello-world}(3185479)
+                                                                     |-{hello-world}(3185485)
+                                                                     `-{hello-world}(3185492)
+init(3174682)---python(3184584)---sh(3184583)---hello-world(3184585)-+-{hello-world}(3185019)
+                                                                     |-{hello-world}(3185023)
+                                                                     |-{hello-world}(3185032)
+                                                                     `-{hello-world}(3185034)
+init(3175811)---python(3185248)---sh(3185084)---hello-world(3185135)-+-{hello-world}(3185581)
+                                                                     |-{hello-world}(3185596)
+                                                                     |-{hello-world}(3185604)
+                                                                     `-{hello-world}(3185611)
+init(3178533)---python(3185369)---sh(3185159)---hello-world(3185251)-+-{hello-world}(3185674)
+                                                                     |-{hello-world}(3185677)
+                                                                     |-{hello-world}(3185682)
+                                                                     `-{hello-world}(3185687)
+init(3179899)---python(3184944)---sh(3184800)---hello-world(3184872)-+-{hello-world}(3185353)
+                                                                     |-{hello-world}(3185357)
+                                                                     |-{hello-world}(3185362)
+                                                                     `-{hello-world}(3185368)
+init(3181993)---python(3185493)---sh(3185220)---hello-world(3185341)-+-{hello-world}(3185716)
+                                                                     |-{hello-world}(3185720)
+                                                                     |-{hello-world}(3185725)
+                                                                     `-{hello-world}(3185729)
+init(3178870)---python(3185811)---sh(3185512)---hello-world(3185595)-+-{hello-world}(3185913)
+                                                                     |-{hello-world}(3185919)
+                                                                     |-{hello-world}(3185923)
+                                                                     `-{hello-world}(3185926)
+init(3180773)---python(3185985)---sh(3185683)---hello-world(3185758)-+-{hello-world}(3186041)
+                                                                     |-{hello-world}(3186042)
+                                                                     |-{hello-world}(3186043)
+                                                                     `-{hello-world}(3186044)
+init(3181534)---python(3185735)---sh(3185454)---hello-world(3185535)-+-{hello-world}(3185844)
+                                                                     |-{hello-world}(3185845)
+                                                                     |-{hello-world}(3185846)
+                                                                     `-{hello-world}(3185851)
+init(3175183)---python(3184697)---sh(3184696)---hello-world(3184701)-+-{hello-world}(3185271)
+                                                                     |-{hello-world}(3185282)
+                                                                     |-{hello-world}(3185288)
+                                                                     `-{hello-world}(3185295)
+init(3176389)---python(3185316)---sh(3185128)---hello-world(3185197)-+-{hello-world}(3185625)
+                                                                     |-{hello-world}(3185631)
+                                                                     |-{hello-world}(3185639)
+                                                                     `-{hello-world}(3185644)
+init(3176487)---python(3184529)---sh(3184530)---hello-world(3184531)-+-{hello-world}(3184957)
+                                                                     |-{hello-world}(3184959)
+                                                                     |-{hello-world}(3184967)
+                                                                     `-{hello-world}(3184973)
+init(3178980)---python(3185839)---sh(3185542)---hello-world(3185646)-+-{hello-world}(3185953)
+                                                                     |-{hello-world}(3185954)
+                                                                     |-{hello-world}(3185956)
+                                                                     `-{hello-world}(3185958)
+init(3180191)---python(3185753)---sh(3185424)---hello-world(3185519)-+-{hello-world}(3185859)
+                                                                     |-{hello-world}(3185864)
+                                                                     |-{hello-world}(3185865)
+                                                                     `-{hello-world}(3185869)
+init(3181635)---python(3185778)---sh(3185473)---hello-world(3185455)-+-{hello-world}(3185912)
+                                                                     |-{hello-world}(3185915)
+                                                                     |-{hello-world}(3185920)
+                                                                     `-{hello-world}(3185925)
+init(3174202)---python(3184425)---sh(3184426)---hello-world(3184429)-+-{hello-world}(3184542)
+                                                                     |-{hello-world}(3184551)
+                                                                     |-{hello-world}(3184558)
+                                                                     `-{hello-world}(3184567)
+init(3175386)---python(3185349)---sh(3185150)---hello-world(3185226)-+-{hello-world}(3185652)
+                                                                     |-{hello-world}(3185653)
+                                                                     |-{hello-world}(3185661)
+                                                                     `-{hello-world}(3185664)
+init(3178433)---python(3185914)---sh(3185618)---hello-world(3185711)-+-{hello-world}(3185990)
+                                                                     |-{hello-world}(3185991)
+                                                                     |-{hello-world}(3185993)
+                                                                     `-{hello-world}(3185994)
+init(3178775)---python(3185794)---sh(3185490)---hello-world(3185568)-+-{hello-world}(3185890)
+                                                                     |-{hello-world}(3185891)
+                                                                     |-{hello-world}(3185894)
+                                                                     `-{hello-world}(3185896)
+init(3179171)---python(3185214)---sh(3184965)---hello-world(3185104)-+-{hello-world}(3185573)
+                                                                     |-{hello-world}(3185574)
+                                                                     |-{hello-world}(3185579)
+                                                                     `-{hello-world}(3185585)
+init(3180483)---python(3185966)---sh(3185663)---hello-world(3185746)-+-{hello-world}(3186028)
+                                                                     |-{hello-world}(3186029)
+                                                                     |-{hello-world}(3186031)
+                                                                     `-{hello-world}(3186032)
+init(3180873)---python(3185949)---sh(3185638)---hello-world(3185731)-+-{hello-world}(3186008)
+                                                                     |-{hello-world}(3186009)
+                                                                     |-{hello-world}(3186010)
+                                                                     `-{hello-world}(3186013)
+init(3176998)---python(3184671)---sh(3184664)---hello-world(3184666)-+-{hello-world}(3185161)
+                                                                     |-{hello-world}(3185168)
+                                                                     |-{hello-world}(3185176)
+                                                                     `-{hello-world}(3185182)
+init(3178299)---python(3184898)---sh(3184854)---hello-world(3184857)-+-{hello-world}(3185330)
+                                                                     |-{hello-world}(3185338)
+                                                                     |-{hello-world}(3185343)
+                                                                     `-{hello-world}(3185351)
+init(3174780)---python(3184749)---sh(3184730)---hello-world(3184740)-+-{hello-world}(3185262)
+                                                                     |-{hello-world}(3185273)
+                                                                     |-{hello-world}(3185283)
+                                                                     `-{hello-world}(3185287)
+init(3175511)---python(3185120)---sh(3184988)---hello-world(3185020)-+-{hello-world}(3185496)
+                                                                     |-{hello-world}(3185498)
+                                                                     |-{hello-world}(3185505)
+                                                                     `-{hello-world}(3185516)
+init(3175713)---python(3184858)---sh(3184784)---hello-world(3184801)-+-{hello-world}(3185307)
+                                                                     |-{hello-world}(3185314)
+                                                                     |-{hello-world}(3185323)
+                                                                     `-{hello-world}(3185329)
+init(3175090)---python(3184452)---sh(3184451)---hello-world(3184458)-+-{hello-world}(3184628)
+                                                                     |-{hello-world}(3184636)
+                                                                     |-{hello-world}(3184643)
+                                                                     `-{hello-world}(3184646)
+init(3176006)---python(3184632)---sh(3184633)---hello-world(3184634)-+-{hello-world}(3185096)
+                                                                     |-{hello-world}(3185106)
+                                                                     |-{hello-world}(3185115)
+                                                                     `-{hello-world}(3185121)
+init(3176872)---python(3185403)---sh(3185189)---hello-world(3185276)-+-{hello-world}(3185692)
+                                                                     |-{hello-world}(3185697)
+                                                                     |-{hello-world}(3185699)
+                                                                     `-{hello-world}(3185704)
+init(3179997)---python(3185567)---sh(3185305)---hello-world(3185395)-+-{hello-world}(3185765)
+                                                                     |-{hello-world}(3185769)
+                                                                     |-{hello-world}(3185773)
+                                                                     `-{hello-world}(3185780)
+init(3180094)---python(3185000)---sh(3184886)---hello-world(3184903)-+-{hello-world}(3185402)
+                                                                     |-{hello-world}(3185404)
+                                                                     |-{hello-world}(3185408)
+                                                                     `-{hello-world}(3185415)
+init(3178094)---python(3185134)---sh(3185012)---hello-world(3185047)-+-{hello-world}(3185525)
+                                                                     |-{hello-world}(3185530)
+                                                                     |-{hello-world}(3185537)
+                                                                     `-{hello-world}(3185544)
+init(3178627)---python(3186003)---sh(3185698)---hello-world(3185688)-+-{hello-world}(3186045)
+                                                                     |-{hello-world}(3186046)
+                                                                     |-{hello-world}(3186047)
+                                                                     `-{hello-world}(3186048)
+init(3180580)---python(3185629)---sh(3185356)---hello-world(3185556)-+-{hello-world}(3185776)
+                                                                     |-{hello-world}(3185781)
+                                                                     |-{hello-world}(3185785)
+                                                                     `-{hello-world}(3185789)
+init(3181200)---python(3185669)---sh(3185371)---hello-world(3185476)-+-{hello-world}(3185797)
+                                                                     |-{hello-world}(3185798)
+                                                                     |-{hello-world}(3185799)
+                                                                     `-{hello-world}(3185802)
+init(3181888)---python(3185593)---sh(3185335)---hello-world(3185421)-+-{hello-world}(3185762)
+                                                                     |-{hello-world}(3185767)
+                                                                     |-{hello-world}(3185772)
+                                                                     `-{hello-world}(3185774)
+init(3175905)---python(3184876)---sh(3184835)---hello-world(3184834)-+-{hello-world}(3185300)
+                                                                     |-{hello-world}(3185306)
+                                                                     |-{hello-world}(3185315)
+                                                                     `-{hello-world}(3185324)
+init(3179794)---python(3185822)---sh(3185524)---hello-world(3185617)-+-{hello-world}(3185927)
+                                                                     |-{hello-world}(3185930)
+                                                                     |-{hello-world}(3185933)
+                                                                     `-{hello-world}(3185934)
+init(3174300)---python(3184606)---sh(3184608)---hello-world(3184607)-+-{hello-world}(3184982)
+                                                                     |-{hello-world}(3184990)
+                                                                     |-{hello-world}(3184993)
+                                                                     `-{hello-world}(3184995)
+init(3176631)---python(3185706)---sh(3185388)---hello-world(3185497)-+-{hello-world}(3185816)
+                                                                     |-{hello-world}(3185819)
+                                                                     |-{hello-world}(3185824)
+                                                                     `-{hello-world}(3185828)
+init(3180677)---python(3185895)---sh(3185590)---hello-world(3185779)-+-{hello-world}(3185974)
+                                                                     |-{hello-world}(3185977)
+                                                                     |-{hello-world}(3185978)
+                                                                     `-{hello-world}(3185980)
+init(3174491)---python(3184418)---sh(3184417)---hello-world(3184420)-+-{hello-world}(3184511)
+                                                                     |-{hello-world}(3184517)
+                                                                     |-{hello-world}(3184523)
+                                                                     `-{hello-world}(3184532)
+init(3177342)---python(3185017)---sh(3184901)---hello-world(3184930)-+-{hello-world}(3185435)
+                                                                     |-{hello-world}(3185441)
+                                                                     |-{hello-world}(3185451)
+                                                                     `-{hello-world}(3185459)
+init(3180286)---python(3185881)---sh(3185566)---hello-world(3185668)-+-{hello-world}(3185968)
+                                                                     |-{hello-world}(3185970)
+                                                                     |-{hello-world}(3185971)
+                                                                     `-{hello-world}(3185973)
+init(3180389)---python(3185448)---sh(3185206)---hello-world(3185308)-+-{hello-world}(3185705)
+                                                                     |-{hello-world}(3185707)
+                                                                     |-{hello-world}(3185712)
+                                                                     `-{hello-world}(3185717)
+init(3181794)---python(3185522)---sh(3185250)---hello-world(3185360)-+-{hello-world}(3185730)
+                                                                     |-{hello-world}(3185739)
+                                                                     |-{hello-world}(3185742)
+                                                                     `-{hello-world}(3185748)
+init(3175288)---python(3184975)---sh(3184870)---hello-world(3184885)-+-{hello-world}(3185380)
+                                                                     |-{hello-world}(3185381)
+                                                                     |-{hello-world}(3185389)
+                                                                     `-{hello-world}(3185400)
+init(3177630)---python(3184766)---sh(3184751)---hello-world(3184761)-+-{hello-world}(3185217)
+                                                                     |-{hello-world}(3185221)
+                                                                     |-{hello-world}(3185227)
+                                                                     `-{hello-world}(3185231)
+init(3179073)---python(3185550)---sh(3185275)---hello-world(3185373)-+-{hello-world}(3185736)
+                                                                     |-{hello-world}(3185738)
+                                                                     |-{hello-world}(3185743)
+                                                                     `-{hello-world}(3185749)
+init(3179565)---python(3185162)---sh(3185037)---hello-world(3185077)-+-{hello-world}(3185538)
+                                                                     |-{hello-world}(3185543)
+                                                                     |-{hello-world}(3185551)
+                                                                     `-{hello-world}(3185558)

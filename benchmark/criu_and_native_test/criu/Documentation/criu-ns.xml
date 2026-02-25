@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN" "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+<?asciidoc-toc?>
+<?asciidoc-numbered?>
+<refentry lang="en">
+<refentryinfo>
+    <title>CRIU-NS(1)</title>
+</refentryinfo>
+<refmeta>
+<refentrytitle>criu-ns</refentrytitle>
+<manvolnum>1</manvolnum>
+<refmiscinfo class="source">criu</refmiscinfo>
+<refmiscinfo class="manual">CRIU Manual</refmiscinfo>
+<refmiscinfo class="version">3.17</refmiscinfo>
+</refmeta>
+<refnamediv>
+    <refname>criu-ns</refname>
+    <refpurpose>run criu in different namespaces</refpurpose>
+</refnamediv>
+<refsynopsisdiv id="_synopsis">
+<simpara><emphasis role="strong">criu-ns</emphasis> <emphasis>dump</emphasis> -t PID [&lt;options&gt;]</simpara>
+<simpara><emphasis role="strong">criu-ns</emphasis> <emphasis>pre-dump</emphasis> -t PID [&lt;options&gt;]</simpara>
+<simpara><emphasis role="strong">criu-ns</emphasis> <emphasis>restore</emphasis> [&lt;options&gt;]</simpara>
+<simpara><emphasis role="strong">criu-ns</emphasis> <emphasis>check</emphasis> [&lt;options&gt;]</simpara>
+</refsynopsisdiv>
+<refsect1 id="_description">
+<title>DESCRIPTION</title>
+<simpara>The <emphasis role="strong">criu-ns</emphasis> command executes <emphasis>criu</emphasis> in a new PID and mount namespace.
+The purpose of this wrapper script is to enable restoring a process tree
+that might require a specific PID that is already used on the system;
+so called "PID mismatch" problem.</simpara>
+</refsect1>
+<refsect1 id="_see_also">
+<title>SEE ALSO</title>
+<simpara>nsenter(1) namespaces(7) criu(8)</simpara>
+</refsect1>
+<refsect1 id="_author">
+<title>AUTHOR</title>
+<simpara>The CRIU team</simpara>
+</refsect1>
+</refentry>

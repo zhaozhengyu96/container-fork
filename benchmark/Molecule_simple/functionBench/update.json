@@ -1,0 +1,26 @@
+{
+        "process": {
+                "args": [
+			"/init"
+                ],
+                "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "test=use_for_test"
+                ]
+        },
+        "mounts": [
+                {
+                        "destination": "/code",
+                        "type": "bind",
+                        "source": "/run/Molecule/code",
+                        "options": [
+                                "rbind",
+                                "ro"
+                        ]
+                }
+        ],
+        "linux": {
+                "resources": {
+                }
+        }
+}

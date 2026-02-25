@@ -1,0 +1,343 @@
+1146844
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =20
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	4568      
+fork_children spent us:	6280      
+isolate_tasks spent us:	1599      
+dump_tasks spent us:	4568      
+fork_children spent us:	9120      
+isolate_tasks spent us:	1434      
+dump_tasks spent us:	4568      
+fork_children spent us:	12081     
+isolate_tasks spent us:	1297      
+dump_tasks spent us:	4568      
+fork_children spent us:	14876     
+isolate_tasks spent us:	1211      
+dump_tasks spent us:	4568      
+fork_children spent us:	17045     
+isolate_tasks spent us:	1261      
+dump_tasks spent us:	4568      
+fork_children spent us:	18586     
+isolate_tasks spent us:	1261      
+dump_tasks spent us:	4568      
+fork_children spent us:	20771     
+isolate_tasks spent us:	1373      
+dump_tasks spent us:	4568      
+fork_children spent us:	22237     
+isolate_tasks spent us:	1575      
+dump_tasks spent us:	4568      
+fork_children spent us:	24138     
+isolate_tasks spent us:	1220      
+dump_tasks spent us:	4568      
+fork_children spent us:	26368     
+isolate_tasks spent us:	1238      
+dump_tasks spent us:	4568      
+fork_children spent us:	28627     
+isolate_tasks spent us:	1404      
+dump_tasks spent us:	4568      
+fork_children spent us:	32713     
+isolate_tasks spent us:	1374      
+dump_tasks spent us:	4568      
+fork_children spent us:	36900     
+isolate_tasks spent us:	1325      
+dump_tasks spent us:	4568      
+fork_children spent us:	39651     
+isolate_tasks spent us:	1241      
+dump_tasks spent us:	4568      
+fork_children spent us:	41791     
+isolate_tasks spent us:	1234      
+dump_tasks spent us:	4568      
+fork_children spent us:	43934     
+isolate_tasks spent us:	1248      
+dump_tasks spent us:	4568      
+fork_children spent us:	46048     
+isolate_tasks spent us:	1253      
+dump_tasks spent us:	4568      
+fork_children spent us:	48185     
+isolate_tasks spent us:	1216      
+dump_tasks spent us:	4568      
+fork_children spent us:	50311     
+isolate_tasks spent us:	1238      
+dump_tasks spent us:	4568      
+fork_children spent us:	52436     
+isolate_tasks spent us:	1256      
+Time spent of [dst_ppid:1147627]: 40060 us
+
+Time spent of [dst_ppid:1147832]: 44913 us
+
+Time spent of [dst_ppid:1147530]: 48915 us
+
+Time spent of [dst_ppid:1147425]: 52478 us
+
+Time spent of [dst_ppid:1147726]: 54937 us
+
+Time spent of [dst_ppid:1148164]: 56790 us
+
+Time spent of [dst_ppid:1148893]: 58568 us
+
+Time spent of [dst_ppid:1149298]: 60311 us
+
+Time spent of [dst_ppid:1148064]: 64173 us
+
+Time spent of [dst_ppid:1148632]: 65801 us
+
+Time spent of [dst_ppid:1149087]: 67709 us
+
+Time spent of [dst_ppid:1149641]: 71534 us
+
+Time spent of [dst_ppid:1148452]: 77990 us
+
+Time spent of [dst_ppid:1148991]: 80360 us
+
+Time spent of [dst_ppid:1148357]: 83436 us
+
+Time spent of [dst_ppid:1149521]: 83899 us
+
+Time spent of [dst_ppid:1149195]: 86755 us
+
+Time spent of [dst_ppid:1148261]: 90541 us
+
+Time spent of [dst_ppid:1147968]: 93342 us
+
+Time spent of [dst_ppid:1149394]: 93474 us
+
+Total Time spent: 96362 us
+
+
+dumb-init(1147285)---python(1147299)---sh(1147307)---goml(1147308)-+-{goml}(1147310)
+                                                                   |-{goml}(1147311)
+                                                                   |-{goml}(1147312)
+                                                                   |-{goml}(1147313)
+                                                                   |-{goml}(1147317)
+                                                                   |-{goml}(1147318)
+                                                                   |-{goml}(1147319)
+                                                                   |-{goml}(1147320)
+                                                                   |-{goml}(1147377)
+                                                                   `-{goml}(1147378)
+init(1147425)---python(1151123)---sh(1151121)---goml(1151330)-+-{goml}(1151344)
+                                                              |-{goml}(1151345)
+                                                              |-{goml}(1151346)
+                                                              |-{goml}(1151347)
+                                                              |-{goml}(1151348)
+                                                              |-{goml}(1151349)
+                                                              |-{goml}(1151350)
+                                                              |-{goml}(1151351)
+                                                              |-{goml}(1151352)
+                                                              `-{goml}(1151353)
+init(1147968)---python(1151276)---sh(1151265)---goml(1151707)-+-{goml}(1151721)
+                                                              |-{goml}(1151722)
+                                                              |-{goml}(1151723)
+                                                              |-{goml}(1151724)
+                                                              |-{goml}(1151725)
+                                                              |-{goml}(1151726)
+                                                              |-{goml}(1151727)
+                                                              |-{goml}(1151728)
+                                                              |-{goml}(1151729)
+                                                              `-{goml}(1151730)
+init(1148357)---python(1151262)---sh(1151238)---goml(1151607)-+-{goml}(1151621)
+                                                              |-{goml}(1151622)
+                                                              |-{goml}(1151623)
+                                                              |-{goml}(1151624)
+                                                              |-{goml}(1151625)
+                                                              |-{goml}(1151626)
+                                                              |-{goml}(1151627)
+                                                              |-{goml}(1151628)
+                                                              |-{goml}(1151629)
+                                                              `-{goml}(1151630)
+init(1148632)---python(1151203)---sh(1151200)---goml(1151482)-+-{goml}(1151496)
+                                                              |-{goml}(1151497)
+                                                              |-{goml}(1151498)
+                                                              |-{goml}(1151499)
+                                                              |-{goml}(1151500)
+                                                              |-{goml}(1151501)
+                                                              |-{goml}(1151502)
+                                                              |-{goml}(1151503)
+                                                              |-{goml}(1151504)
+                                                              `-{goml}(1151505)
+init(1149087)---python(1151207)---sh(1151205)---goml(1151507)-+-{goml}(1151521)
+                                                              |-{goml}(1151522)
+                                                              |-{goml}(1151523)
+                                                              |-{goml}(1151524)
+                                                              |-{goml}(1151525)
+                                                              |-{goml}(1151526)
+                                                              |-{goml}(1151527)
+                                                              |-{goml}(1151528)
+                                                              |-{goml}(1151529)
+                                                              `-{goml}(1151530)
+init(1147627)---python(1151098)---sh(1151095)---goml(1151146)-+-{goml}(1151180)
+                                                              |-{goml}(1151182)
+                                                              |-{goml}(1151184)
+                                                              |-{goml}(1151186)
+                                                              |-{goml}(1151187)
+                                                              |-{goml}(1151189)
+                                                              |-{goml}(1151191)
+                                                              |-{goml}(1151192)
+                                                              |-{goml}(1151193)
+                                                              `-{goml}(1151194)
+init(1148064)---python(1151195)---sh(1151188)---goml(1151457)-+-{goml}(1151471)
+                                                              |-{goml}(1151472)
+                                                              |-{goml}(1151473)
+                                                              |-{goml}(1151474)
+                                                              |-{goml}(1151475)
+                                                              |-{goml}(1151476)
+                                                              |-{goml}(1151477)
+                                                              |-{goml}(1151478)
+                                                              |-{goml}(1151479)
+                                                              `-{goml}(1151480)
+init(1148261)---python(1151274)---sh(1151259)---goml(1151682)-+-{goml}(1151696)
+                                                              |-{goml}(1151697)
+                                                              |-{goml}(1151698)
+                                                              |-{goml}(1151699)
+                                                              |-{goml}(1151700)
+                                                              |-{goml}(1151701)
+                                                              |-{goml}(1151702)
+                                                              |-{goml}(1151703)
+                                                              |-{goml}(1151704)
+                                                              `-{goml}(1151705)
+init(1148452)---python(1151239)---sh(1151225)---goml(1151557)-+-{goml}(1151571)
+                                                              |-{goml}(1151572)
+                                                              |-{goml}(1151573)
+                                                              |-{goml}(1151574)
+                                                              |-{goml}(1151575)
+                                                              |-{goml}(1151576)
+                                                              |-{goml}(1151577)
+                                                              |-{goml}(1151578)
+                                                              |-{goml}(1151579)
+                                                              `-{goml}(1151580)
+init(1149394)---python(1151279)---sh(1151269)---goml(1151732)-+-{goml}(1151746)
+                                                              |-{goml}(1151747)
+                                                              |-{goml}(1151748)
+                                                              |-{goml}(1151749)
+                                                              |-{goml}(1151750)
+                                                              |-{goml}(1151751)
+                                                              |-{goml}(1151752)
+                                                              |-{goml}(1151753)
+                                                              |-{goml}(1151754)
+                                                              `-{goml}(1151755)
+init(1149521)---python(1151270)---sh(1151244)---goml(1151632)-+-{goml}(1151646)
+                                                              |-{goml}(1151647)
+                                                              |-{goml}(1151648)
+                                                              |-{goml}(1151649)
+                                                              |-{goml}(1151650)
+                                                              |-{goml}(1151651)
+                                                              |-{goml}(1151652)
+                                                              |-{goml}(1151653)
+                                                              |-{goml}(1151654)
+                                                              `-{goml}(1151655)
+init(1147530)---python(1151114)---sh(1151112)---goml(1151305)-+-{goml}(1151319)
+                                                              |-{goml}(1151320)
+                                                              |-{goml}(1151321)
+                                                              |-{goml}(1151322)
+                                                              |-{goml}(1151323)
+                                                              |-{goml}(1151324)
+                                                              |-{goml}(1151325)
+                                                              |-{goml}(1151326)
+                                                              |-{goml}(1151327)
+                                                              `-{goml}(1151328)
+init(1147726)---python(1151132)---sh(1151130)---goml(1151355)-+-{goml}(1151369)
+                                                              |-{goml}(1151370)
+                                                              |-{goml}(1151371)
+                                                              |-{goml}(1151372)
+                                                              |-{goml}(1151373)
+                                                              |-{goml}(1151374)
+                                                              |-{goml}(1151375)
+                                                              |-{goml}(1151376)
+                                                              |-{goml}(1151377)
+                                                              `-{goml}(1151378)
+init(1147832)---python(1151109)---sh(1151105)---goml(1151280)-+-{goml}(1151294)
+                                                              |-{goml}(1151295)
+                                                              |-{goml}(1151296)
+                                                              |-{goml}(1151297)
+                                                              |-{goml}(1151298)
+                                                              |-{goml}(1151299)
+                                                              |-{goml}(1151300)
+                                                              |-{goml}(1151301)
+                                                              |-{goml}(1151302)
+                                                              `-{goml}(1151303)
+init(1149195)---python(1151272)---sh(1151251)---goml(1151657)-+-{goml}(1151671)
+                                                              |-{goml}(1151672)
+                                                              |-{goml}(1151673)
+                                                              |-{goml}(1151674)
+                                                              |-{goml}(1151675)
+                                                              |-{goml}(1151676)
+                                                              |-{goml}(1151677)
+                                                              |-{goml}(1151678)
+                                                              |-{goml}(1151679)
+                                                              `-{goml}(1151680)
+init(1148164)---python(1151145)---sh(1151142)---goml(1151380)-+-{goml}(1151394)
+                                                              |-{goml}(1151395)
+                                                              |-{goml}(1151396)
+                                                              |-{goml}(1151397)
+                                                              |-{goml}(1151398)
+                                                              |-{goml}(1151399)
+                                                              |-{goml}(1151400)
+                                                              |-{goml}(1151401)
+                                                              |-{goml}(1151402)
+                                                              `-{goml}(1151403)
+init(1148893)---python(1151153)---sh(1151149)---goml(1151406)-+-{goml}(1151421)
+                                                              |-{goml}(1151422)
+                                                              |-{goml}(1151423)
+                                                              |-{goml}(1151424)
+                                                              |-{goml}(1151425)
+                                                              |-{goml}(1151426)
+                                                              |-{goml}(1151427)
+                                                              |-{goml}(1151428)
+                                                              |-{goml}(1151429)
+                                                              `-{goml}(1151430)
+init(1148991)---python(1151253)---sh(1151230)---goml(1151582)-+-{goml}(1151596)
+                                                              |-{goml}(1151597)
+                                                              |-{goml}(1151598)
+                                                              |-{goml}(1151599)
+                                                              |-{goml}(1151600)
+                                                              |-{goml}(1151601)
+                                                              |-{goml}(1151602)
+                                                              |-{goml}(1151603)
+                                                              |-{goml}(1151604)
+                                                              `-{goml}(1151605)
+init(1149298)---python(1151173)---sh(1151172)---goml(1151432)-+-{goml}(1151446)
+                                                              |-{goml}(1151447)
+                                                              |-{goml}(1151448)
+                                                              |-{goml}(1151449)
+                                                              |-{goml}(1151450)
+                                                              |-{goml}(1151451)
+                                                              |-{goml}(1151452)
+                                                              |-{goml}(1151453)
+                                                              |-{goml}(1151454)
+                                                              `-{goml}(1151455)
+init(1149641)---python(1151219)---sh(1151213)---goml(1151532)-+-{goml}(1151546)
+                                                              |-{goml}(1151547)
+                                                              |-{goml}(1151548)
+                                                              |-{goml}(1151549)
+                                                              |-{goml}(1151550)
+                                                              |-{goml}(1151551)
+                                                              |-{goml}(1151552)
+                                                              |-{goml}(1151553)
+                                                              |-{goml}(1151554)
+                                                              `-{goml}(1151555)

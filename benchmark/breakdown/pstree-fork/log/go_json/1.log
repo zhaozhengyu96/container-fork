@@ -1,0 +1,64 @@
+1661185
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-881.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =1
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3268      
+fork_children spent us:	569       
+isolate_tasks spent us:	1312      
+Time spent of [dst_ppid:1661757]: 25879 us
+
+Time spent of [dst_ppid:1661757](pstree fork): 2255 us
+
+Total Time spent: 26055 us
+
+
+dumb-init(1661675)---python(1661684)---sh(1661686)---json(1661687)-+-{json}(1661688)
+                                                                   |-{json}(1661689)
+                                                                   |-{json}(1661690)
+                                                                   |-{json}(1661691)
+                                                                   |-{json}(1661692)
+                                                                   |-{json}(1661693)
+                                                                   |-{json}(1661694)
+                                                                   |-{json}(1661695)
+                                                                   |-{json}(1661696)
+                                                                   |-{json}(1661697)
+                                                                   |-{json}(1661698)
+                                                                   `-{json}(1661699)
+init(1661757)---python(1661928)---sh(1661925)---json(1661929)-+-{json}(1661943)
+                                                              |-{json}(1661944)
+                                                              |-{json}(1661945)
+                                                              |-{json}(1661946)
+                                                              |-{json}(1661947)
+                                                              |-{json}(1661948)
+                                                              |-{json}(1661949)
+                                                              |-{json}(1661950)
+                                                              |-{json}(1661951)
+                                                              |-{json}(1661952)
+                                                              |-{json}(1661953)
+                                                              `-{json}(1661954)

@@ -1,0 +1,823 @@
+880427
+11:hugetlb:/
+10:pids:/
+9:cpu,cpuacct:/
+8:devices:/user.slice
+7:freezer:/
+6:net_cls,net_prio:/
+5:perf_event:/
+4:memory:/
+3:cpuset:/
+2:blkio:/user.slice
+1:name=systemd:/user.slice/user-0.slice/session-60.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =190
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3415      
+924327: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(print_backtrace+0x1f) [0x557bba81aa9f]
+924327: /lib/x86_64-linux-gnu/libc.so.6(+0x39ef9) [0x7fb32e79eef9]
+924327: /lib/x86_64-linux-gnu/libc.so.6(+0x39fea) [0x7fb32e79efea]
+924327: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(+0xb821) [0x557bba809821]
+924327: /lib/x86_64-linux-gnu/libpthread.so.0(+0x7fa3) [0x7fb32e931fa3]
+924327: /lib/x86_64-linux-gnu/libc.so.6(clone+0x3f) [0x7fb32e85e06f]
+dump_tasks spent us:	3415      
+924355: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(print_backtrace+0x1f) [0x557bba81aa9f]
+924355: /lib/x86_64-linux-gnu/libc.so.6(+0x39ef9) [0x7fb32e79eef9]
+924355: /lib/x86_64-linux-gnu/libc.so.6(+0x39fea) [0x7fb32e79efea]
+924355: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(+0xb821) [0x557bba809821]
+924355: /lib/x86_64-linux-gnu/libpthread.so.0(+0x7fa3) [0x7fb32e931fa3]
+924355: /lib/x86_64-linux-gnu/libc.so.6(clone+0x3f) [0x7fb32e85e06f]
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+924423: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(print_backtrace+0x1f) [0x557bba81aa9f]
+924423: /lib/x86_64-linux-gnu/libc.so.6(+0x39ef9) [0x7fb32e79eef9]
+924423: /lib/x86_64-linux-gnu/libc.so.6(+0x39fea) [0x7fb32e79efea]
+924423: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(+0xb821) [0x557bba809821]
+924423: /lib/x86_64-linux-gnu/libpthread.so.0(+0x7fa3) [0x7fb32e931fa3]
+924423: /lib/x86_64-linux-gnu/libc.so.6(clone+0x3f) [0x7fb32e85e06f]
+dump_tasks spent us:	3415      
+924428: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(print_backtrace+0x1f) [0x557bba81aa9f]
+924428: /lib/x86_64-linux-gnu/libc.so.6(+0x39ef9) [0x7fb32e79eef9]
+924428: /lib/x86_64-linux-gnu/libc.so.6(+0x39fea) [0x7fb32e79efea]
+924428: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(+0xb821) [0x557bba809821]
+924428: /lib/x86_64-linux-gnu/libpthread.so.0(+0x7fa3) [0x7fb32e931fa3]
+924428: /lib/x86_64-linux-gnu/libc.so.6(clone+0x3f) [0x7fb32e85e06f]
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+924454: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(print_backtrace+0x1f) [0x557bba81aa9f]
+924454: /lib/x86_64-linux-gnu/libc.so.6(+0x39ef9) [0x7fb32e79eef9]
+924454: /lib/x86_64-linux-gnu/libc.so.6(+0x39fea) [0x7fb32e79efea]
+924454: /root/paper_perf_test/cntr_fork/pstree-fork//pstree-fork(+0xb821) [0x557bba809821]
+924454: /lib/x86_64-linux-gnu/libpthread.so.0(+0x7fa3) [0x7fb32e931fa3]
+924454: /lib/x86_64-linux-gnu/libc.so.6(clone+0x3f) [0x7fb32e85e06f]
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+dump_tasks spent us:	3415      
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: open /run/containerd/runc/k8s.io/fork1/update.json: no such file or directory
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: open /run/containerd/runc/k8s.io/fork11/update.json: no such file or directory
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: open /run/containerd/runc/k8s.io/fork10/update.json: no such file or directory
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: open /run/containerd/runc/k8s.io/fork101/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork100/update.json: no such file or directory
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+Time spent of [dst_ppid:883742]: 24758 us
+
+Time spent of [dst_ppid:881830]: 26728 us
+
+Time spent of [dst_ppid:883345]: 27105 us
+
+Time spent of [dst_ppid:883065]: 26126 us
+
+Time spent of [dst_ppid:881991]: 27346 us
+
+Time spent of [dst_ppid:883539]: 28782 us
+
+Time spent of [dst_ppid:881660]: 28523 us
+
+Time spent of [dst_ppid:884123]: 26702 us
+
+Time spent of [dst_ppid:883266]: 28512 us
+
+Time spent of [dst_ppid:883636]: 29055 us
+
+Time spent of [dst_ppid:882832]: 30193 us
+
+Time spent of [dst_ppid:882363]: 30515 us
+
+Time spent of [dst_ppid:884589]: 28398 us
+
+Time spent of [dst_ppid:883436]: 30115 us
+
+Time spent of [dst_ppid:883159]: 31132 us
+
+Time spent of [dst_ppid:885492]: 28579 us
+
+Time spent of [dst_ppid:883830]: 31206 us
+
+Time spent of [dst_ppid:884318]: 31413 us
+
+Time spent of [dst_ppid:884908]: 30624 us
+
+Time spent of [dst_ppid:882121]: 34907 us
+
+Time spent of [dst_ppid:883976]: 32611 us
+
+Time spent of [dst_ppid:885201]: 31660 us
+
+Time spent of [dst_ppid:884456]: 32816 us
+
+Time spent of [dst_ppid:885682]: 30436 us
+
+Time spent of [dst_ppid:885035]: 32983 us
+
+Time spent of [dst_ppid:882710]: 36728 us
+
+Time spent of [dst_ppid:882966]: 36399 us
+
+Time spent of [dst_ppid:886762]: 29993 us
+
+Time spent of [dst_ppid:882257]: 39506 us
+
+Time spent of [dst_ppid:886111]: 34018 us
+
+Time spent of [dst_ppid:886597]: 33939 us
+
+Time spent of [dst_ppid:886441]: 34026 us
+
+Time spent of [dst_ppid:885979]: 34596 us
+
+Time spent of [dst_ppid:887652]: 31301 us
+
+Time spent of [dst_ppid:885331]: 36659 us
+
+Time spent of [dst_ppid:887485]: 31675 us
+
+Time spent of [dst_ppid:887048]: 33083 us
+
+Time spent of [dst_ppid:888072]: 31326 us
+
+Time spent of [dst_ppid:888376]: 31629 us
+
+Time spent of [dst_ppid:887783]: 34172 us
+
+Time spent of [dst_ppid:888205]: 32939 us
+
+Time spent of [dst_ppid:888537]: 32841 us
+
+Time spent of [dst_ppid:887941]: 34425 us
+
+Time spent of [dst_ppid:887211]: 36369 us
+
+Time spent of [dst_ppid:888699]: 32592 us
+
+Time spent of [dst_ppid:889700]: 30336 us
+
+Time spent of [dst_ppid:889864]: 29916 us
+
+Time spent of [dst_ppid:887346]: 37584 us
+
+Time spent of [dst_ppid:885819]: 40655 us
+
+Time spent of [dst_ppid:890264]: 28333 us
+
+Time spent of [dst_ppid:889264]: 33266 us
+
+Time spent of [dst_ppid:886282]: 41619 us
+
+Time spent of [dst_ppid:890157]: 31840 us
+
+Time spent of [dst_ppid:891606]: 27100 us
+
+Time spent of [dst_ppid:889555]: 33569 us
+
+Time spent of [dst_ppid:888824]: 35791 us
+
+Time spent of [dst_ppid:888997]: 35860 us
+
+Time spent of [dst_ppid:889960]: 34072 us
+
+Time spent of [dst_ppid:893327]: 25157 us
+
+Time spent of [dst_ppid:890455]: 32584 us
+
+Time spent of [dst_ppid:893011]: 26040 us
+
+Time spent of [dst_ppid:893853]: 23269 us
+
+Time spent of [dst_ppid:892241]: 30665 us
+
+Time spent of [dst_ppid:891162]: 32560 us
+
+Time spent of [dst_ppid:892650]: 30755 us
+
+Time spent of [dst_ppid:889391]: 38791 us
+
+Time spent of [dst_ppid:892881]: 30140 us
+
+Time spent of [dst_ppid:890559]: 35758 us
+
+Time spent of [dst_ppid:893588]: 26214 us
+
+Time spent of [dst_ppid:890796]: 36636 us
+
+Time spent of [dst_ppid:893981]: 30422 us
+
+Time spent of [dst_ppid:894416]: 27195 us
+
+Time spent of [dst_ppid:894115]: 30505 us
+
+Time spent of [dst_ppid:893455]: 29556 us
+
+Time spent of [dst_ppid:893143]: 35572 us
+
+Time spent of [dst_ppid:894691]: 26920 us
+
+Time spent of [dst_ppid:894277]: 30494 us
+
+Time spent of [dst_ppid:895097]: 26482 us
+
+Time spent of [dst_ppid:894561]: 29526 us
+
+Time spent of [dst_ppid:893725]: 31460 us
+
+Time spent of [dst_ppid:894821]: 29471 us
+
+Time spent of [dst_ppid:895236]: 30337 us
+
+Time spent of [dst_ppid:895354]: 27324 us
+
+Time spent of [dst_ppid:896250]: 21071 us
+
+Time spent of [dst_ppid:895608]: 26942 us
+
+Time spent of [dst_ppid:895487]: 28266 us
+
+Time spent of [dst_ppid:895990]: 25198 us
+
+Time spent of [dst_ppid:895736]: 28210 us
+
+Time spent of [dst_ppid:895863]: 27172 us
+
+Time spent of [dst_ppid:896552]: 25021 us
+
+Time spent of [dst_ppid:897389]: 19772 us
+
+Time spent of [dst_ppid:896123]: 28010 us
+
+Time spent of [dst_ppid:896680]: 25599 us
+
+Time spent of [dst_ppid:897070]: 23473 us
+
+Time spent of [dst_ppid:896819]: 26361 us
+
+Time spent ctr: open /run/containerd/runc/k8s.io/fork104/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork103/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork105/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork102/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork107/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork106/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork110/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork111/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork108/update.json: no such file or directory
+ctr: open /run/containerd/runc/k8s.io/fork109/update.json: no such file or directory
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+ctr: rpc error: code = Unknown desc = cannot reuse a stopped container
+of [dst_ppid:896410]: 28208 us
+
+Time spent of [dst_ppid:896943]: 25535 us
+
+Time spent of [dst_ppid:897778]: 20972 us
+
+Time spent of [dst_ppid:897265]: 24570 us
+
+Time spent of [dst_ppid:897649]: 24070 us
+
+Time spent of [dst_ppid:898201]: 20889 us
+
+Time spent of [dst_ppid:897516]: 25787 us
+
+Time spent of [dst_ppid:898052]: 21773 us
+
+Time spent of [dst_ppid:898336]: 23254 us
+
+Time spent of [dst_ppid:897916]: 26061 us
+
+Time spent of [dst_ppid:899022]: 21100 us
+
+Time spent of [dst_ppid:898639]: 23339 us
+
+Time spent of [dst_ppid:899150]: 20484 us
+
+Time spent of [dst_ppid:898497]: 24500 us
+
+Time spent of [dst_ppid:898769]: 24946 us
+
+Time spent of [dst_ppid:898896]: 24777 us
+
+Time spent of [dst_ppid:899289]: 24974 us
+
+Time spent of [dst_ppid:899420]: 24065 us
+
+Time spent of [dst_ppid:899546]: 24278 us
+
+Time spent of [dst_ppid:899704]: 23298 us
+
+Time spent of [dst_ppid:899833]: 26639 us
+
+Time spent of [dst_ppid:899964]: 25761 us
+
+Time spent of [dst_ppid:900368]: 23391 us
+
+Time spent of [dst_ppid:900223]: 25321 us
+
+Time spent of [dst_ppid:900796]: 22489 us
+
+Time spent of [dst_ppid:900527]: 23649 us
+
+Time spent of [dst_ppid:901083]: 19655 us
+
+Time spent of [dst_ppid:900661]: 23583 us
+
+Time spent of [dst_ppid:900094]: 27201 us
+
+Time spent of [dst_ppid:900936]: 22714 us
+
+Time spent of [dst_ppid:901351]: 21660 us
+
+Time spent of [dst_ppid:901212]: 24459 us
+
+Time spent of [dst_ppid:902009]: 20756 us
+
+Time spent of [dst_ppid:901481]: 26323 us
+
+Time spent of [dst_ppid:901746]: 25260 us
+
+Time spent of [dst_ppid:901612]: 26243 us
+
+Time spent of [dst_ppid:901875]: 25362 us
+
+Time spent of [dst_ppid:902139]: 24618 us
+
+Time spent of [dst_ppid:902267]: 25676 us
+
+Time spent of [dst_ppid:902394]: 25976 us
+
+Time spent of [dst_ppid:902682]: 26193 us
+
+Time spent of [dst_ppid:902553]: 27080 us
+
+Time spent of [dst_ppid:902811]: 25744 us
+
+Time spent of [dst_ppid:903042]: 25176 us
+
+Time spent of [dst_ppid:903351]: 23488 us
+
+Time spent of [dst_ppid:903485]: 24548 us
+
+Time spent of [dst_ppid:903215]: 26225 us
+
+Time spent of [dst_ppid:903870]: 23318 us
+
+Time spent of [dst_ppid:903615]: 25857 us
+
+Time spent of [dst_ppid:903742]: 26086 us
+
+Time spent of [dst_ppid:904001]: 26579 us
+
+Time spent of [dst_ppid:904408]: 24311 us
+
+Time spent of [dst_ppid:904136]: 27574 us
+
+Time spent of [dst_ppid:904261]: 27332 us
+
+Time spent of [dst_ppid:905261]: 22612 us
+
+Time spent of [dst_ppid:904998]: 24474 us
+
+Time spent of [dst_ppid:904564]: 26472 us
+
+Time spent of [dst_ppid:904718]: 25667 us
+
+Time spent of [dst_ppid:905462]: 23832 us
+
+Time spent of [dst_ppid:906002]: 26114 us
+
+Time spent of [dst_ppid:906816]: 25325 us
+
+Time spent of [dst_ppid:907661]: 25339 us
+
+Time spent of [dst_ppid:907977]: 24395 us
+
+Time spent of [dst_ppid:907833]: 25606 us
+
+Time spent of [dst_ppid:908105]: 25519 us
+
+Time spent of [dst_ppid:908236]: 26760 us
+
+Time spent of [dst_ppid:908417]: 25650 us
+
+Time spent of [dst_ppid:908548]: 24585 us
+
+Time spent of [dst_ppid:908813]: 24437 us
+
+Time spent of [dst_ppid:908684]: 26694 us
+
+Time spent of [dst_ppid:909107]: 25683 us
+
+Time spent of [dst_ppid:908972]: 25890 us
+
+Time spent of [dst_ppid:909362]: 24134 us
+
+Time spent of [dst_ppid:909233]: 26979 us
+
+Time spent of [dst_ppid:909808]: 22033 us
+
+Time spent of [dst_ppid:909494]: 24342 us
+
+Time spent of [dst_ppid:909935]: 21589 us
+
+Time spent of [dst_ppid:910188]: 20641 us
+
+Time spent of [dst_ppid:910445]: 20401 us
+
+Time spent of [dst_ppid:910060]: 25084 us
+
+Time spent of [dst_ppid:910709]: 20830 us
+
+Time spent of [dst_ppid:910577]: 22153 us
+
+Time spent of [dst_ppid:910318]: 24599 us
+
+Time spent of [dst_ppid:910836]: 20572 us
+
+Time spent of [dst_ppid:910966]: 21505 us
+
+Time spent of [dst_ppid:911271]: 20705 us
+
+Time spent of [dst_ppid:911399]: 20662 us
+
+Time spent of [dst_ppid:911123]: 22772 us
+
+Time spent of [dst_ppid:911666]: 19354 us
+
+Time spent of [dst_ppid:911531]: 22606 us
+
+Time spent of [dst_ppid:911913]: 21099 us
+
+Time spent of [dst_ppid:912049]: 19693 us
+
+Time spent of [dst_ppid:912198]: 20600 us
+
+Time spent of [dst_ppid:912328]: 19726 us
+
+Time spent of [dst_ppid:912454]: 20341 us
+
+Total Time spent: 164540 us
+
+

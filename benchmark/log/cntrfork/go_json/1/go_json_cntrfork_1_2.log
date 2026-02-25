@@ -1,0 +1,62 @@
+671399
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =1
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3325      
+fork_children spent us:	837       
+isolate_tasks spent us:	1285      
+Time spent of [dst_ppid:671873]: 27920 us
+
+Total Time spent: 28086 us
+
+
+dumb-init(671780)---python(671787)---sh(671789)---json(671790)-+-{json}(671791)
+                                                               |-{json}(671792)
+                                                               |-{json}(671793)
+                                                               |-{json}(671794)
+                                                               |-{json}(671795)
+                                                               |-{json}(671796)
+                                                               |-{json}(671797)
+                                                               |-{json}(671798)
+                                                               |-{json}(671799)
+                                                               |-{json}(671800)
+                                                               |-{json}(671801)
+                                                               `-{json}(671802)
+init(671873)---python(672058)---sh(672056)---json(672060)-+-{json}(672074)
+                                                          |-{json}(672075)
+                                                          |-{json}(672076)
+                                                          |-{json}(672077)
+                                                          |-{json}(672078)
+                                                          |-{json}(672079)
+                                                          |-{json}(672080)
+                                                          |-{json}(672081)
+                                                          |-{json}(672082)
+                                                          |-{json}(672083)
+                                                          |-{json}(672084)
+                                                          `-{json}(672085)

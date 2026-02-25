@@ -1,0 +1,152 @@
+2575991
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =20
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3198      
+fork_children spent us:	821       
+isolate_tasks spent us:	1413      
+dump_tasks spent us:	3198      
+fork_children spent us:	661       
+isolate_tasks spent us:	1136      
+dump_tasks spent us:	3198      
+fork_children spent us:	705       
+isolate_tasks spent us:	1295      
+dump_tasks spent us:	3198      
+fork_children spent us:	552       
+isolate_tasks spent us:	1770      
+dump_tasks spent us:	3198      
+fork_children spent us:	776       
+isolate_tasks spent us:	1670      
+dump_tasks spent us:	3198      
+fork_children spent us:	1167      
+isolate_tasks spent us:	1469      
+dump_tasks spent us:	3198      
+fork_children spent us:	1423      
+isolate_tasks spent us:	1431      
+dump_tasks spent us:	3198      
+fork_children spent us:	1602      
+isolate_tasks spent us:	1441      
+dump_tasks spent us:	3198      
+fork_children spent us:	1752      
+isolate_tasks spent us:	1237      
+dump_tasks spent us:	3198      
+fork_children spent us:	2421      
+isolate_tasks spent us:	1042      
+dump_tasks spent us:	3198      
+fork_children spent us:	2792      
+isolate_tasks spent us:	921       
+dump_tasks spent us:	3198      
+fork_children spent us:	2049      
+isolate_tasks spent us:	1123      
+dump_tasks spent us:	3198      
+fork_children spent us:	1643      
+isolate_tasks spent us:	1130      
+dump_tasks spent us:	3198      
+fork_children spent us:	1351      
+isolate_tasks spent us:	1005      
+dump_tasks spent us:	3198      
+fork_children spent us:	1538      
+isolate_tasks spent us:	1203      
+dump_tasks spent us:	3198      
+fork_children spent us:	1692      
+isolate_tasks spent us:	1093      
+dump_tasks spent us:	3198      
+fork_children spent us:	1848      
+isolate_tasks spent us:	1125      
+dump_tasks spent us:	3198      
+fork_children spent us:	1844      
+isolate_tasks spent us:	1067      
+dump_tasks spent us:	3198      
+fork_children spent us:	1759      
+isolate_tasks spent us:	1014      
+dump_tasks spent us:	3198      
+fork_children spent us:	1761      
+isolate_tasks spent us:	978       
+Time spent of [dst_ppid:2576887]: 34363 us
+
+Time spent of [dst_ppid:2577197]: 35076 us
+
+Time spent of [dst_ppid:2577096]: 36270 us
+
+Time spent of [dst_ppid:2576649]: 36688 us
+
+Time spent of [dst_ppid:2578062]: 36769 us
+
+Time spent of [dst_ppid:2576993]: 38252 us
+
+Time spent of [dst_ppid:2577490]: 38076 us
+
+Time spent of [dst_ppid:2578171]: 37797 us
+
+Time spent of [dst_ppid:2577295]: 39092 us
+
+Time spent of [dst_ppid:2577393]: 39561 us
+
+Time spent of [dst_ppid:2576751]: 40551 us
+
+Time spent of [dst_ppid:2578705]: 38829 us
+
+Time spent of [dst_ppid:2578267]: 39766 us
+
+Time spent of [dst_ppid:2577591]: 40701 us
+
+Time spent of [dst_ppid:2578577]: 40144 us
+
+Time spent of [dst_ppid:2578366]: 40660 us
+
+Time spent of [dst_ppid:2578470]: 41136 us
+
+Time spent of [dst_ppid:2577692]: 42060 us
+
+Time spent of [dst_ppid:2578899]: 40825 us
+
+Time spent of [dst_ppid:2578807]: 41441 us
+
+Total Time spent: 43895 us
+
+
+dumb-init(2576556)---python(2576562)
+init(2578705)---python(2579961)
+init(2578807)---python(2580086)
+init(2576887)---python(2579772)
+init(2578267)---python(2579976)
+init(2577591)---python(2579996)
+init(2577692)---python(2580056)
+init(2578062)---python(2579846)
+init(2578577)---python(2580012)
+init(2577393)---python(2579931)
+init(2577490)---python(2579869)
+init(2576993)---python(2579858)
+init(2577096)---python(2579810)
+init(2577295)---python(2579903)
+init(2578470)---python(2580048)
+init(2578899)---python(2580070)
+init(2576649)---python(2579804)
+init(2576751)---python(2579946)
+init(2578366)---python(2580027)
+init(2577197)---python(2579790)
+init(2578171)---python(2579882)

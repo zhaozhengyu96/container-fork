@@ -1,0 +1,34 @@
+{
+	"process": {
+		"args": [
+			"/init"
+		],
+		"env": [
+			"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+			"test=use_for_test"
+		]
+	},
+	"mounts": [
+		{
+			"destination": "/tmp",
+			"type": "bind",
+			"source": "/tmp",
+			"options": [
+				"rbind",
+				"ro"
+			]
+		}
+	],
+	"linux": {
+		"resources": {
+			"memory": {
+				"limit": 4294967296
+			},
+			"cpu": {
+				"shares": 3276,
+				"quota": 800000,
+				"period": 100000
+			}
+		}
+	}
+}

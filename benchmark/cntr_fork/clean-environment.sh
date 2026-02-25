@@ -1,0 +1,1 @@
+./container_reuse/dummy_image/perf_test/clean-environment.sh

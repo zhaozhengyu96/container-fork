@@ -1,0 +1,108 @@
+diff --git a/compel/test/pstree-fork/include/pstree.h b/compel/test/pstree-fork/include/pstree.h
+index ba34d2b2c..7aa7ed42b 100644
+--- a/compel/test/pstree-fork/include/pstree.h
++++ b/compel/test/pstree-fork/include/pstree.h
+@@ -11,7 +11,10 @@ struct pid_info {
+ 	int used;
+ 	int capacity;
+ 	int *children;
++	void *post_fork_cb;
++	void *post_fork_arg;
+ };
++
+ extern int *pid_array;
+ extern int nr_pids;
+ 
+diff --git a/compel/test/pstree-fork/pstree.c b/compel/test/pstree-fork/pstree.c
+index d97c50418..01513cb0b 100644
+--- a/compel/test/pstree-fork/pstree.c
++++ b/compel/test/pstree-fork/pstree.c
+@@ -16,7 +16,7 @@ static struct pid_info *alloc_pid_info(void)
+ {
+ 	struct pid_info *p;
+ 
+-	p = malloc(sizeof(*p));
++	p = calloc(1, sizeof(*p));
+ 	p->used = 0;
+ 	p->capacity = 16;
+ 	p->children = malloc(16 * sizeof(int));
+@@ -127,6 +127,52 @@ static void find_children(struct pid_info *parent)
+ 	closedir(dir);
+ }
+ 
++static int get_post_fork_env(struct pid_info *p)
++{
++	char buf[64];
++	char *line;
++	char *str, *end;
++	size_t len;
++	FILE *f;
++	int found_cb = 0;
++	int found_arg = 0;
++
++	sprintf(buf, "/proc/%d/environ", p->pid);
++	f = fopen(buf, "r");
++	if (!f) {
++		printf("Failed to fopen %s\n", buf);
++		exit(-1);
++	}
++
++	while (!found_cb || !found_arg) {
++		if (getdelim(&line, &len, '\0', f) == -1)
++			break;
++
++		if (!found_cb && !strncmp(line, "POST_FORK_CB", 12)) {
++			str = strtok(line, "=");
++			str = strtok(NULL, "=");
++			p->post_fork_cb = (void *)strtoul(str, &end, 10);
++			printf("xxxxxxxxxxxxxxxx cb = %d\n", (unsigned long)p->post_fork_cb); 
++			found_cb = 1;
++			continue;
++		}
++
++		if (!found_arg && !strncmp(line, "POST_FORK_ARG", 13)) {
++			str = strtok(line, "=");
++			str = strtok(NULL, "=");
++			p->post_fork_arg = (void *)strtoul(str, &end, 10);
++			printf("xxxxxxxxxxxxxxxx arg = %d\n", (unsigned long)p->post_fork_arg); 
++			found_arg = 1;
++			continue;
++		}
++	}
++
++	free(line);
++	fclose(f);
++
++	return 0;
++}
++
+ static void collect_pstree(int pid, int ppid)
+ {
+ 	struct pid_info *p;
+@@ -138,6 +184,7 @@ static void collect_pstree(int pid, int ppid)
+ 	nr_pids++;
+ 
+ 	find_children(p);
++	get_post_fork_env(p);
+ 
+ 	for (int i = 0; i < p->used; i++) {
+ 		collect_pstree(p->children[i], pid);
+diff --git a/compel/test/pstree-fork/tests/container_build.sh b/compel/test/pstree-fork/tests/container_build.sh
+index 6cb11de21..d1510507a 100755
+--- a/compel/test/pstree-fork/tests/container_build.sh
++++ b/compel/test/pstree-fork/tests/container_build.sh
+@@ -18,12 +18,12 @@ rm -rf /template_container /forked_container
+ runnings=`runc list | grep -v BUNDLE | grep running | awk '{print $1}'`
+ echo "$runnings"
+ for running in $runnings; do
+-	runc kill $running SIGTERM
++	runc kill $running SIGKILL
+ 	# avoid delay of kill
+ 	until [[ `runc list | grep -v BUNDLE | grep $running | awk '{print $3}'` == "stopped" ]]
+ 	do
+ 		echo "waiting kill to be done"
+-		sleep 0.001
++		sleep 0.1
+ 	done
+ 	runc delete $running
+ done

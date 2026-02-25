@@ -1,0 +1,992 @@
+2745174
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =160
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	4581      
+fork_children spent us:	5718      
+isolate_tasks spent us:	29316     
+dump_tasks spent us:	4581      
+fork_children spent us:	4509      
+isolate_tasks spent us:	32101     
+dump_tasks spent us:	4581      
+fork_children spent us:	7093      
+isolate_tasks spent us:	26525     
+dump_tasks spent us:	4581      
+fork_children spent us:	7472      
+isolate_tasks spent us:	34575     
+dump_tasks spent us:	4581      
+fork_children spent us:	9463      
+isolate_tasks spent us:	48813     
+dump_tasks spent us:	4581      
+fork_children spent us:	16841     
+isolate_tasks spent us:	38667     
+dump_tasks spent us:	4581      
+fork_children spent us:	12761     
+isolate_tasks spent us:	46241     
+dump_tasks spent us:	4581      
+fork_children spent us:	15180     
+isolate_tasks spent us:	45729     
+dump_tasks spent us:	4581      
+fork_children spent us:	20269     
+isolate_tasks spent us:	45573     
+dump_tasks spent us:	4581      
+fork_children spent us:	23293     
+isolate_tasks spent us:	52068     
+dump_tasks spent us:	4581      
+fork_children spent us:	13707     
+isolate_tasks spent us:	47317     
+dump_tasks spent us:	4581      
+fork_children spent us:	17370     
+isolate_tasks spent us:	50519     
+dump_tasks spent us:	4581      
+fork_children spent us:	15462     
+isolate_tasks spent us:	50683     
+dump_tasks spent us:	4581      
+fork_children spent us:	19291     
+isolate_tasks spent us:	40782     
+dump_tasks spent us:	4581      
+fork_children spent us:	12450     
+isolate_tasks spent us:	59592     
+dump_tasks spent us:	4581      
+fork_children spent us:	20785     
+isolate_tasks spent us:	42728     
+dump_tasks spent us:	4581      
+fork_children spent us:	15190     
+isolate_tasks spent us:	57308     
+dump_tasks spent us:	4581      
+fork_children spent us:	17074     
+isolate_tasks spent us:	46910     
+dump_tasks spent us:	4581      
+fork_children spent us:	16816     
+isolate_tasks spent us:	48192     
+dump_tasks spent us:	4581      
+fork_children spent us:	17457     
+isolate_tasks spent us:	65709     
+dump_tasks spent us:	4581      
+fork_children spent us:	6944      
+isolate_tasks spent us:	50208     
+dump_tasks spent us:	4581      
+fork_children spent us:	18325     
+isolate_tasks spent us:	51393     
+dump_tasks spent us:	4581      
+fork_children spent us:	55259     
+isolate_tasks spent us:	4958      
+dump_tasks spent us:	4581      
+fork_children spent us:	33767     
+isolate_tasks spent us:	38532     
+dump_tasks spent us:	4581      
+fork_children spent us:	8958      
+isolate_tasks spent us:	40225     
+dump_tasks spent us:	4581      
+fork_children spent us:	20449     
+isolate_tasks spent us:	45339     
+dump_tasks spent us:	4581      
+fork_children spent us:	20299     
+isolate_tasks spent us:	49203     
+dump_tasks spent us:	4581      
+fork_children spent us:	28120     
+isolate_tasks spent us:	41946     
+dump_tasks spent us:	4581      
+fork_children spent us:	24976     
+isolate_tasks spent us:	45620     
+dump_tasks spent us:	4581      
+fork_children spent us:	38210     
+isolate_tasks spent us:	25735     
+dump_tasks spent us:	4581      
+fork_children spent us:	41597     
+isolate_tasks spent us:	13399     
+dump_tasks spent us:	4581      
+fork_children spent us:	36634     
+isolate_tasks spent us:	29423     
+dump_tasks spent us:	4581      
+fork_children spent us:	32179     
+isolate_tasks spent us:	37973     
+dump_tasks spent us:	4581      
+fork_children spent us:	42688     
+isolate_tasks spent us:	22174     
+dump_tasks spent us:	4581      
+fork_children spent us:	35425     
+isolate_tasks spent us:	32758     
+dump_tasks spent us:	4581      
+fork_children spent us:	43435     
+isolate_tasks spent us:	20439     
+dump_tasks spent us:	4581      
+fork_children spent us:	40794     
+isolate_tasks spent us:	13723     
+dump_tasks spent us:	4581      
+fork_children spent us:	42735     
+isolate_tasks spent us:	17556     
+dump_tasks spent us:	4581      
+fork_children spent us:	40550     
+isolate_tasks spent us:	14735     
+dump_tasks spent us:	4581      
+fork_children spent us:	48662     
+isolate_tasks spent us:	12389     
+dump_tasks spent us:	4581      
+fork_children spent us:	48362     
+isolate_tasks spent us:	10065     
+dump_tasks spent us:	4581      
+fork_children spent us:	47153     
+isolate_tasks spent us:	9121      
+dump_tasks spent us:	4581      
+fork_children spent us:	39382     
+isolate_tasks spent us:	8232      
+dump_tasks spent us:	4581      
+fork_children spent us:	42394     
+isolate_tasks spent us:	9117      
+dump_tasks spent us:	4581      
+fork_children spent us:	42475     
+isolate_tasks spent us:	5645      
+dump_tasks spent us:	4581      
+fork_children spent us:	43661     
+isolate_tasks spent us:	4532      
+dump_tasks spent us:	4581      
+fork_children spent us:	43601     
+isolate_tasks spent us:	9367      
+dump_tasks spent us:	4581      
+fork_children spent us:	42652     
+isolate_tasks spent us:	4913      
+dump_tasks spent us:	4581      
+fork_children spent us:	46060     
+isolate_tasks spent us:	8542      
+dump_tasks spent us:	4581      
+fork_children spent us:	43829     
+isolate_tasks spent us:	7616      
+dump_tasks spent us:	4581      
+fork_children spent us:	43169     
+isolate_tasks spent us:	7727      
+dump_tasks spent us:	4581      
+fork_children spent us:	44057     
+isolate_tasks spent us:	5049      
+dump_tasks spent us:	4581      
+fork_children spent us:	45818     
+isolate_tasks spent us:	2442      
+dump_tasks spent us:	4581      
+fork_children spent us:	45832     
+isolate_tasks spent us:	1289      
+dump_tasks spent us:	4581      
+fork_children spent us:	40321     
+isolate_tasks spent us:	1408      
+dump_tasks spent us:	4581      
+fork_children spent us:	40135     
+isolate_tasks spent us:	1573      
+dump_tasks spent us:	4581      
+fork_children spent us:	1343      
+isolate_tasks spent us:	6899      
+dump_tasks spent us:	4581      
+fork_children spent us:	37450     
+isolate_tasks spent us:	7082      
+dump_tasks spent us:	4581      
+fork_children spent us:	39471     
+isolate_tasks spent us:	5224      
+dump_tasks spent us:	4581      
+fork_children spent us:	41196     
+isolate_tasks spent us:	3237      
+dump_tasks spent us:	4581      
+fork_children spent us:	41950     
+isolate_tasks spent us:	2552      
+dump_tasks spent us:	4581      
+fork_children spent us:	43254     
+isolate_tasks spent us:	1808      
+dump_tasks spent us:	4581      
+fork_children spent us:	44275     
+isolate_tasks spent us:	1689      
+dump_tasks spent us:	4581      
+fork_children spent us:	44436     
+isolate_tasks spent us:	6799      
+dump_tasks spent us:	4581      
+fork_children spent us:	46657     
+isolate_tasks spent us:	11758     
+dump_tasks spent us:	4581      
+fork_children spent us:	45159     
+isolate_tasks spent us:	10637     
+dump_tasks spent us:	4581      
+fork_children spent us:	46372     
+isolate_tasks spent us:	9973      
+dump_tasks spent us:	4581      
+fork_children spent us:	44092     
+isolate_tasks spent us:	6339      
+dump_tasks spent us:	4581      
+fork_children spent us:	45064     
+isolate_tasks spent us:	4872      
+dump_tasks spent us:	4581      
+fork_children spent us:	46921     
+isolate_tasks spent us:	3036      
+dump_tasks spent us:	4581      
+fork_children spent us:	43608     
+isolate_tasks spent us:	9734      
+dump_tasks spent us:	4581      
+fork_children spent us:	48204     
+isolate_tasks spent us:	3580      
+dump_tasks spent us:	4581      
+fork_children spent us:	48837     
+isolate_tasks spent us:	7381      
+dump_tasks spent us:	4581      
+fork_children spent us:	49408     
+isolate_tasks spent us:	11171     
+dump_tasks spent us:	4581      
+fork_children spent us:	50655     
+isolate_tasks spent us:	10740     
+dump_tasks spent us:	4581      
+fork_children spent us:	50762     
+isolate_tasks spent us:	9703      
+dump_tasks spent us:	4581      
+fork_children spent us:	50904     
+isolate_tasks spent us:	7304      
+dump_tasks spent us:	4581      
+fork_children spent us:	51204     
+isolate_tasks spent us:	8446      
+dump_tasks spent us:	4581      
+fork_children spent us:	51758     
+isolate_tasks spent us:	5217      
+dump_tasks spent us:	4581      
+fork_children spent us:	54371     
+isolate_tasks spent us:	4467      
+dump_tasks spent us:	4581      
+fork_children spent us:	53785     
+isolate_tasks spent us:	5643      
+dump_tasks spent us:	4581      
+fork_children spent us:	53852     
+isolate_tasks spent us:	7883      
+dump_tasks spent us:	4581      
+fork_children spent us:	54834     
+isolate_tasks spent us:	13261     
+dump_tasks spent us:	4581      
+fork_children spent us:	56502     
+isolate_tasks spent us:	11699     
+dump_tasks spent us:	4581      
+fork_children spent us:	56885     
+isolate_tasks spent us:	11480     
+dump_tasks spent us:	4581      
+fork_children spent us:	59294     
+isolate_tasks spent us:	9828      
+dump_tasks spent us:	4581      
+fork_children spent us:	61015     
+isolate_tasks spent us:	7852      
+dump_tasks spent us:	4581      
+fork_children spent us:	62975     
+isolate_tasks spent us:	6059      
+dump_tasks spent us:	4581      
+fork_children spent us:	64557     
+isolate_tasks spent us:	4893      
+dump_tasks spent us:	4581      
+fork_children spent us:	66540     
+isolate_tasks spent us:	4701      
+dump_tasks spent us:	4581      
+fork_children spent us:	67166     
+isolate_tasks spent us:	4290      
+dump_tasks spent us:	4581      
+fork_children spent us:	67071     
+isolate_tasks spent us:	5040      
+dump_tasks spent us:	4581      
+fork_children spent us:	66744     
+isolate_tasks spent us:	6242      
+dump_tasks spent us:	4581      
+fork_children spent us:	67402     
+isolate_tasks spent us:	7271      
+dump_tasks spent us:	4581      
+fork_children spent us:	69305     
+isolate_tasks spent us:	5029      
+dump_tasks spent us:	4581      
+fork_children spent us:	71193     
+isolate_tasks spent us:	3056      
+dump_tasks spent us:	4581      
+fork_children spent us:	70848     
+isolate_tasks spent us:	3854      
+dump_tasks spent us:	4581      
+fork_children spent us:	72666     
+isolate_tasks spent us:	1936      
+dump_tasks spent us:	4581      
+fork_children spent us:	73431     
+isolate_tasks spent us:	1643      
+dump_tasks spent us:	4581      
+fork_children spent us:	73971     
+isolate_tasks spent us:	1355      
+dump_tasks spent us:	4581      
+fork_children spent us:	74521     
+isolate_tasks spent us:	2044      
+dump_tasks spent us:	4581      
+fork_children spent us:	74848     
+isolate_tasks spent us:	2535      
+dump_tasks spent us:	4581      
+fork_children spent us:	113891    
+isolate_tasks spent us:	1735      
+dump_tasks spent us:	4581      
+fork_children spent us:	77146     
+isolate_tasks spent us:	1109      
+dump_tasks spent us:	4581      
+fork_children spent us:	77605     
+isolate_tasks spent us:	1078      
+dump_tasks spent us:	4581      
+fork_children spent us:	77750     
+isolate_tasks spent us:	1075      
+dump_tasks spent us:	4581      
+fork_children spent us:	77913     
+isolate_tasks spent us:	1149      
+dump_tasks spent us:	4581      
+fork_children spent us:	78127     
+isolate_tasks spent us:	1232      
+dump_tasks spent us:	4581      
+fork_children spent us:	78373     
+isolate_tasks spent us:	1182      
+dump_tasks spent us:	4581      
+fork_children spent us:	78531     
+isolate_tasks spent us:	1085      
+dump_tasks spent us:	4581      
+fork_children spent us:	77592     
+isolate_tasks spent us:	1107      
+dump_tasks spent us:	4581      
+fork_children spent us:	77094     
+isolate_tasks spent us:	1123      
+dump_tasks spent us:	4581      
+fork_children spent us:	76946     
+isolate_tasks spent us:	1074      
+dump_tasks spent us:	4581      
+fork_children spent us:	76596     
+isolate_tasks spent us:	978       
+dump_tasks spent us:	4581      
+fork_children spent us:	76545     
+isolate_tasks spent us:	1060      
+dump_tasks spent us:	4581      
+fork_children spent us:	76588     
+isolate_tasks spent us:	976       
+dump_tasks spent us:	4581      
+fork_children spent us:	69813     
+isolate_tasks spent us:	1072      
+dump_tasks spent us:	4581      
+fork_children spent us:	68653     
+isolate_tasks spent us:	1063      
+dump_tasks spent us:	4581      
+fork_children spent us:	68174     
+isolate_tasks spent us:	990       
+dump_tasks spent us:	4581      
+fork_children spent us:	67490     
+isolate_tasks spent us:	1080      
+dump_tasks spent us:	4581      
+fork_children spent us:	67065     
+isolate_tasks spent us:	1216      
+dump_tasks spent us:	4581      
+fork_children spent us:	57801     
+isolate_tasks spent us:	1279      
+dump_tasks spent us:	4581      
+fork_children spent us:	58012     
+isolate_tasks spent us:	1145      
+dump_tasks spent us:	4581      
+fork_children spent us:	53644     
+isolate_tasks spent us:	1176      
+dump_tasks spent us:	4581      
+fork_children spent us:	52911     
+isolate_tasks spent us:	1052      
+dump_tasks spent us:	4581      
+fork_children spent us:	52420     
+isolate_tasks spent us:	1138      
+dump_tasks spent us:	4581      
+fork_children spent us:	51229     
+isolate_tasks spent us:	1067      
+dump_tasks spent us:	4581      
+fork_children spent us:	50859     
+isolate_tasks spent us:	1082      
+dump_tasks spent us:	4581      
+fork_children spent us:	51461     
+isolate_tasks spent us:	943       
+dump_tasks spent us:	4581      
+fork_children spent us:	51448     
+isolate_tasks spent us:	1043      
+dump_tasks spent us:	4581      
+fork_children spent us:	51316     
+isolate_tasks spent us:	1029      
+dump_tasks spent us:	4581      
+fork_children spent us:	51726     
+isolate_tasks spent us:	1112      
+dump_tasks spent us:	4581      
+fork_children spent us:	47894     
+isolate_tasks spent us:	967       
+dump_tasks spent us:	4581      
+fork_children spent us:	42553     
+isolate_tasks spent us:	1135      
+dump_tasks spent us:	4581      
+fork_children spent us:	41593     
+isolate_tasks spent us:	1180      
+dump_tasks spent us:	4581      
+fork_children spent us:	41045     
+isolate_tasks spent us:	1004      
+dump_tasks spent us:	4581      
+fork_children spent us:	41302     
+isolate_tasks spent us:	977       
+dump_tasks spent us:	4581      
+fork_children spent us:	40667     
+isolate_tasks spent us:	983       
+dump_tasks spent us:	4581      
+fork_children spent us:	41433     
+isolate_tasks spent us:	1048      
+dump_tasks spent us:	4581      
+fork_children spent us:	42134     
+isolate_tasks spent us:	1020      
+dump_tasks spent us:	4581      
+fork_children spent us:	42294     
+isolate_tasks spent us:	1063      
+dump_tasks spent us:	4581      
+fork_children spent us:	42641     
+isolate_tasks spent us:	1203      
+dump_tasks spent us:	4581      
+fork_children spent us:	39220     
+isolate_tasks spent us:	1135      
+dump_tasks spent us:	4581      
+fork_children spent us:	39463     
+isolate_tasks spent us:	1221      
+dump_tasks spent us:	4581      
+fork_children spent us:	37703     
+isolate_tasks spent us:	1271      
+dump_tasks spent us:	4581      
+fork_children spent us:	37424     
+isolate_tasks spent us:	1170      
+dump_tasks spent us:	4581      
+fork_children spent us:	36870     
+isolate_tasks spent us:	1158      
+dump_tasks spent us:	4581      
+fork_children spent us:	36763     
+isolate_tasks spent us:	1083      
+dump_tasks spent us:	4581      
+fork_children spent us:	37179     
+isolate_tasks spent us:	1122      
+dump_tasks spent us:	4581      
+fork_children spent us:	36361     
+isolate_tasks spent us:	1173      
+dump_tasks spent us:	4581      
+fork_children spent us:	36740     
+isolate_tasks spent us:	1095      
+dump_tasks spent us:	4581      
+fork_children spent us:	36946     
+isolate_tasks spent us:	1191      
+dump_tasks spent us:	4581      
+fork_children spent us:	37234     
+isolate_tasks spent us:	1156      
+dump_tasks spent us:	4581      
+fork_children spent us:	32255     
+isolate_tasks spent us:	1156      
+dump_tasks spent us:	4581      
+fork_children spent us:	33033     
+isolate_tasks spent us:	1133      
+dump_tasks spent us:	4581      
+fork_children spent us:	33244     
+isolate_tasks spent us:	1140      
+dump_tasks spent us:	4581      
+fork_children spent us:	32512     
+isolate_tasks spent us:	1227      
+dump_tasks spent us:	4581      
+fork_children spent us:	32879     
+isolate_tasks spent us:	1229      
+dump_tasks spent us:	4581      
+fork_children spent us:	33155     
+isolate_tasks spent us:	1122      
+dump_tasks spent us:	4581      
+fork_children spent us:	33439     
+isolate_tasks spent us:	1012      
+Time spent of [dst_ppid:2747386]: 102180 us
+
+Time spent of [dst_ppid:2746078]: 103324 us
+
+Time spent of [dst_ppid:2745575]: 103587 us
+
+Time spent of [dst_ppid:2748625]: 110602 us
+
+Time spent of [dst_ppid:2746911]: 129986 us
+
+Time spent of [dst_ppid:2746315]: 132446 us
+
+Time spent of [dst_ppid:2747578]: 134194 us
+
+Time spent of [dst_ppid:2745474]: 137736 us
+
+Time spent of [dst_ppid:2746594]: 143720 us
+
+Time spent of [dst_ppid:2747040]: 154192 us
+
+Time spent of [dst_ppid:2747972]: 157355 us
+
+Time spent of [dst_ppid:2748184]: 157930 us
+
+Time spent of [dst_ppid:2748915]: 165229 us
+
+Time spent of [dst_ppid:2747481]: 169924 us
+
+Time spent of [dst_ppid:2749901]: 167334 us
+
+Time spent of [dst_ppid:2748821]: 178640 us
+
+Time spent of [dst_ppid:2747868]: 180247 us
+
+Time spent of [dst_ppid:2751490]: 170156 us
+
+Time spent of [dst_ppid:2749398]: 184455 us
+
+Time spent of [dst_ppid:2748514]: 191302 us
+
+Time spent of [dst_ppid:2749494]: 188172 us
+
+Time spent of [dst_ppid:2750189]: 189096 us
+
+Time spent of [dst_ppid:2748722]: 195133 us
+
+Time spent of [dst_ppid:2749202]: 193505 us
+
+Time spent of [dst_ppid:2747676]: 196916 us
+
+Time spent of [dst_ppid:2749104]: 194234 us
+
+Time spent of [dst_ppid:2747136]: 198059 us
+
+Time spent of [dst_ppid:2747236]: 208600 us
+
+Time spent of [dst_ppid:2748071]: 208274 us
+
+Time spent of [dst_ppid:2752009]: 195283 us
+
+Time spent of [dst_ppid:2752406]: 193987 us
+
+Time spent of [dst_ppid:2749687]: 204069 us
+
+Time spent of [dst_ppid:2747768]: 209077 us
+
+Time spent of [dst_ppid:2751265]: 199362 us
+
+Time spent of [dst_ppid:2749787]: 204804 us
+
+Time spent of [dst_ppid:2752505]: 195136 us
+
+Time spent of [dst_ppid:2749305]: 206488 us
+
+Time spent of [dst_ppid:2752307]: 195173 us
+
+Time spent of [dst_ppid:2751142]: 202087 us
+
+Time spent of [dst_ppid:2751367]: 205538 us
+
+Time spent of [dst_ppid:2751716]: 203580 us
+
+Time spent of [dst_ppid:2750811]: 208353 us
+
+Time spent of [dst_ppid:2745692]: 219767 us
+
+Time spent of [dst_ppid:2750503]: 211515 us
+
+Time spent of [dst_ppid:2750611]: 212557 us
+
+Time spent of [dst_ppid:2750708]: 212178 us
+
+Time spent of [dst_ppid:2753759]: 211669 us
+
+Time spent of [dst_ppid:2753298]: 211573 us
+
+Time spent of [dst_ppid:2750292]: 220561 us
+
+Time spent of [dst_ppid:2751586]: 214907 us
+
+Time spent of [dst_ppid:2751019]: 219333 us
+
+Time spent of [dst_ppid:2749009]: 225905 us
+
+Time spent of [dst_ppid:2753953]: 213893 us
+
+Time spent of [dst_ppid:2752898]: 214401 us
+
+Time spent of [dst_ppid:2753197]: 215334 us
+
+Time spent of [dst_ppid:2755113]: 215489 us
+
+Time spent of [dst_ppid:2758792]: 217149 us
+
+Time spent of [dst_ppid:2755351]: 223632 us
+
+Time spent of [dst_ppid:2753666]: 225441 us
+
+Time spent of [dst_ppid:2752701]: 225844 us
+
+Time spent of [dst_ppid:2753854]: 225376 us
+
+Time spent of [dst_ppid:2752601]: 227190 us
+
+Time spent of [dst_ppid:2750391]: 236485 us
+
+Time spent of [dst_ppid:2754254]: 233205 us
+
+Time spent of [dst_ppid:2750906]: 247725 us
+
+Time spent of [dst_ppid:2749586]: 253605 us
+
+Time spent of [dst_ppid:2754710]: 242171 us
+
+Time spent of [dst_ppid:2753000]: 243649 us
+
+Time spent of [dst_ppid:2754910]: 242976 us
+
+Time spent of [dst_ppid:2754487]: 243133 us
+
+Time spent of [dst_ppid:2755581]: 244005 us
+
+Time spent of [dst_ppid:2753429]: 246955 us
+
+Time spent of [dst_ppid:2755880]: 250979 us
+
+Time spent of [dst_ppid:2754053]: 255401 us
+
+Time spent of [dst_ppid:2755785]: 255196 us
+
+Time spent of [dst_ppid:2752213]: 258236 us
+
+Time spent of [dst_ppid:2753097]: 258271 us
+
+Time spent of [dst_ppid:2760491]: 228036 us
+
+Time spent of [dst_ppid:2755243]: 257062 us
+
+Time spent of [dst_ppid:2756486]: 260006 us
+
+Time spent of [dst_ppid:2754158]: 260959 us
+
+Time spent of [dst_ppid:2755977]: 264629 us
+
+Time spent of [dst_ppid:2761625]: 209326 us
+
+Time spent of [dst_ppid:2760978]: 227760 us
+
+Time spent of [dst_ppid:2756606]: 272122 us
+
+Time spent of [dst_ppid:2756078]: 273380 us
+
+Time spent of [dst_ppid:2756273]: 273335 us
+
+Time spent of [dst_ppid:2756172]: 273910 us
+
+Time spent of [dst_ppid:2757112]: 272483 us
+
+Time spent of [dst_ppid:2758914]: 270504 us
+
+Time spent of [dst_ppid:2756852]: 275840 us
+
+Time spent of [dst_ppid:2757849]: 274674 us
+
+Time spent of [dst_ppid:2759125]: 273509 us
+
+Time spent of [dst_ppid:2758436]: 279668 us
+
+Time spent of [dst_ppid:2756734]: 284538 us
+
+Time spent of [dst_ppid:2759227]: 275598 us
+
+Time spent of [dst_ppid:2762383]: 201336 us
+
+Time spent of [dst_ppid:2759481]: 269795 us
+
+Time spent of [dst_ppid:2759674]: 266357 us
+
+Time spent of [dst_ppid:2752801]: 287326 us
+
+Time spent of [dst_ppid:2759384]: 279212 us
+
+Time spent of [dst_ppid:2759029]: 283335 us
+
+Time spent of [dst_ppid:2752111]: 293486 us
+
+Time spent of [dst_ppid:2763385]: 162438 us
+
+Time spent of [dst_ppid:2760206]: 266992 us
+
+Time spent of [dst_ppid:2763254]: 168785 us
+
+Time spent of [dst_ppid:2759577]: 277339 us
+
+Time spent of [dst_ppid:2755011]: 294859 us
+
+Time spent of [dst_ppid:2760684]: 259464 us
+
+Time spent of [dst_ppid:2760109]: 271172 us
+
+Time spent of [dst_ppid:2754810]: 296516 us
+
+Time spent of [dst_ppid:2760590]: 262826 us
+
+Time spent of [dst_ppid:2759894]: 273546 us
+
+Time spent of [dst_ppid:2760878]: 257417 us
+
+Time spent of [dst_ppid:2755684]: 299512 us
+
+Time spent of [dst_ppid:2760778]: 262291 us
+
+Time spent of [dst_ppid:2761170]: 248128 us
+
+Time spent of [dst_ppid:2761467]: 241724 us
+
+Time spent of [dst_ppid:2761074]: 252562 us
+
+Time spent of [dst_ppid:2761269]: 245909 us
+
+Time spent of [dst_ppid:2761371]: 245071 us
+
+Time spent of [dst_ppid:2764489]: 123307 us
+
+Time spent of [dst_ppid:2761743]: 237357 us
+
+Time spent of [dst_ppid:2762194]: 229755 us
+
+Time spent of [dst_ppid:2762797]: 197458 us
+
+Time spent of [dst_ppid:2761841]: 236422 us
+
+Time spent of [dst_ppid:2764908]: 105941 us
+
+Time spent of [dst_ppid:2762588]: 211123 us
+
+Time spent of [dst_ppid:2762288]: 229319 us
+
+Time spent of [dst_ppid:2762687]: 203993 us
+
+Time spent of [dst_ppid:2762494]: 214856 us
+
+Time spent of [dst_ppid:2761937]: 237621 us
+
+Time spent of [dst_ppid:2762995]: 190565 us
+
+Time spent of [dst_ppid:2763133]: 187781 us
+
+Time spent of [dst_ppid:2762896]: 198992 us
+
+Time spent of [dst_ppid:2759776]: 287922 us
+
+Time spent of [dst_ppid:2763589]: 174304 us
+
+Time spent of [dst_ppid:2763696]: 172034 us
+
+Time spent of [dst_ppid:2763914]: 172332 us
+
+Time spent of [dst_ppid:2763483]: 179541 us
+
+Time spent of [dst_ppid:2760013]: 292169 us
+
+Time spent of [dst_ppid:2764009]: 162276 us
+
+Time spent of [dst_ppid:2764105]: 143428 us
+
+Time spent of [dst_ppid:2764298]: 141138 us
+
+Time spent of [dst_ppid:2764199]: 144353 us
+
+Time spent of [dst_ppid:2757356]: 315940 us
+
+Time spent of [dst_ppid:2764584]: 128648 us
+
+Time spent of [dst_ppid:2764393]: 141350 us
+
+Time spent of [dst_ppid:2756369]: 320864 us
+
+Time spent of [dst_ppid:2764680]: 127919 us
+
+Time spent of [dst_ppid:2765017]: 119628 us
+
+Time spent of [dst_ppid:2764777]: 124179 us
+
+Time spent of [dst_ppid:2765115]: 120445 us
+
+Time spent of [dst_ppid:2765401]: 118807 us
+
+Time spent of [dst_ppid:2765756]: 113278 us
+
+Time spent of [dst_ppid:2765210]: 121029 us
+
+Time spent of [dst_ppid:2765954]: 112273 us
+
+Time spent of [dst_ppid:2765565]: 118403 us
+
+Time spent of [dst_ppid:2765855]: 114300 us
+
+Time spent of [dst_ppid:2765662]: 116001 us
+
+Total Time spent: 345554 us
+
+
+dumb-init(2745381)---python(2745387)
+init(2762797)---python(2774855)
+init(2764584)---python(2775186)
+init(2764777)---python(2775260)
+init(2747236)---python(2772139)
+init(2749494)---python(2771853)
+init(2754810)---python(2774646)
+init(2761743)---python(2774822)
+init(2755011)---python(2774597)
+init(2756734)---python(2774364)
+init(2761170)---python(2774739)
+init(2759894)---python(2774680)
+init(2762494)---python(2774948)
+init(2764199)---python(2775153)
+init(2765115)---python(2775275)
+init(2747481)---python(2771736)
+init(2747676)---python(2772004)
+init(2754158)---python(2773922)
+init(2750708)---python(2772754)
+init(2755880)---python(2773728)
+init(2763483)---python(2775085)
+init(2746594)---python(2771442)
+init(2751019)---python(2772894)
+init(2760878)---python(2774695)
+init(2762896)---python(2775003)
+init(2764009)---python(2775115)
+init(2746078)---python(2771196)
+init(2752213)---python(2773804)
+init(2760778)---python(2774724)
+init(2753000)---python(2773560)
+init(2754710)---python(2773508)
+init(2755243)---python(2773887)
+init(2757112)---python(2774181)
+init(2758436)---python(2774353)
+init(2747768)---python(2772187)
+init(2748821)---python(2771764)
+init(2749009)---python(2772970)
+init(2763133)---python(2774993)
+init(2763254)---python(2774572)
+init(2753666)---python(2773279)
+init(2760109)---python(2774630)
+init(2765210)---python(2775327)
+init(2749202)---python(2772395)
+init(2750611)---python(2772736)
+init(2752505)---python(2772449)
+init(2751716)---python(2772623)
+init(2759029)---python(2774495)
+init(2751586)---python(2772779)
+init(2754254)---python(2773406)
+init(2749398)---python(2771826)
+init(2749586)---python(2773470)
+init(2750292)---python(2772828)
+init(2765954)---python(2775335)
+init(2747868)---python(2771674)
+init(2748625)---python(2771250)
+init(2761074)---python(2774766)
+init(2760013)---python(2775098)
+init(2750906)---python(2773449)
+init(2752898)---python(2772999)
+init(2756078)---python(2774125)
+init(2762383)---python(2774372)
+init(2749305)---python(2772253)
+init(2753953)---python(2773059)
+init(2762288)---python(2774920)
+init(2754487)---python(2773639)
+init(2754910)---python(2773586)
+init(2755977)---python(2774010)
+init(2759577)---python(2774588)
+init(2761841)---python(2774868)
+init(2750503)---python(2772701)
+init(2751367)---python(2772582)
+init(2752111)---python(2774512)
+init(2763914)---python(2775070)
+init(2765401)---python(2775289)
+init(2745474)---python(2771366)
+init(2753197)---python(2773096)
+init(2760491)---python(2773829)
+init(2755785)---python(2773775)
+init(2758914)---python(2774219)
+init(2759125)---python(2774324)
+init(2763696)---python(2775055)
+init(2748184)---python(2771555)
+init(2751142)---python(2772498)
+init(2753429)---python(2773689)
+init(2763589)---python(2775040)
+init(2747386)---python(2771171)
+init(2750391)---python(2773374)
+init(2756273)---python(2774150)
+init(2761371)---python(2774792)
+init(2762995)---python(2774977)
+init(2749687)---python(2772467)
+init(2760206)---python(2774552)
+init(2760684)---python(2774614)
+init(2755684)---python(2774710)
+init(2761625)---python(2774046)
+init(2762588)---python(2774900)
+init(2748514)---python(2771708)
+init(2748915)---python(2771638)
+init(2752801)---python(2774466)
+init(2747040)---python(2771485)
+init(2756852)---python(2774264)
+init(2762194)---python(2774842)
+init(2759481)---python(2774415)
+init(2764105)---python(2775127)
+init(2764680)---python(2775228)
+init(2765662)---python(2775382)
+init(2749901)---python(2771611)
+init(2753298)---python(2772927)
+init(2757356)---python(2775167)
+init(2763385)---python(2774536)
+init(2764908)---python(2774882)
+init(2765017)---python(2775248)
+init(2745575)---python(2771144)
+init(2751490)---python(2771792)
+init(2753759)---python(2772847)
+init(2756486)---python(2773983)
+init(2764298)---python(2775139)
+init(2745692)---python(2772648)
+init(2752601)---python(2773345)
+init(2756369)---python(2775218)
+init(2760978)---python(2774062)
+init(2762687)---python(2774935)
+init(2764393)---python(2775197)
+init(2750189)---python(2771912)
+init(2755581)---python(2773532)
+init(2760590)---python(2774663)
+init(2761937)---python(2774965)
+init(2746911)---python(2771281)
+init(2747972)---python(2771587)
+init(2759384)---python(2774483)
+init(2756606)---python(2774103)
+init(2761269)---python(2774782)
+init(2752009)---python(2772316)
+init(2752701)---python(2773240)
+init(2754053)---python(2773749)
+init(2757849)---python(2774295)
+init(2765855)---python(2775363)
+init(2749787)---python(2772534)
+init(2750811)---python(2772671)
+init(2753097)---python(2773860)
+init(2761467)---python(2774755)
+init(2748722)---python(2772063)
+init(2752406)---python(2772122)
+init(2755113)---python(2773132)
+init(2753854)---python(2773204)
+init(2755351)---python(2773189)
+init(2749104)---python(2771957)
+init(2751265)---python(2772349)
+init(2752307)---python(2772365)
+init(2747136)---python(2772076)
+init(2748071)---python(2772278)
+init(2765756)---python(2775308)
+init(2759674)---python(2774451)
+init(2759776)---python(2775025)
+init(2746315)---python(2771403)
+init(2747578)---python(2771332)
+init(2759227)---python(2774390)
+init(2765565)---python(2775352)
+init(2756172)---python(2774162)
+init(2758792)---python(2773162)
+init(2764489)---python(2774808)

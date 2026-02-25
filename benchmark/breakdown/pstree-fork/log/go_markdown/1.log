@@ -1,0 +1,82 @@
+1667882
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-881.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =1
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3133      
+fork_children spent us:	542       
+isolate_tasks spent us:	1444      
+Time spent of [dst_ppid:1668973]: 26071 us
+
+Time spent of [dst_ppid:1668973](pstree fork): 2364 us
+
+Total Time spent: 26236 us
+
+
+dumb-init(1668544)---python(1668550)---sh(1668552)---markdown(1668553)-+-{markdown}(1668554)
+                                                                       |-{markdown}(1668555)
+                                                                       |-{markdown}(1668556)
+                                                                       |-{markdown}(1668557)
+                                                                       |-{markdown}(1668558)
+                                                                       |-{markdown}(1668559)
+                                                                       |-{markdown}(1668560)
+                                                                       |-{markdown}(1668561)
+                                                                       |-{markdown}(1668562)
+                                                                       |-{markdown}(1668563)
+                                                                       |-{markdown}(1668564)
+                                                                       |-{markdown}(1668565)
+                                                                       |-{markdown}(1668566)
+                                                                       |-{markdown}(1668567)
+                                                                       |-{markdown}(1668568)
+                                                                       |-{markdown}(1668569)
+                                                                       |-{markdown}(1668570)
+                                                                       |-{markdown}(1668571)
+                                                                       |-{markdown}(1668572)
+                                                                       |-{markdown}(1668573)
+                                                                       `-{markdown}(1668574)
+init(1668973)---python(1669154)---sh(1669150)---markdown(1669153)-+-{markdown}(1669168)
+                                                                  |-{markdown}(1669169)
+                                                                  |-{markdown}(1669170)
+                                                                  |-{markdown}(1669171)
+                                                                  |-{markdown}(1669172)
+                                                                  |-{markdown}(1669173)
+                                                                  |-{markdown}(1669174)
+                                                                  |-{markdown}(1669175)
+                                                                  |-{markdown}(1669176)
+                                                                  |-{markdown}(1669177)
+                                                                  |-{markdown}(1669178)
+                                                                  |-{markdown}(1669179)
+                                                                  |-{markdown}(1669180)
+                                                                  |-{markdown}(1669181)
+                                                                  |-{markdown}(1669182)
+                                                                  |-{markdown}(1669183)
+                                                                  |-{markdown}(1669184)
+                                                                  |-{markdown}(1669185)
+                                                                  |-{markdown}(1669186)
+                                                                  |-{markdown}(1669187)
+                                                                  `-{markdown}(1669188)

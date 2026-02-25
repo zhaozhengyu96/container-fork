@@ -1,0 +1,60 @@
+1713338
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-883.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =1
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3548      
+fork_children spent us:	5617      
+isolate_tasks spent us:	1184      
+Time spent of [dst_ppid:1713832]: 31376 us
+
+Time spent of [dst_ppid:1713832](pstree fork): 7184 us
+
+Total Time spent: 31536 us
+
+
+dumb-init(1713744)---python(1713751)---sh(1713753)---goml(1713754)-+-{goml}(1713755)
+                                                                   |-{goml}(1713756)
+                                                                   |-{goml}(1713757)
+                                                                   |-{goml}(1713758)
+                                                                   |-{goml}(1713759)
+                                                                   |-{goml}(1713760)
+                                                                   |-{goml}(1713761)
+                                                                   |-{goml}(1713762)
+                                                                   |-{goml}(1713782)
+                                                                   `-{goml}(1713783)
+init(1713832)---python(1714286)---sh(1714284)---goml(1714288)-+-{goml}(1714302)
+                                                              |-{goml}(1714303)
+                                                              |-{goml}(1714304)
+                                                              |-{goml}(1714305)
+                                                              |-{goml}(1714306)
+                                                              |-{goml}(1714307)
+                                                              |-{goml}(1714308)
+                                                              |-{goml}(1714309)
+                                                              |-{goml}(1714310)
+                                                              `-{goml}(1714311)

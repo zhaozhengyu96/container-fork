@@ -1,0 +1,46 @@
+3046525
+11:perf_event:/
+10:pids:/
+9:net_cls,net_prio:/
+8:memory:/
+7:cpuset:/
+6:cpu,cpuacct:/
+5:hugetlb:/
+4:blkio:/user.slice
+3:devices:/user.slice
+2:freezer:/
+1:name=systemd:/user.slice/user-0.slice/session-4.scope
+!!!PLEASE run clean-environment.sh FISRT!!!
+
+build runc template container complete
+recycled containers =1
+
+
+######## sanity check log ######## 
+
+
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+WARN (files.c:844): tty device is not isolated
+INFO (main.c:714): checker: 0 unsupported features are used by template container
+
+
+######## pstree-fork log ########
+
+
+dump_tasks spent us:	3034      
+fork_children spent us:	523       
+isolate_tasks spent us:	1136      
+Time spent of [dst_ppid:3047058]: 27632 us
+
+Total Time spent: 27814 us
+
+
+dumb-init(3046954)---python(3046960)---sh(3046962)---hello-world(3046963)-+-{hello-world}(3046964)
+                                                                          |-{hello-world}(3046965)
+                                                                          |-{hello-world}(3046966)
+                                                                          `-{hello-world}(3046967)
+init(3047058)---python(3047266)---sh(3047263)---hello-world(3047265)-+-{hello-world}(3047280)
+                                                                     |-{hello-world}(3047281)
+                                                                     |-{hello-world}(3047282)
+                                                                     `-{hello-world}(3047283)
